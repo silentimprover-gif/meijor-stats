@@ -1,7 +1,9 @@
-/data/*
+# Cloudflare Pages cache headers for 妹JOR 数据台
+# 实时赛果 JSON 与前端入口禁用强缓存，确保每次 git push 后访客立即可见最新数据
+/index.html
   Cache-Control: no-cache, must-revalidate
 
-/index.html
+/data/*
   Cache-Control: no-cache, must-revalidate
 
 /css/*
@@ -10,5 +12,6 @@
 /js/*
   Cache-Control: no-cache, must-revalidate
 
+# 图片、地图横幅与头像静态资源缓存 7 天，提升国内访问速度
 /assets/*
   Cache-Control: public, max-age=604800

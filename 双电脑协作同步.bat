@@ -61,14 +61,16 @@ if errorlevel 1 (
 )
 
 echo.
-echo [4/4] 推送最新 web 目录到 Netlify 生产环境...
-call netlify.cmd deploy --prod --dir="%~dp0web"
-if errorlevel 1 (
-  echo [ERROR] Netlify 推送失败，请检查登录状态（netlify.cmd login）。
-  pause
-  exit /b 1
+echo [4/4] 线上发布状态（Cloudflare Pages）...
+echo   - 若已将 GitHub 仓库绑定到 Cloudflare Pages：刚刚的 git push 已自动触发线上构建（约 20 秒生效，无限免费）！
+where wrangler.cmd >nul 2>nul
+if not errorlevel 1 (
+  set /p DO_WRANGLER=是否同时用本地 wrangler 手动直推一次到 Cloudflare Pages？(y/N，默认 N 跳过): 
+  if /i "%DO_WRANGLER%"=="y" (
+    call wrangler.cmd pages deploy "%~dp0web" --project-name=meijor-stats --branch=main
+  )
 )
 
 echo.
-echo [完成] Git 仓库与线上站点 https://meijor-stats.netlify.app/ 均已同步为最新版本！
+echo [完成] Git 仓库已同步为最新版本！
 pause

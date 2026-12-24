@@ -359,7 +359,7 @@ def find_cs2_hwnd() -> int:
     return found[0]
 
 
-def focus_window_and_press_f10(hwnd: int) -> bool:
+def focus_window_and_press_f7(hwnd: int) -> bool:
     if not hwnd:
         return False
     user32 = ctypes.windll.user32
@@ -384,14 +384,14 @@ def focus_window_and_press_f10(hwnd: int) -> bool:
             user32.AttachThreadInput(tgt_tid, cur_tid, False)
         time.sleep(0.18)
 
-    # Hardware scancode for F10 is 0x44
+    # Hardware scancode for F7 is 0x41 (no OS menu-bar or CS2 quit conflict)
     INPUT_KEYBOARD = 1
     KEYEVENTF_SCANCODE = 0x0008
     KEYEVENTF_KEYUP = 0x0002
-    down = _INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(0, 0x44, KEYEVENTF_SCANCODE, 0, 0)))
+    down = _INPUT(type=INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(0, 0x41, KEYEVENTF_SCANCODE, 0, 0)))
     up = _INPUT(
         type=INPUT_KEYBOARD,
-        union=_INPUT_UNION(ki=_KEYBDINPUT(0, 0x44, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP, 0, 0)),
+        union=_INPUT_UNION(ki=_KEYBDINPUT(0, 0x41, KEYEVENTF_SCANCODE | KEYEVENTF_KEYUP, 0, 0)),
     )
     arr = (_INPUT * 2)(down, up)
     user32.SendInput(1, ctypes.byref(arr[0]), ctypes.sizeof(_INPUT))
@@ -501,7 +501,7 @@ class Cs2Controller:
             "tv_nochat 1",
             "snd_mute_losefocus 0",
             "sv_cheats 1",
-            'bind F10 "exec meijor_rec_cmd.cfg"',
+            'bind F7 "exec meijor_rec_cmd.cfg"',
             "echo [MEIJOR_REC] INIT_READY",
             "",
         ]
@@ -548,32 +548,36 @@ class Cs2Controller:
         t0 = time.time()
         while time.time() - t0 < 75.0:
             self._hwnd = find_cs2_hwnd()
-            if self._poll_log("[MEIJOR_REC] INIT_READY"):
+            chunk = self._read_log_chunk()
+            if "FATAL ERROR" in chunk or "SteamAPI_Init failed" in chunk:
+                raise RuntimeError("CS2 启动失败：未能连接本地 Steam 客户端（请先打开并登录 Steam 后重试）。")
+            if "[MEIJOR_REC] INIT_READY" in chunk:
                 print(f"[CS2] 启动完成并就绪（耗时 {time.time() - t0:.1f}s）。")
                 time.sleep(2.0)
                 return
+            if self.proc and self.proc.poll() is not None:
+                raise RuntimeError(f"CS2 进程意外退出（退出码 {self.proc.returncode}），请检查 Steam 是否已登录。")
             time.sleep(0.5)
         if not self._hwnd:
             self._hwnd = find_cs2_hwnd()
         print("[WARN] 75 秒内未在 console.log 看到 INIT_READY，将继续尝试驱动（请确认 CS2 已进主菜单）。")
 
-    def _poll_log(self, needle: str) -> bool:
+    def _read_log_chunk(self) -> str:
         if not os.path.isfile(self.console_log):
-            return False
+            return ""
         try:
             sz = os.path.getsize(self.console_log)
             if sz < self._log_pos:
                 self._log_pos = 0
             if sz == self._log_pos:
-                return False
+                return ""
             with open(self.console_log, "rb") as f:
                 f.seek(self._log_pos)
                 data = f.read()
                 self._log_pos = f.tell()
-            text = data.decode("utf-8", errors="ignore")
-            return needle in text
+            return data.decode("utf-8", errors="ignore")
         except OSError:
-            return False
+            return ""
 
     def wait_for_log(self, needles: list[str], timeout: float) -> str | None:
         t0 = time.time()
@@ -607,7 +611,7 @@ class Cs2Controller:
             f.write(body)
         if not self._hwnd:
             self._hwnd = find_cs2_hwnd()
-        focus_window_and_press_f10(self._hwnd)
+        focus_window_and_press_f7(self._hwnd)
         if not wait_ack:
             return True
         return self.wait_for_log([token], timeout) is not None
@@ -858,29 +862,70 @@ def run_obs_auto_mode(clips: list[dict], args: argparse.Namespace, manifest: dic
         print("[DRY-RUN] 演练完成，未启动 CS2 或 OBS。")
         return
 
-    # 1. Connect to OBS WebSocket v5 first (fail fast before launching CS2)
+    # 0. Verify Steam is running before launching CS2 (CS2 SteamAPI_Init requires logged-in Steam)
+    if not args.attach and not is_process_running("steam.exe"):
+        print("[ERR] 检测到 Steam 客户端未运行！CS2 回放 Demo 需要先打开并登录 Steam。")
+        print("      请先打开 Steam 并确保已登录账号，然后重新运行录制命令。")
+        sys.exit(1)
+
+    # 1. Auto-launch OBS minimized if not running, then connect to OBS WebSocket v5
+    obs_proc: subprocess.Popen | None = None
+    if not is_process_running("obs64.exe"):
+        obs_exe = find_obs_exe()
+        if obs_exe:
+            print(f"[OBS] 未检测到 OBS 运行，正在托盘静默启动 {obs_exe} ...")
+            obs_proc = subprocess.Popen(
+                [obs_exe, "--disable-updater", "--minimize-to-tray"],
+                cwd=os.path.dirname(obs_exe),
+            )
+            time.sleep(4.0)
+
     print(f"[OBS] 正在连接 OBS WebSocket (127.0.0.1:{obs_port})...")
     obs = ObsWsClient("127.0.0.1", obs_port, obs_pass, timeout=10.0)
-    try:
-        obs.connect()
-        ver = obs.call("GetVersion")
-        rec_st = obs.call("GetRecordStatus")
-        if rec_st.get("outputActive"):
-            print("[WARN] OBS 当前正处于录制状态，正在先停止旧录制...")
-            obs.call("StopRecord")
-            time.sleep(1.5)
-        print(f"[OBS] 连接成功！OBS {ver.get('obsVersion')} | WebSocket {ver.get('obsWebSocketVersion')}")
-    except Exception as e:
-        print(f"[ERR] 无法连接 OBS WebSocket：{e}")
+    connected = False
+    last_obs_err = None
+    for _ in range(15 if obs_proc else 2):
+        try:
+            obs.connect()
+            connected = True
+            break
+        except Exception as e:
+            last_obs_err = e
+            time.sleep(0.8)
+    if not connected:
+        print(f"[ERR] 无法连接 OBS WebSocket：{last_obs_err}")
         print("      请按以下步骤检查：")
         print("      1) 如 OBS 未启动：先运行 `python tools/highlight_recorder/record_highlights.py --enable-obs-ws` 开启服务，再启动 OBS。")
         print("      2) 如 OBS 已启动：菜单栏点击『工具 → WebSocket 服务器设置』，勾选『开启 WebSocket 服务器』后点击确定。")
-        print("      3) 确认 OBS 场景内已添加 CS2 画面源（推荐「游戏采集」或「窗口采集」+ 桌面音频，编码器选 NVENC H.264）。")
+        print("      3) 确认 OBS 场景内已添加 CS2 画面源（推荐「显示器采集」或「游戏采集」+ 桌面音频，编码器选 NVENC H.264）。")
+        if obs_proc:
+            obs_proc.terminate()
         sys.exit(1)
+    ver = obs.call("GetVersion")
+    rec_st = obs.call("GetRecordStatus")
+    if rec_st.get("outputActive"):
+        print("[WARN] OBS 当前正处于录制状态，正在先停止旧录制...")
+        obs.call("StopRecord")
+        time.sleep(1.5)
+    print(f"[OBS] 连接成功！OBS {ver.get('obsVersion')} | WebSocket {ver.get('obsWebSocketVersion')}")
 
     os.makedirs(args.out_dir, exist_ok=True)
     ctrl = Cs2Controller(cs2_root, clean_hud=args.clean_hud, xray=args.xray)
     recorded_ok = 0
+
+    # Temporarily mute microphone inputs in OBS during automated recording, restore on exit
+    muted_mics: list[tuple[str, bool]] = []
+    try:
+        sp_inps = obs.call("GetSpecialInputs")
+        for mk in ("mic1", "mic2", "mic3", "mic4"):
+            mname = sp_inps.get(mk)
+            if mname:
+                prev_m = bool(obs.call("GetInputMute", {"inputName": mname}).get("inputMuted", False))
+                if not prev_m:
+                    obs.call("SetInputMute", {"inputName": mname, "inputMuted": True})
+                    muted_mics.append((mname, prev_m))
+    except Exception:
+        pass
 
     try:
         ctrl.ensure_launched(args.width, args.height, attach_existing=args.attach)
@@ -893,9 +938,12 @@ def run_obs_auto_mode(clips: list[dict], args: argparse.Namespace, manifest: dic
             ok_play = ctrl.send_commands([f'playdemo "{demo_rel}"'], wait_ack=True, timeout=10.0)
             if not ok_play:
                 print("[WARN] 未收到 playdemo 回执，请确保 CS2 窗口未最小化；将等待加载完成...")
-            print(f"[CS2] 正在加载录像 {demo_rel}（等待 {args.load_wait:.0f}s 地图初始化）...")
-            ctrl.wait_for_log(["ChangeGameUIState: CSGO_GAME_UI_STATE_INGAME", "Playing demo"], timeout=max(4.0, args.load_wait))
-            time.sleep(max(2.5, args.load_wait * 0.45))
+            print(f"[CS2] 正在加载录像 {demo_rel}（等待地图初始化）...")
+            ctrl.wait_for_log(
+                ["ChangeGameUIState: CSGO_GAME_UI_STATE_INGAME", "Playing demo", "CSGO_GAME_UI_STATE_INGAME"],
+                timeout=max(18.0, args.load_wait),
+            )
+            time.sleep(max(4.0, args.load_wait * 0.5))
 
             for c_idx, c in enumerate(mclips, start=1):
                 print(
@@ -904,11 +952,18 @@ def run_obs_auto_mode(clips: list[dict], args: argparse.Namespace, manifest: dic
                 )
                 seek_tick = max(0, c["start_tick"] - 64)
                 # Step A: pause + seek + lock POV
-                ctrl.send_commands(
+                ok_seek = ctrl.send_commands(
                     ["demo_pause", f"demo_gototick {seek_tick}"] + build_spec_commands(c, args.clean_hud, args.xray),
                     wait_ack=True,
-                    timeout=8.0,
+                    timeout=10.0,
                 )
+                if not ok_seek:
+                    print("     [WARN] 未收到 seek 回执，尝试重新聚焦发送 F7...")
+                    ctrl.send_commands(
+                        ["demo_pause", f"demo_gototick {seek_tick}"] + build_spec_commands(c, args.clean_hud, args.xray),
+                        wait_ack=True,
+                        timeout=8.0,
+                    )
                 time.sleep(args.seek_wait)
 
                 # Step B: re-lock POV + resume + start OBS recording immediately
@@ -916,13 +971,33 @@ def run_obs_auto_mode(clips: list[dict], args: argparse.Namespace, manifest: dic
                     build_spec_commands(c, args.clean_hud, args.xray) + ["demo_resume"],
                     wait_ack=False,
                 )
-                time.sleep(0.12)
+                time.sleep(0.15)
                 obs.call("StartRecord")
+                time.sleep(0.6)
+                if not obs.call("GetRecordStatus").get("outputActive"):
+                    raise ObsWsError("OBS StartRecord 未进入录制状态，请检查 OBS 编码器或输出目录设置。")
 
                 rec_span = max(3.0, c["duration_sec"] + args.post_pad)
+                thumb_saved = False
                 t_rec = time.time()
                 while time.time() - t_rec < rec_span:
-                    rem = max(0.0, rec_span - (time.time() - t_rec))
+                    elap = time.time() - t_rec
+                    if args.save_thumb and not thumb_saved and elap >= min(6.0, rec_span * 0.35):
+                        thumb_saved = True
+                        try:
+                            cur_sc = obs.call("GetCurrentProgramScene").get("currentProgramSceneName")
+                            ss = obs.call(
+                                "GetSourceScreenshot",
+                                {"sourceName": cur_sc, "imageFormat": "jpg", "imageWidth": 960, "imageHeight": 540},
+                            )
+                            raw_jpg = base64.b64decode(ss["imageData"].split(",", 1)[1])
+                            tp = os.path.join(args.out_dir, f"{c['clip_key']}_preview.jpg")
+                            with open(tp, "wb") as tf:
+                                tf.write(raw_jpg)
+                            print(f"\n     [THUMB] 已截取帧检查图 -> {tp} ({len(raw_jpg)} B)")
+                        except Exception as te:
+                            print(f"\n     [WARN] 截帧失败: {te}")
+                    rem = max(0.0, rec_span - elap)
                     print(f"\r     ● REC 录制中... 剩余 {rem:4.1f}s ", end="", flush=True)
                     time.sleep(0.25)
                 print("\r     ■ 停止录制并保存文件...      ")
@@ -968,6 +1043,11 @@ def run_obs_auto_mode(clips: list[dict], args: argparse.Namespace, manifest: dic
         print(f"\n[DONE] 本次共成功录制 {recorded_ok} / {len(clips)} 段高光视频！输出目录：{args.out_dir}")
         print("       下一步：将视频上传到 B站合集 或 Cloudflare R2 后，运行 link_videos.py 一键绑定到网站！")
     finally:
+        for mname, prev_m in muted_mics:
+            try:
+                obs.call("SetInputMute", {"inputName": mname, "inputMuted": prev_m})
+            except Exception:
+                pass
         try:
             st = obs.call("GetRecordStatus")
             if st.get("outputActive"):
@@ -982,6 +1062,13 @@ def run_obs_auto_mode(clips: list[dict], args: argparse.Namespace, manifest: dic
                 ctrl.proc.wait(timeout=8)
             except Exception:
                 ctrl.proc.terminate()
+        if obs_proc:
+            print("[OBS] 正在关闭由脚本自动启动的 OBS 进程...")
+            obs_proc.terminate()
+            try:
+                obs_proc.wait(timeout=6)
+            except Exception:
+                obs_proc.kill()
 
 
 def main() -> None:
@@ -1020,6 +1107,7 @@ def main() -> None:
     ap.add_argument("--attach", action="store_true", help="复用已打开的 CS2 窗口，不重新启动")
     ap.add_argument("--keep-cs2", action="store_true", help="录完后不自动关闭 CS2")
     ap.add_argument("--keep-dem", action="store_true", help="录完后保留 replays/ 下的临时 .dem")
+    ap.add_argument("--save-thumb", action="store_true", help="录制中截取一张 960x540 画面帧保存为 *_preview.jpg 供校验")
 
     args = ap.parse_args()
 
