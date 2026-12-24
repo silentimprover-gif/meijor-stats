@@ -13,7 +13,8 @@ import { renderDemosPage } from './views/demos.js';
 import { renderEvents } from './views/events.js';
 import { renderPlayersHub } from './views/players.js';
 import { renderTeamDetail } from './views/teams.js';
-import { renderStatsHub, renderPlayerDetail } from './views/stats.js';
+import { renderStatsHub } from './views/stats.js';
+import { renderPlayerDetail } from './views/playerProfile.js';
 
 const root = document.getElementById('appRoot');
 const navLinks = document.querySelectorAll('#mainNav a');
