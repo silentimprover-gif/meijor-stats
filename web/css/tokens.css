@@ -1,0 +1,76 @@
+/* MEIJOR STATS — HLTV-inspired Dense Flat Esports Layout Tokens (Night & Day Modes) */
+:root {
+  /* HLTV Night Mode (Default) */
+  --bg-backdrop: #101418;
+  --bg-page: #1b1f23;
+  --bg-navbar: #2d3844;
+  --bg-navbar-border: #14181c;
+  --bg-box: #262f38;
+  --bg-box-alt: #212931;
+  --bg-box-header: #2d3844;
+  --bg-row-even: #262f38;
+  --bg-row-odd: #222a32;
+  --bg-hover: #323f4d;
+  --bg-input: #1b2229;
+
+  --border: #364352;
+  --border-light: #2d3844;
+  --border-dark: #15191d;
+
+  --text-primary: #d9e1e8;
+  --text-strong: #f2f5f8;
+  --text-secondary: #92a2b3;
+  --text-muted: #6e7f91;
+
+  --accent: #2d6ea3;
+  --accent-link: #73b0e8;
+  --accent-soft: rgba(77, 148, 212, 0.16);
+
+  --ct-color: #5ca6eb;
+  --t-color: #e2a442;
+  --good: #42b862;
+  --good-bg: rgba(66, 184, 98, 0.14);
+  --bad: #dc5858;
+  --bad-bg: rgba(220, 88, 88, 0.14);
+  --star: #e2a442;
+
+  --radius: 2px;
+  --container-w: 1008px;
+  --font-sans: "Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, ui-monospace, monospace;
+}
+
+/* HLTV Classic Day Mode */
+body.theme-day {
+  --bg-backdrop: #15191e;
+  --bg-page: #e5e7ea;
+  --bg-navbar: #2d3844;
+  --bg-navbar-border: #1d252d;
+  --bg-box: #ffffff;
+  --bg-box-alt: #f5f6f8;
+  --bg-box-header: #f0f2f5;
+  --bg-row-even: #ffffff;
+  --bg-row-odd: #f7f8fa;
+  --bg-hover: #eaf1f8;
+  --bg-input: #1f2730;
+
+  --border: #d5dbe2;
+  --border-light: #e4e8ed;
+  --border-dark: #c5cdd6;
+
+  --text-primary: #2d353c;
+  --text-strong: #14191e;
+  --text-secondary: #5c6875;
+  --text-muted: #7f8c9a;
+
+  --accent: #2d6ea3;
+  --accent-link: #2d6ea3;
+  --accent-soft: rgba(45, 110, 163, 0.1);
+
+  --ct-color: #2c74b8;
+  --t-color: #c27b14;
+  --good: #1f8f3d;
+  --good-bg: rgba(31, 143, 61, 0.12);
+  --bad: #c93737;
+  --bad-bg: rgba(201, 55, 55, 0.11);
+}

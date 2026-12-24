@@ -1,0 +1,211 @@
+/**
+ * main.js — HLTV 六大板块 + 全子版块 Hash 路由、日/夜主题切换与全局搜索
+ */
+import { loadCore, esc, ratingBadge } from './store.js';
+import { teamMonogram, playerAvatar } from './components/badges.js';
+import { renderOverview } from './views/overview.js';
+import { renderNews, renderNewsArticle } from './views/news.js';
+import { renderMatches } from './views/matches.js';
+import { renderResults } from './views/results.js';
+import { renderMatchDetail } from './views/matchDetail.js';
+import { renderUpcomingMatch } from './views/upcomingMatch.js';
+import { renderDemosPage } from './views/demos.js';
+import { renderEvents } from './views/events.js';
+import { renderPlayersHub } from './views/players.js';
+import { renderTeamDetail } from './views/teams.js';
+import { renderStatsHub, renderPlayerDetail } from './views/stats.js';
+
+const root = document.getElementById('appRoot');
+const navLinks = document.querySelectorAll('#mainNav a');
+
+function initThemeToggle() {
+  const btn = document.getElementById('themeToggleBtn');
+  const apply = mode => {
+    const isDay = mode === 'day';
+    document.body.classList.toggle('theme-day', isDay);
+    if (btn) btn.textContent = isDay ? '☾ 夜间' : '☀ 日间';
+    try { localStorage.setItem('meijor_theme', mode); } catch { /* ignore */ }
+  };
+  let saved = 'night';
+  try { saved = localStorage.getItem('meijor_theme') || 'night'; } catch { /* ignore */ }
+  apply(saved);
+  btn?.addEventListener('click', () => {
+    apply(document.body.classList.contains('theme-day') ? 'night' : 'day');
+  });
+}
+
+function setActiveNav(key) {
+  navLinks.forEach(a => a.classList.toggle('is-active', a.dataset.route === key));
+}
+
+function parseRoute() {
+  const raw = (location.hash || '#/').replace(/^#/, '');
+  const [pathPart] = raw.split('?');
+  return pathPart.split('/').filter(Boolean);
+}
+
+async function renderCurrentRoute() {
+  const parts = parseRoute();
+  const head = parts[0] || '';
+  const sub = parts[1] ? decodeURIComponent(parts[1]) : '';
+  const arg = parts[2] ? decodeURIComponent(parts[2]) : '';
+  const arg2 = parts[3] ? decodeURIComponent(parts[3]) : '';
+
+  try {
+    const db = await loadCore();
+    updateTopStrip(db);
+
+    if (!head) {
+      setActiveNav('');
+      renderOverview(root, db);
+    } else if (head === 'news') {
+      setActiveNav('news');
+      if (sub === 'article' && arg) {
+        await renderNewsArticle(root, db, arg);
+      } else {
+        renderNews(root, db, sub || 'all');
+      }
+    } else if (head === 'matches') {
+      setActiveNav('matches');
+      renderMatches(root, db, sub || 'upcoming');
+    } else if (head === 'upcoming' && sub) {
+      setActiveNav('matches');
+      renderUpcomingMatch(root, db, sub);
+    } else if (head === 'pickem') {
+      setActiveNav('matches');
+      renderMatches(root, db, 'pickem');
+    } else if (head === 'results') {
+      setActiveNav('results');
+      renderResults(root, db, sub || 'all');
+    } else if (head === 'demos') {
+      setActiveNav('results');
+      renderDemosPage(root, db);
+    } else if (head === 'match' && sub) {
+      setActiveNav('results');
+      await renderMatchDetail(root, db, sub);
+    } else if (head === 'events') {
+      setActiveNav('events');
+      renderEvents(root, db, sub || 'overview');
+    } else if (head === 'players') {
+      setActiveNav('players');
+      renderPlayersHub(root, db, sub || 'directory', arg, arg2);
+    } else if (head === 'teams') {
+      setActiveNav('players');
+      renderPlayersHub(root, db, 'teams');
+    } else if (head === 'compare') {
+      setActiveNav('players');
+      renderPlayersHub(root, db, 'compare', sub, arg);
+    } else if (head === 'player' && sub) {
+      setActiveNav('players');
+      renderPlayerDetail(root, db, sub);
+    } else if (head === 'team' && sub) {
+      setActiveNav('players');
+      renderTeamDetail(root, db, sub);
+    } else if (head === 'stats') {
+      setActiveNav('stats');
+      renderStatsHub(root, db, sub || 'overview');
+    } else if (head === 'about') {
+      setActiveNav('stats');
+      renderStatsHub(root, db, 'about');
+    } else {
+      setActiveNav('');
+      renderOverview(root, db);
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  } catch (err) {
+    root.innerHTML = `
+      <div class="box">
+        <div class="card-h"><h2>页面加载异常</h2></div>
+        <div class="card-b">
+          <p class="txt-bad">${esc(err?.message || String(err))}</p>
+          <p class="txt-muted">请通过本地 HTTP 服务打开本页（双击 <code>更新赛事数据并预览网站.bat</code>）。</p>
+          <a href="#/" class="btn primary" style="margin-top:6px">返回首页</a>
+        </div>
+      </div>
+    `;
+  }
+}
+
+function updateTopStrip(db) {
+  const s = db.overview.summary;
+  const metaEl = document.getElementById('stripMeta');
+  const updEl = document.getElementById('stripUpdated');
+  const ctEl = document.getElementById('wingCtStat');
+  const tEl = document.getElementById('wingTStat');
+  if (metaEl) {
+    metaEl.textContent = `${db.overview.tournament.dates} · ${db.overview.tournament.location} · 已解析 ${s.parsed_matches}/${s.total_scheduled} 场 (${s.total_rounds} 回合) · 攻防 T ${s.t_win_pct}% / CT ${s.ct_win_pct}%`;
+  }
+  if (updEl) {
+    updEl.textContent = `构建时间 ${db.overview.generated_at}`;
+  }
+  if (ctEl && s.ct_win_pct != null) ctEl.textContent = `胜率 ${s.ct_win_pct}%`;
+  if (tEl && s.t_win_pct != null) tEl.textContent = `胜率 ${s.t_win_pct}%`;
+}
+
+function initGlobalSearch() {
+  const input = document.getElementById('globalSearchInput');
+  const dd = document.getElementById('globalSearchDropdown');
+  if (!input || !dd) return;
+
+  const renderHits = async () => {
+    const q = input.value.trim().toLowerCase();
+    if (!q) { dd.hidden = true; return; }
+    const db = await loadCore();
+    const tHits = db.teams.filter(t =>
+      t.name.toLowerCase().includes(q) || t.tag.toLowerCase().includes(q) || t.captain.toLowerCase().includes(q)
+    ).slice(0, 4);
+    const pHits = db.players.filter(p => p.name.toLowerCase().includes(q)).slice(0, 6);
+    const nHits = (db.overview.news || []).filter(n => n.title.toLowerCase().includes(q)).slice(0, 3);
+
+    if (!tHits.length && !pHits.length && !nHits.length) {
+      dd.innerHTML = '<div class="txt-muted" style="padding:8px;text-align:center;font-size:13px">未找到匹配战队、选手或战报</div>';
+      dd.hidden = false;
+      return;
+    }
+
+    let html = '';
+    if (tHits.length) {
+      html += '<div class="search-grp-lbl">Teams · 战队</div>';
+      html += tHits.map(t => `
+        <a href="#/team/${encodeURIComponent(t.id)}" class="search-item">
+          <span class="team-chip">${teamMonogram(t, 'sm')}<span class="team-name">${esc(t.name)}</span></span>
+          <span class="txt-muted" style="font-size:12.5px">${t.group}组 · ${t.wins}-${t.losses}</span>
+        </a>
+      `).join('');
+    }
+    if (pHits.length) {
+      html += '<div class="search-grp-lbl" style="margin-top:4px">Players · 选手</div>';
+      html += pHits.map(p => {
+        const tm = db.teamById.get(p.team_id);
+        return `
+          <a href="#/player/${encodeURIComponent(p.id)}" class="search-item">
+            <span class="player-inline">${playerAvatar(p, 'xs', tm?.color)}${teamMonogram(tm, 'sm')}<span class="team-name">${esc(p.name)}</span></span>
+            ${ratingBadge(p.rating)}
+          </a>
+        `;
+      }).join('');
+    }
+    if (nHits.length) {
+      html += '<div class="search-grp-lbl" style="margin-top:4px">News · 战报</div>';
+      html += nHits.map(n => `
+        <a href="#/news/article/${encodeURIComponent(n.id)}" class="search-item">
+          <span class="team-name" style="font-size:13px">${esc(n.title)}</span>
+        </a>
+      `).join('');
+    }
+    dd.innerHTML = html;
+    dd.hidden = false;
+  };
+
+  input.addEventListener('input', renderHits);
+  input.addEventListener('focus', renderHits);
+  document.addEventListener('click', e => {
+    if (!document.getElementById('globalSearchBox')?.contains(e.target)) dd.hidden = true;
+  });
+  dd.addEventListener('click', () => { dd.hidden = true; input.value = ''; });
+}
+
+initThemeToggle();
+window.addEventListener('hashchange', renderCurrentRoute);
+initGlobalSearch();
+renderCurrentRoute();

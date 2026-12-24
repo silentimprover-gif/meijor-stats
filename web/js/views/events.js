@@ -1,0 +1,351 @@
+/**
+ * events.js — HLTV「赛事活动」大板块（完整 6 大子版块：总览 / 对阵树 / 参赛战队 / 42场赛程 / 奖金分配 / 赛事数据）
+ */
+import { esc, ratingBadge, diffHtml, pctStr } from '../store.js';
+import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
+import { renderPlayoffBracketSvg } from '../components/bracketSvg.js';
+
+function renderEventBanner(db) {
+  const t = db.overview.tournament;
+  const s = db.overview.summary;
+  return `
+    <div class="event-hub-banner">
+      <div class="ehb-top">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span class="pill-live">进行中 · LIVE</span>
+            <span class="mono" style="font-size:12.5px;color:#9eb2c6">CS2 线下邀请赛 · 第三方统计专题</span>
+          </div>
+          <h1 class="ehb-title" style="margin-top:4px">${esc(t.name)}（Douyu Yuyao Mei Jor）</h1>
+          <div class="ehb-sub">60 位女主播 · 12 支正赛战队 · 小组赛 BO1 → 附加赛 BO3 → 八强点菜单败 → 总决赛 BO5</div>
+        </div>
+        <a href="#/matches/pickem" class="btn primary">进入免费作业模拟 →</a>
+      </div>
+
+      <div class="ehb-facts">
+        <div><div class="ehb-fact-lbl">比赛日期</div><div class="ehb-fact-val mono">${esc(t.dates)}</div></div>
+        <div><div class="ehb-fact-lbl">举办地点</div><div class="ehb-fact-val">${esc(t.location)}</div></div>
+        <div><div class="ehb-fact-lbl">总奖金池</div><div class="ehb-fact-val mono" style="color:#facc15">${esc(t.prize_pool)}</div></div>
+        <div><div class="ehb-fact-lbl">参赛规模</div><div class="ehb-fact-val">12 战队 / ${s.total_players} 选手</div></div>
+        <div><div class="ehb-fact-lbl">录像收录进度</div><div class="ehb-fact-val mono">${s.parsed_matches} / ${s.total_scheduled} 场 (${s.total_rounds} R)</div></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderEventSubnav(active) {
+  const tabs = [
+    { key: 'overview', label: '赛事总览', href: '#/events' },
+    { key: 'brackets', label: '对阵与淘汰赛树', href: '#/events/brackets' },
+    { key: 'teams', label: '参赛战队 (12)', href: '#/events/teams' },
+    { key: 'matches', label: '赛程与赛果 (42)', href: '#/events/matches' },
+    { key: 'prizes', label: '奖金分配 (¥20万)', href: '#/events/prizes' },
+    { key: 'stats', label: '赛事数据 & MVP', href: '#/events/stats' },
+  ];
+  return `
+    <nav class="subnav" aria-label="赛事活动子版块">
+      ${tabs.map(t => `<a href="${t.href}" class="${active === t.key ? 'is-active' : ''}">${esc(t.label)}</a>`).join('')}
+    </nav>
+  `;
+}
+
+function renderStandTable(grp, rows) {
+  return `
+    <div class="box">
+      <div class="card-h"><h3>${grp} 组积分榜</h3><span class="card-h-sub">前2直晋八强 · 3-6进附加赛</span></div>
+      <div class="card-b flush tbl-wrap">
+        <table class="dt">
+          <thead><tr><th class="num">#</th><th>Team</th><th class="num">W-L</th><th class="num">回合</th><th class="num">净胜</th><th class="num">Pts</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr class="zone-${r.zone}">
+                <td class="num txt-muted">${r.rank}</td>
+                <td>${teamChip({ id: r.team_id, name: r.name, tag: r.tag, color: r.color }, { size: 'sm' })}</td>
+                <td class="num">${r.wins}-${r.losses}</td>
+                <td class="num mono txt-sec">${r.rf}:${r.ra}</td>
+                <td class="num">${diffHtml(r.rd)}</td>
+                <td class="num"><strong>${r.pts}</strong></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+export function renderEvents(root, db, sub = 'overview') {
+  const active = ['overview', 'brackets', 'teams', 'matches', 'prizes', 'stats'].includes(sub) ? sub : 'overview';
+  const { overview, teams, players, teamById } = db;
+  const t = overview.tournament;
+  const stA = overview.standings.A;
+  const stB = overview.standings.B;
+
+  let bodyHtml = '';
+
+  if (active === 'overview') {
+    const stages = t.format_stages || [];
+    bodyHtml = `
+      <div class="grid-4" style="margin-bottom:10px">
+        ${stages.map((st, idx) => `
+          <div class="box">
+            <div class="card-h"><h3>${idx + 1}. ${esc(st.name)}</h3><span class="tag-pill">${esc(st.matches)}</span></div>
+            <div class="card-b" style="font-size:13px">
+              <div class="mono" style="color:var(--accent-link);font-weight:700;margin-bottom:4px">${esc(st.dates)}</div>
+              <div class="txt-sec">${esc(st.format)}</div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="grid-2" style="margin-bottom:10px">
+        ${renderStandTable('A', stA)}
+        ${renderStandTable('B', stB)}
+      </div>
+
+      <div class="box">
+        <div class="card-h"><h3>正式比赛地图池（7 图）</h3><a href="#/stats/maps" class="inline-link" style="font-size:13px">查看完整地图攻防拆解 →</a></div>
+        <div class="card-b">
+          <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">
+            ${(t.map_pool || []).map(code => {
+              const mpStat = overview.maps.find(m => m.map === code);
+              const slug = code.replace('de_', '');
+              return `
+                <div style="background:var(--bg-box-alt);border:1px solid var(--border);border-radius:2px;overflow:hidden;text-align:center">
+                  <div class="map-strip-banner compact map-${esc(slug)}"><span>${esc(t.map_labels[code] || code)}</span></div>
+                  <div style="padding:5px 4px">
+                    <div class="txt-muted" style="font-size:11.5px">${esc(t.map_labels_zh[code] || '')}</div>
+                    <div class="mono" style="font-size:12px;margin-top:2px;color:${mpStat ? 'var(--accent-link)' : 'var(--text-muted)'}">
+                      ${mpStat ? `${mpStat.matches} 场 (${mpStat.rounds}R)` : '待出场'}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (active === 'brackets') {
+    const liveSlots = {
+      P1_A: `A3 · ${stA[2]?.name || '待定'}`, P1_B: `B6 · ${stB[5]?.name || '待定'}`,
+      P2_A: `B3 · ${stB[2]?.name || '待定'}`, P2_B: `A6 · ${stA[5]?.name || '待定'}`,
+      P3_A: `A4 · ${stA[3]?.name || '待定'}`, P3_B: `B5 · ${stB[4]?.name || '待定'}`,
+      P4_A: `B4 · ${stB[3]?.name || '待定'}`, P4_B: `A5 · ${stA[4]?.name || '待定'}`,
+      QF1_A: `A1 · ${stA[0]?.name || '待定'}`, QF2_A: `B2 · ${stB[1]?.name || '待定'}`,
+      QF3_A: `B1 · ${stB[0]?.name || '待定'}`, QF4_A: `A2 · ${stA[1]?.name || '待定'}`,
+    };
+    bodyHtml = `
+      <div class="box" style="margin-bottom:10px">
+        <div class="card-h">
+          <h2>附加赛 & 八强单败淘汰赛晋级树（实时积分映射）</h2>
+          <a href="#/matches/pickem" class="btn primary">手动推演晋级路径 →</a>
+        </div>
+        <div class="card-b flush">${renderPlayoffBracketSvg(liveSlots)}</div>
+      </div>
+      <div class="box">
+        <div class="card-h"><h3>晋级与「点菜」抽签规则速查</h3></div>
+        <div class="card-b prose">
+          <ul>
+            <li><strong>小组赛（12/22–24）</strong>：A/B 组各 6 队单循环 BO1，胜 3 分负 0 分；同分依次比较同分队相互胜负关系（H2H）、净胜回合差与总胜回合。</li>
+            <li><strong>附加晋级赛（12/25–26）</strong>：每组第 3–6 名跨组两两进行 BO3（A3vB6、B3vA6、A4vB5、B4vA5），决出 4 支晋级八强的战队。</li>
+            <li><strong>八强 Roll 点“点菜”机制（12/27–30）</strong>：小组前 2（先 A1/B1 Roll 点，再 A2/B2 Roll 点）依次挑选附加赛胜队作为八强对手；半区锁定为 <strong>上半区（A1、B2）</strong> 与 <strong>下半区（B1、A2）</strong>，八强/半决赛/季军赛 BO3，总决赛 BO5。</li>
+          </ul>
+        </div>
+      </div>
+    `;
+  } else if (active === 'teams') {
+    const ordered = teams.slice().sort((a, b) => a.slot.localeCompare(b.slot));
+    bodyHtml = `
+      <div class="grid-3">
+        ${ordered.map(tm => `
+          <div class="box">
+            <div class="card-h">
+              <a href="#/team/${encodeURIComponent(tm.id)}" class="team-chip">${teamMonogram(tm, 'sm')}<span class="team-name">${esc(tm.name)}</span></a>
+              <span class="tag-pill ${tm.zone === 'direct' ? 'direct' : 'playin'}">${esc(tm.slot)} · ${tm.wins}-${tm.losses}</span>
+            </div>
+            <div class="card-b" style="padding:8px 10px">
+              <div class="txt-muted" style="font-size:12.5px;margin-bottom:6px;display:flex;justify-content:space-between">
+                <span>领队：${esc(tm.captain)}</span>
+                <span>教练：${esc(tm.coach || '—')}</span>
+              </div>
+              ${tm.roster.map(p => `
+                <a href="#/player/${encodeURIComponent(p.id)}" style="display:flex;align-items:center;justify-content:space-between;padding:4px 2px;border-top:1px solid var(--border-light);font-size:13.5px">
+                  <span style="display:flex;align-items:center;gap:6px;min-width:0">
+                    ${playerAvatar(p, 'xs', tm.color)}
+                    <strong style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</strong>
+                    ${roleBadge(p.role)}
+                  </span>
+                  ${ratingBadge(p.rating)}
+                </a>
+              `).join('')}
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } else if (active === 'matches') {
+    bodyHtml = `
+      <div class="box">
+        <div class="card-h">
+          <h2>本赛事全部 42 场赛程与结果总表</h2>
+          <div class="tabs" id="evMatchTabs">
+            <button type="button" class="tab-btn is-active" data-st="all">全部 42 场</button>
+            <button type="button" class="tab-btn" data-st="completed">已完赛 (${overview.summary.parsed_matches})</button>
+            <button type="button" class="tab-btn" data-st="upcoming">未开赛 (${overview.summary.total_scheduled - overview.summary.parsed_matches})</button>
+          </div>
+        </div>
+        <div class="card-b flush" id="evMatchBody"></div>
+      </div>
+    `;
+  } else if (active === 'prizes') {
+    const pb = t.prize_breakdown || { team: [], mvp: [], coach: [] };
+    bodyHtml = `
+      <div class="box" style="margin-bottom:10px">
+        <div class="card-h"><h2>总奖金池：RMB 200,000</h2><span class="card-h-sub">${esc(pb.note || '')}</span></div>
+        <div class="card-b flush tbl-wrap">
+          <table class="dt">
+            <thead><tr><th>战队名次</th><th class="num">单队奖金 (CNY)</th><th class="num">名额</th><th class="num">小计 (CNY)</th></tr></thead>
+            <tbody>
+              ${pb.team.map(r => `
+                <tr>
+                  <td><strong>${esc(r.rank)}</strong></td>
+                  <td class="num mono" style="color:var(--t-color);font-weight:700">¥${r.amount.toLocaleString()} ${r.unit ? `(${esc(r.unit)})` : ''}</td>
+                  <td class="num">${r.count} 队</td>
+                  <td class="num mono">¥${(r.amount * r.count).toLocaleString()}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="box">
+          <div class="card-h"><h3>选手 MVP 个人奖金（¥10,000）</h3><span class="card-h-sub">按场均评分排名</span></div>
+          <div class="card-b flush">
+            <table class="dt">
+              <thead><tr><th>奖项</th><th class="num">奖金 (CNY)</th></tr></thead>
+              <tbody>
+                ${pb.mvp.map(r => `<tr><td><strong>${esc(r.rank)}</strong></td><td class="num mono txt-good">¥${r.amount.toLocaleString()}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="box">
+          <div class="card-h"><h3>教练席奖金（¥34,000）</h3><span class="card-h-sub">按战队名次对应</span></div>
+          <div class="card-b flush">
+            <table class="dt">
+              <thead><tr><th>奖项</th><th class="num">奖金 (CNY)</th></tr></thead>
+              <tbody>
+                ${pb.coach.map(r => `<tr><td><strong>${esc(r.rank)}</strong></td><td class="num mono" style="color:var(--accent-link)">¥${r.amount.toLocaleString()} ${r.unit ? `(${esc(r.unit)})` : ''}</td></tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  } else if (active === 'stats') {
+    const mvpTop10 = players.filter(p => p.rounds >= 15).slice(0, 10);
+    const teamTop = teams.slice().sort((a, b) => b.avg_rating - a.avg_rating).slice(0, 6);
+    bodyHtml = `
+      <div class="grid-2">
+        <div class="box">
+          <div class="card-h"><h3>赛事 MVP 竞争榜 (TOP 10)</h3><a href="#/stats/players" class="inline-link" style="font-size:12.5px">完整60人榜 →</a></div>
+          <div class="card-b flush tbl-wrap">
+            <table class="dt">
+              <thead><tr><th class="num">#</th><th>Player</th><th>Team</th><th class="num">ADR</th><th class="num">KAST</th><th class="num">Rating</th></tr></thead>
+              <tbody>
+                ${mvpTop10.map((p, i) => `
+                  <tr>
+                    <td class="num txt-muted">${i + 1}</td>
+                    <td><a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', teamById.get(p.team_id)?.color)}<strong>${esc(p.name)}</strong></a></td>
+                    <td>${teamChip(teamById.get(p.team_id), { size: 'sm' })}</td>
+                    <td class="num">${p.adr.toFixed(1)}</td>
+                    <td class="num">${p.kast.toFixed(1)}%</td>
+                    <td class="num">${ratingBadge(p.rating)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="col-stack">
+          <div class="box">
+            <div class="card-h"><h3>队均 Rating TOP 6</h3><a href="#/stats/teams" class="inline-link" style="font-size:12.5px">全部12队 →</a></div>
+            <div class="card-b flush tbl-wrap">
+              <table class="dt">
+                <thead><tr><th class="num">#</th><th>Team</th><th class="num">T% / CT%</th><th class="num">回防率</th><th class="num">队均Rating</th></tr></thead>
+                <tbody>
+                  ${teamTop.map((tm, i) => `
+                    <tr>
+                      <td class="num txt-muted">${i + 1}</td>
+                      <td>${teamChip(tm, { size: 'sm' })}</td>
+                      <td class="num mono"><span class="txt-t">${pctStr(tm.t_win_pct)}</span> / <span class="txt-ct">${pctStr(tm.ct_win_pct)}</span></td>
+                      <td class="num">${pctStr(tm.tactics.retake.pct)}</td>
+                      <td class="num">${ratingBadge(tm.avg_rating)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="box">
+            <div class="card-h"><h3>赛事已出场地图</h3><a href="#/stats/maps" class="inline-link" style="font-size:12.5px">地图深度统计 →</a></div>
+            <div class="card-b flush tbl-wrap">
+              <table class="dt">
+                <thead><tr><th>Map</th><th class="num">场次</th><th class="num">T%</th><th class="num">CT%</th><th>单图MVP</th></tr></thead>
+                <tbody>
+                  ${overview.maps.map(mp => `
+                    <tr>
+                      <td><strong>${esc(mp.map_name)}</strong></td>
+                      <td class="num">${mp.matches} (${mp.rounds}R)</td>
+                      <td class="num txt-t">${mp.t_pct}%</td>
+                      <td class="num txt-ct">${mp.ct_pct}%</td>
+                      <td>${mp.top_player ? `<a href="#/player/${encodeURIComponent(mp.top_player.id)}" class="player-inline">${playerAvatar(mp.top_player, 'xs')}<strong>${esc(mp.top_player.name)}</strong></a> (${mp.top_player.rating.toFixed(2)})` : '—'}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  root.innerHTML = `${renderEventBanner(db)}${renderEventSubnav(active)}${bodyHtml}`;
+
+  if (active === 'matches') {
+    const bodyEl = root.querySelector('#evMatchBody');
+    const drawEvMatches = st => {
+      const rows = overview.schedule.filter(x => st === 'all' || x.status === st);
+      bodyEl.innerHTML = rows.map(item => {
+        const ta = item.home_id ? teamById.get(item.home_id) : null;
+        const tb = item.away_id ? teamById.get(item.away_id) : null;
+        const done = item.status === 'completed';
+        const aWin = done && item.winner_id === item.home_id;
+        const inner = `
+          <div class="match-time"><div class="mono"><strong>${esc(item.date.slice(5))} ${esc(item.time)}</strong></div><div>#${String(item.no).padStart(2, '0')} · ${esc(item.round)}</div></div>
+          <div class="match-side-a">${teamChip(ta, { reverse: true, bold: aWin, muted: done && !aWin, noLink: true, fallback: item.home_label })}</div>
+          <div class="match-score-box ${done ? '' : 'upcoming'}">${done ? `<span class="${aWin ? 'txt-good' : 'txt-muted'}">${item.score_a}</span> - <span class="${!aWin ? 'txt-good' : 'txt-muted'}">${item.score_b}</span>` : esc(item.bo)}</div>
+          <div class="match-side-b">${teamChip(tb, { bold: done && !aWin, muted: aWin, noLink: true, fallback: item.away_label })}</div>
+          <div class="match-meta-end">${done ? `<span class="tag-pill map">${esc(item.map_name)}</span>` : `<span class="tag-pill">${esc(item.stage_label)}</span>`}<span>${done ? '查看战报 →' : esc(item.bo)}</span></div>
+        `;
+        return done && item.match_id
+          ? `<a href="#/match/${encodeURIComponent(item.match_id)}" class="match-row clickable">${inner}</a>`
+          : `<a href="#/upcoming/${item.no}" class="match-row clickable">${inner}</a>`;
+      }).join('');
+    };
+    drawEvMatches('all');
+    root.querySelectorAll('#evMatchTabs .tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        root.querySelectorAll('#evMatchTabs .tab-btn').forEach(b => b.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        drawEvMatches(btn.dataset.st);
+      });
+    });
+  }
+}

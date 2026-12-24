@@ -1,0 +1,271 @@
+{
+  "tournament": {
+    "id": "meijor-s3-2026",
+    "name": "鱼姚妹JOR S3",
+    "site_brand": "妹JOR 数据台",
+    "site_brand_en": "MEIJOR STATS",
+    "subtitle": "第三方非官方 CS2 赛事数据与战术统计站",
+    "dates": "2026.12.22 – 2026.12.30",
+    "location": "浙江余姚（线下）",
+    "prize_pool": "RMB 200,000",
+    "map_pool": [
+      "de_mirage",
+      "de_dust2",
+      "de_ancient",
+      "de_inferno",
+      "de_nuke",
+      "de_anubis",
+      "de_cache"
+    ],
+    "map_labels": {
+      "de_mirage": "Mirage",
+      "de_dust2": "Dust II",
+      "de_ancient": "Ancient",
+      "de_inferno": "Inferno",
+      "de_nuke": "Nuke",
+      "de_anubis": "Anubis",
+      "de_cache": "Cache"
+    },
+    "map_labels_zh": {
+      "de_mirage": "荒漠迷城",
+      "de_dust2": "炙热沙城Ⅱ",
+      "de_ancient": "远古遗迹",
+      "de_inferno": "炼狱小镇",
+      "de_nuke": "核子危机",
+      "de_anubis": "阿努比斯",
+      "de_cache": "死城之谜"
+    },
+    "contact_email": "silentimprover@163.com",
+    "demo_share_url": "",
+    "demo_share_code": "",
+    "prize_breakdown": {
+      "total_cny": 200000,
+      "note": "战队名次 ¥150,000 + MVP 个人 ¥10,000 + 教练 ¥34,000 + 官方专项及冠军礼遇 ¥6,000",
+      "team": [
+        {"rank": "冠军 (1st)", "amount": 50000, "count": 1},
+        {"rank": "亚军 (2nd)", "amount": 30000, "count": 1},
+        {"rank": "季军 (3rd)", "amount": 25000, "count": 1},
+        {"rank": "殿军 (4th)", "amount": 15000, "count": 1},
+        {"rank": "5–8 名", "amount": 7500, "count": 4, "unit": "每队"}
+      ],
+      "mvp": [
+        {"rank": "赛事 MVP TOP 1", "amount": 5000},
+        {"rank": "赛事 MVP TOP 2", "amount": 3000},
+        {"rank": "赛事 MVP TOP 3", "amount": 2000}
+      ],
+      "coach": [
+        {"rank": "最佳教练 TOP 1", "amount": 10000},
+        {"rank": "最佳教练 TOP 2", "amount": 8000},
+        {"rank": "最佳教练 TOP 3", "amount": 5000},
+        {"rank": "最佳教练 TOP 4", "amount": 3000},
+        {"rank": "最佳教练 TOP 5–8", "amount": 2000, "unit": "每位"}
+      ]
+    },
+    "format_stages": [
+      {"name": "小组赛", "dates": "12/22 – 12/24", "matches": "30 场", "format": "A/B 组各 6 队单循环 BO1，胜 3 分负 0 分；前 2 直晋八强并获点菜权，第 3–6 名进附加赛"},
+      {"name": "附加晋级赛", "dates": "12/25 – 12/26", "matches": "4 场", "format": "A3vB6、B3vA6、A4vB5、B4vA5 跨组 BO3 生死战，胜者拿到最后 4 张八强门票"},
+      {"name": "八强淘汰赛", "dates": "12/27 – 12/29", "matches": "6 场", "format": "小组前 2 Roll 点挑附加赛胜队；A1/B2 上半区、B1/A2 下半区，QF 与 SF 均为 BO3 单败"},
+      {"name": "决战日", "dates": "12/30", "matches": "2 场", "format": "18:00 季军赛 BO3；21:00 总决赛 BO5 决出年度总冠军"}
+    ]
+  },
+  "teams": [
+    {
+      "id": "mmgg",
+      "slot": "A1",
+      "group": "A",
+      "name": "猫猫狗狗",
+      "tag": "MMGG",
+      "color": "#f59e0b",
+      "captain": "冬瓜",
+      "coach": "Mr.mao",
+      "aliases": ["猫猫狗狗"]
+    },
+    {
+      "id": "ndwb",
+      "slot": "A2",
+      "group": "A",
+      "name": "你頔我饼",
+      "tag": "NDWB",
+      "color": "#ec4899",
+      "captain": "diyy",
+      "coach": "tb",
+      "aliases": ["你頔我饼", "你𬱖我饼"]
+    },
+    {
+      "id": "fchh",
+      "slot": "A3",
+      "group": "A",
+      "name": "飞常豪横",
+      "tag": "FCHH",
+      "color": "#38bdf8",
+      "captain": "阿飞",
+      "coach": "ChildKing",
+      "aliases": ["飞常豪横"]
+    },
+    {
+      "id": "ycw",
+      "slot": "A4",
+      "group": "A",
+      "name": "一川五",
+      "tag": "YCW",
+      "color": "#a78bfa",
+      "captain": "老陈",
+      "coach": "g7h",
+      "aliases": ["一川五"]
+    },
+    {
+      "id": "wld",
+      "slot": "A5",
+      "group": "A",
+      "name": "玩赖的",
+      "tag": "WLD",
+      "color": "#34d399",
+      "captain": "玩机器",
+      "coach": "xf",
+      "aliases": ["玩赖的"]
+    },
+    {
+      "id": "fup",
+      "slot": "A6",
+      "group": "A",
+      "name": "Fired Up",
+      "tag": "FUP",
+      "color": "#fb7185",
+      "captain": "斗鸡",
+      "coach": "lan",
+      "aliases": ["Fired up", "Fired Up", "FIRED UP"]
+    },
+    {
+      "id": "hnyz",
+      "slot": "B1",
+      "group": "B",
+      "name": "胡闹幼稚园",
+      "tag": "HNYZ",
+      "color": "#f97316",
+      "captain": "ququ",
+      "coach": "QUQU",
+      "aliases": ["胡闹幼稚园"]
+    },
+    {
+      "id": "pero",
+      "slot": "B2",
+      "group": "B",
+      "name": "PeRo",
+      "tag": "PERO",
+      "color": "#60a5fa",
+      "captain": "XDD",
+      "coach": "expro",
+      "aliases": ["PeRo", "Pero", "PERO"]
+    },
+    {
+      "id": "sft",
+      "slot": "B3",
+      "group": "B",
+      "name": "十分甜",
+      "tag": "SFT",
+      "color": "#f472b6",
+      "captain": "三酒",
+      "coach": "xiaosaGe",
+      "aliases": ["十分甜"]
+    },
+    {
+      "id": "plmm",
+      "slot": "B4",
+      "group": "B",
+      "name": "PLMM",
+      "tag": "PLMM",
+      "color": "#2dd4bf",
+      "captain": "pigff",
+      "coach": "苍之风云",
+      "aliases": ["PLMM"]
+    },
+    {
+      "id": "jdnn",
+      "slot": "B5",
+      "group": "B",
+      "name": "金典牛奶",
+      "tag": "JDNN",
+      "color": "#facc15",
+      "captain": "苏弟",
+      "coach": "新用户03725",
+      "aliases": ["金典牛奶"]
+    },
+    {
+      "id": "ctg",
+      "slot": "B6",
+      "group": "B",
+      "name": "CTGirl",
+      "tag": "CTG",
+      "color": "#818cf8",
+      "captain": "赖科旭",
+      "coach": "Erye",
+      "aliases": ["CTGirl", "CTgirl", "CTGIRL"]
+    }
+  ],
+  "schedule": [
+    {"no": 1,  "date": "2026-12-22", "time": "18:00", "stage": "group",   "stage_label": "小组赛",     "round": "A组第1场", "group": "A", "bo": "BO1", "home": "A1", "away": "A6"},
+    {"no": 2,  "date": "2026-12-22", "time": "18:00", "stage": "group",   "stage_label": "小组赛",     "round": "B组第1场", "group": "B", "bo": "BO1", "home": "B1", "away": "B6"},
+    {"no": 3,  "date": "2026-12-22", "time": "19:10", "stage": "group",   "stage_label": "小组赛",     "round": "A组第2场", "group": "A", "bo": "BO1", "home": "A2", "away": "A5"},
+    {"no": 4,  "date": "2026-12-22", "time": "19:10", "stage": "group",   "stage_label": "小组赛",     "round": "B组第2场", "group": "B", "bo": "BO1", "home": "B2", "away": "B5"},
+    {"no": 5,  "date": "2026-12-22", "time": "20:20", "stage": "group",   "stage_label": "小组赛",     "round": "A组第3场", "group": "A", "bo": "BO1", "home": "A3", "away": "A4"},
+    {"no": 6,  "date": "2026-12-22", "time": "20:20", "stage": "group",   "stage_label": "小组赛",     "round": "B组第3场", "group": "B", "bo": "BO1", "home": "B3", "away": "B4"},
+    {"no": 7,  "date": "2026-12-22", "time": "21:30", "stage": "group",   "stage_label": "小组赛",     "round": "A组第4场", "group": "A", "bo": "BO1", "home": "A1", "away": "A5"},
+    {"no": 8,  "date": "2026-12-22", "time": "21:30", "stage": "group",   "stage_label": "小组赛",     "round": "B组第4场", "group": "B", "bo": "BO1", "home": "B1", "away": "B5"},
+    {"no": 9,  "date": "2026-12-22", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "A组第5场", "group": "A", "bo": "BO1", "home": "A2", "away": "A3"},
+    {"no": 10, "date": "2026-12-22", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "B组第5场", "group": "B", "bo": "BO1", "home": "B2", "away": "B3"},
+    {"no": 11, "date": "2026-12-22", "time": "23:40", "stage": "group",   "stage_label": "小组赛",     "round": "B组第9场", "group": "B", "bo": "BO1", "home": "B2", "away": "B6"},
+
+    {"no": 12, "date": "2026-12-23", "time": "18:00", "stage": "group",   "stage_label": "小组赛",     "round": "A组第6场", "group": "A", "bo": "BO1", "home": "A4", "away": "A6"},
+    {"no": 13, "date": "2026-12-23", "time": "18:00", "stage": "group",   "stage_label": "小组赛",     "round": "B组第6场", "group": "B", "bo": "BO1", "home": "B4", "away": "B6"},
+    {"no": 14, "date": "2026-12-23", "time": "19:10", "stage": "group",   "stage_label": "小组赛",     "round": "A组第7场", "group": "A", "bo": "BO1", "home": "A3", "away": "A5"},
+    {"no": 15, "date": "2026-12-23", "time": "19:10", "stage": "group",   "stage_label": "小组赛",     "round": "B组第7场", "group": "B", "bo": "BO1", "home": "B3", "away": "B5"},
+    {"no": 16, "date": "2026-12-23", "time": "20:20", "stage": "group",   "stage_label": "小组赛",     "round": "A组第8场", "group": "A", "bo": "BO1", "home": "A1", "away": "A4"},
+    {"no": 17, "date": "2026-12-23", "time": "20:20", "stage": "group",   "stage_label": "小组赛",     "round": "B组第8场", "group": "B", "bo": "BO1", "home": "B1", "away": "B4"},
+    {"no": 18, "date": "2026-12-23", "time": "21:30", "stage": "group",   "stage_label": "小组赛",     "round": "A组第9场", "group": "A", "bo": "BO1", "home": "A2", "away": "A6"},
+    {"no": 19, "date": "2026-12-23", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "A组第10场","group": "A", "bo": "BO1", "home": "A1", "away": "A3"},
+    {"no": 20, "date": "2026-12-23", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "B组第10场","group": "B", "bo": "BO1", "home": "B1", "away": "B3"},
+
+    {"no": 21, "date": "2026-12-24", "time": "18:00", "stage": "group",   "stage_label": "小组赛",     "round": "A组第11场","group": "A", "bo": "BO1", "home": "A4", "away": "A5"},
+    {"no": 22, "date": "2026-12-24", "time": "18:00", "stage": "group",   "stage_label": "小组赛",     "round": "B组第11场","group": "B", "bo": "BO1", "home": "B4", "away": "B5"},
+    {"no": 23, "date": "2026-12-24", "time": "19:10", "stage": "group",   "stage_label": "小组赛",     "round": "A组第12场","group": "A", "bo": "BO1", "home": "A3", "away": "A6"},
+    {"no": 24, "date": "2026-12-24", "time": "19:10", "stage": "group",   "stage_label": "小组赛",     "round": "B组第12场","group": "B", "bo": "BO1", "home": "B3", "away": "B6"},
+    {"no": 25, "date": "2026-12-24", "time": "20:20", "stage": "group",   "stage_label": "小组赛",     "round": "A组第13场","group": "A", "bo": "BO1", "home": "A2", "away": "A4"},
+    {"no": 26, "date": "2026-12-24", "time": "20:20", "stage": "group",   "stage_label": "小组赛",     "round": "B组第13场","group": "B", "bo": "BO1", "home": "B2", "away": "B4"},
+    {"no": 27, "date": "2026-12-24", "time": "21:30", "stage": "group",   "stage_label": "小组赛",     "round": "A组第14场","group": "A", "bo": "BO1", "home": "A5", "away": "A6"},
+    {"no": 28, "date": "2026-12-24", "time": "21:30", "stage": "group",   "stage_label": "小组赛",     "round": "B组第14场","group": "B", "bo": "BO1", "home": "B5", "away": "B6"},
+    {"no": 29, "date": "2026-12-24", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "A组第15场","group": "A", "bo": "BO1", "home": "A1", "away": "A2"},
+    {"no": 30, "date": "2026-12-24", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "B组第15场","group": "B", "bo": "BO1", "home": "B1", "away": "B2"},
+
+    {"no": 31, "date": "2026-12-25", "time": "18:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P1",       "group": null, "bo": "BO3", "home": "A组第3", "away": "B组第6"},
+    {"no": 32, "date": "2026-12-25", "time": "21:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P2",       "group": null, "bo": "BO3", "home": "B组第3", "away": "A组第6"},
+    {"no": 33, "date": "2026-12-26", "time": "18:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P3",       "group": null, "bo": "BO3", "home": "A组第4", "away": "B组第5"},
+    {"no": 34, "date": "2026-12-26", "time": "21:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P4",       "group": null, "bo": "BO3", "home": "B组第4", "away": "A组第5"},
+
+    {"no": 35, "date": "2026-12-27", "time": "18:00", "stage": "playoffs","stage_label": "八强赛",     "round": "QF1",      "group": null, "bo": "BO3", "home": "A组第1", "away": "点菜对手 (P4胜)"},
+    {"no": 36, "date": "2026-12-27", "time": "21:00", "stage": "playoffs","stage_label": "八强赛",     "round": "QF2",      "group": null, "bo": "BO3", "home": "B组第2", "away": "点菜对手 (P1胜)"},
+    {"no": 37, "date": "2026-12-28", "time": "18:00", "stage": "playoffs","stage_label": "八强赛",     "round": "QF3",      "group": null, "bo": "BO3", "home": "B组第1", "away": "点菜对手 (P3胜)"},
+    {"no": 38, "date": "2026-12-28", "time": "21:00", "stage": "playoffs","stage_label": "八强赛",     "round": "QF4",      "group": null, "bo": "BO3", "home": "A组第2", "away": "点菜对手 (P2胜)"},
+    {"no": 39, "date": "2026-12-29", "time": "18:00", "stage": "playoffs","stage_label": "半决赛",     "round": "SF1",      "group": null, "bo": "BO3", "home": "QF1胜者", "away": "QF2胜者"},
+    {"no": 40, "date": "2026-12-29", "time": "21:00", "stage": "playoffs","stage_label": "半决赛",     "round": "SF2",      "group": null, "bo": "BO3", "home": "QF3胜者", "away": "QF4胜者"},
+    {"no": 41, "date": "2026-12-30", "time": "18:00", "stage": "playoffs","stage_label": "季军赛",     "round": "3RD",      "group": null, "bo": "BO3", "home": "SF1负者", "away": "SF2负者"},
+    {"no": 42, "date": "2026-12-30", "time": "21:00", "stage": "playoffs","stage_label": "总决赛",     "round": "GF",       "group": null, "bo": "BO5", "home": "SF1胜者", "away": "SF2胜者"}
+  ],
+  "vetos": {},
+  "demo_links": {},
+  "steamid_overrides": {},
+  "silhouette_asset": "assets/avatars/silhouette_female.jpg",
+  "silhouette_steamids": [
+    "76561198970396712",
+    "76561198808372790",
+    "76561199165837697",
+    "76561199878899502",
+    "76561198418592079",
+    "76561198816199109",
+    "76561199261281750",
+    "76561198827255590",
+    "76561199039451434",
+    "76561199678675152",
+    "76561198764163920"
+  ],
+  "avatar_overrides": {}
+}

@@ -1,0 +1,121 @@
+{
+  "id": "inferno_banana_b",
+  "name": "Inferno 香蕉道控图与 B 点进攻示范",
+  "map": "de_inferno",
+  "description": "展示路线指引、CT烟/棺材烟瞄点指引、中文HUD提示与CT Bot联动（反清火/压制开枪/实战交火）。你也可以随时用 !rp new 或 !rp bot rec 录制自己的版本。",
+  "playerTeam": "T",
+  "startPosition": { "x": -65.0, "y": 1150.0, "z": 90.0 },
+  "startAngles": { "pitch": -3.0, "yaw": 55.0 },
+  "loadout": [
+    "weapon_ak47",
+    "weapon_deagle",
+    "weapon_smokegrenade",
+    "weapon_flashbang",
+    "weapon_molotov",
+    "weapon_hegrenade"
+  ],
+  "infiniteAmmo": true,
+  "preventLethalDamage": true,
+  "steps": [
+    {
+      "id": "step_1_banana_mid",
+      "title": "推进至香蕉道中段",
+      "hint": "沿绿色箭头指引推进至香蕉道中段，注意前方 CT Bot 动向",
+      "type": "move",
+      "position": { "x": 27.0, "y": 1418.0, "z": 106.0 },
+      "triggerRadius": 56.0,
+      "pathPoints": [
+        { "x": -15.0, "y": 1290.0, "z": 98.0 }
+      ],
+      "botEvents": [
+        {
+          "botTag": "ct_banana",
+          "team": "CT",
+          "action": "throw_nade",
+          "trigger": "on_enter",
+          "delaySeconds": 0.8,
+          "spawnPosition": { "x": 450.0, "y": 1950.0, "z": 130.0 },
+          "spawnAngles": { "pitch": -18.0, "yaw": -125.0 },
+          "weapon": "weapon_incgrenade",
+          "announcement": "⚠ CT Bot 在 B 点入口向香蕉道抛出了反清燃烧弹！"
+        }
+      ]
+    },
+    {
+      "id": "step_2_ct_smoke",
+      "title": "投掷警家烟（CT 烟）",
+      "hint": "站入金色光圈，对准空中靶心（变绿后左键站投）",
+      "type": "lineup",
+      "position": { "x": 288.0, "y": 1560.0, "z": 125.0 },
+      "triggerRadius": 28.0,
+      "pathPoints": [
+        { "x": 160.0, "y": 1495.0, "z": 116.0 }
+      ],
+      "lineup": {
+        "grenade": "smoke",
+        "throwType": "left",
+        "aimAngles": { "pitch": -29.83, "yaw": 62.26 },
+        "angleTolerance": 2.5,
+        "targetDescription": "警家烟（封死 CT 回防视野）"
+      },
+      "botEvents": [
+        {
+          "botTag": "ct_suppress",
+          "team": "CT",
+          "action": "hold_and_shoot",
+          "trigger": "on_arrive",
+          "delaySeconds": 0.4,
+          "spawnPosition": { "x": 460.0, "y": 2120.0, "z": 132.0 },
+          "spawnAngles": { "pitch": 2.0, "yaw": -108.0 },
+          "lookAtPosition": { "x": 340.0, "y": 1750.0, "z": 175.0 },
+          "weapon": "weapon_m4a1_silencer",
+          "fireDurationMs": 850,
+          "announcement": "⚠ CT Bot 正在 B 点方向点射压制香蕉道！"
+        }
+      ]
+    },
+    {
+      "id": "step_3_coffin_smoke",
+      "title": "投掷棺材烟",
+      "hint": "移动至木桶/半墙位金色光圈，对准空中靶心执行左键跳投",
+      "type": "lineup",
+      "position": { "x": 369.5, "y": 1664.0, "z": 134.0 },
+      "triggerRadius": 28.0,
+      "pathPoints": [],
+      "lineup": {
+        "grenade": "smoke",
+        "throwType": "jump",
+        "aimAngles": { "pitch": -12.77, "yaw": 86.43 },
+        "angleTolerance": 2.5,
+        "targetDescription": "棺材烟（封锁棺材位狙击枪线）"
+      },
+      "botEvents": []
+    },
+    {
+      "id": "step_4_b_entry",
+      "title": "拉出进 B 点清点交火",
+      "hint": "双烟成型后沿指引拉出 B 点，击杀防守 CT Bot 完成练习（已开启防暴毙回血保护）",
+      "type": "combat",
+      "position": { "x": 470.0, "y": 2050.0, "z": 130.0 },
+      "triggerRadius": 64.0,
+      "pathPoints": [
+        { "x": 420.0, "y": 1860.0, "z": 130.0 }
+      ],
+      "botEvents": [
+        {
+          "botTag": "ct_site_defender",
+          "team": "CT",
+          "action": "combat_ai",
+          "trigger": "on_enter",
+          "delaySeconds": 0.2,
+          "spawnPosition": { "x": 580.0, "y": 2480.0, "z": 132.0 },
+          "spawnAngles": { "pitch": 0.0, "yaw": -105.0 },
+          "weapon": "weapon_m4a1_silencer",
+          "botSkill": 0.55,
+          "botReactionTime": 0.42,
+          "announcement": "⚠ 防守 CT Bot 已在 B 包点就位，准备拉枪对射！"
+        }
+      ]
+    }
+  ]
+}

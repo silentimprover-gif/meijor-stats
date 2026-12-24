@@ -1,0 +1,29 @@
+# 大体积二进制、游戏服务端与原始录像（绝不入库）
+server/
+demo/
+downloads/
+.dotnet/
+libs/
+meijor_web_deploy.zip
+*.dem
+*.zip
+*.exe
+*.msi
+
+# 凭据与本地临时文件
+.edgeone/
+.env
+.env.*
+*.log
+Thumbs.db
+.DS_Store
+
+# Python / C# 编译缓存
+__pycache__/
+*.py[cod]
+**/bin/
+**/obj/
+
+# 仅保留 .netlify/state.json（站点 ID，不含任何密钥）方便新电脑免重新绑定
+.netlify/*
+!.netlify/state.json
