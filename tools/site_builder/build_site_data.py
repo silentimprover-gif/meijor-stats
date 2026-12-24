@@ -40,74 +40,128 @@ def file_sha256_fast(path: str) -> str:
     return h.hexdigest()[:16]
 
 
+CACHE_SCHEMA_VER = 5
+
+
 def discover_demos(demo_dir: str, cache_dir: str) -> tuple[list, list]:
     """
-    Scan demo_dir for .zip and .dem files, deduplicating by (dem_name, crc32/sha256).
+    Scan demo_dir for .zip and .dem files, then merge any additional pre-parsed
+    matches from cache_dir (synced via Git across multiple PCs), deduplicating
+    by both cache_key and dem_name so multi-PC incremental builds never drop matches.
     Returns (unique_items, duplicate_warnings).
     """
     items = []
     seen_keys = {}
+    seen_dems = {}
     dup_warnings = []
 
-    if not os.path.isdir(demo_dir):
-        return items, [f"Demo 目录不存在: {demo_dir}"]
-
-    for fn in sorted(os.listdir(demo_dir)):
-        full = os.path.join(demo_dir, fn)
-        if not os.path.isfile(full):
-            continue
-        low = fn.lower()
-        if low.endswith(".zip"):
-            try:
-                with zipfile.ZipFile(full, "r") as zf:
-                    dems = [zi for zi in zf.infolist() if zi.filename.lower().endswith(".dem")]
-                    for zi in dems:
-                        dem_base = os.path.basename(zi.filename)
-                        key = f"{dem_base}_{zi.CRC:08x}_{zi.file_size}"
-                        if key in seen_keys:
-                            dup_warnings.append(f"跳过重复 Demo：{fn} ({dem_base}) 与 {seen_keys[key]} 完全一致")
-                            continue
-                        seen_keys[key] = fn
-                        items.append({
-                            "cache_key": key,
-                            "kind": "zip",
-                            "source_path": full,
-                            "source_file": fn,
-                            "source_size": os.path.getsize(full),
-                            "zip_member": zi.filename,
-                            "dem_name": dem_base,
-                        })
-            except zipfile.BadZipFile:
-                dup_warnings.append(f"压缩包损坏无法读取: {fn}")
-        elif low.endswith(".dem"):
-            sha = file_sha256_fast(full)
-            key = f"{fn}_{sha}"
-            if key in seen_keys:
-                dup_warnings.append(f"跳过重复 Demo：{fn} 与 {seen_keys[key]} 内容一致")
+    if os.path.isdir(demo_dir):
+        for fn in sorted(os.listdir(demo_dir)):
+            full = os.path.join(demo_dir, fn)
+            if not os.path.isfile(full):
                 continue
-            seen_keys[key] = fn
-            items.append({
-                "cache_key": key,
-                "kind": "dem",
-                "source_path": full,
-                "source_file": fn,
-                "source_size": os.path.getsize(full),
-                "zip_member": None,
-                "dem_name": fn,
-            })
+            low = fn.lower()
+            if low.endswith(".zip"):
+                try:
+                    with zipfile.ZipFile(full, "r") as zf:
+                        dems = [zi for zi in zf.infolist() if zi.filename.lower().endswith(".dem")]
+                        for zi in dems:
+                            dem_base = os.path.basename(zi.filename)
+                            key = f"{dem_base}_{zi.CRC:08x}_{zi.file_size}"
+                            if key in seen_keys or dem_base in seen_dems:
+                                prev = seen_keys.get(key) or seen_dems.get(dem_base)
+                                dup_warnings.append(f"跳过重复 Demo：{fn} ({dem_base}) 与 {prev} 完全一致")
+                                continue
+                            seen_keys[key] = fn
+                            seen_dems[dem_base] = fn
+                            items.append({
+                                "cache_key": key,
+                                "kind": "zip",
+                                "source_path": full,
+                                "source_file": fn,
+                                "source_size": os.path.getsize(full),
+                                "zip_member": zi.filename,
+                                "dem_name": dem_base,
+                            })
+                except zipfile.BadZipFile:
+                    dup_warnings.append(f"压缩包损坏无法读取: {fn}")
+            elif low.endswith(".dem"):
+                sha = file_sha256_fast(full)
+                key = f"{fn}_{sha}"
+                if key in seen_keys or fn in seen_dems:
+                    prev = seen_keys.get(key) or seen_dems.get(fn)
+                    dup_warnings.append(f"跳过重复 Demo：{fn} 与 {prev} 内容一致")
+                    continue
+                seen_keys[key] = fn
+                seen_dems[fn] = fn
+                items.append({
+                    "cache_key": key,
+                    "kind": "dem",
+                    "source_path": full,
+                    "source_file": fn,
+                    "source_size": os.path.getsize(full),
+                    "zip_member": None,
+                    "dem_name": fn,
+                })
+
+    # Merge Git-synced cache JSONs for matches whose raw .zip/.dem lives on another PC
+    if os.path.isdir(cache_dir):
+        for fn in sorted(os.listdir(cache_dir)):
+            if not fn.lower().endswith(".json"):
+                continue
+            key = fn[:-5]
+            if key in seen_keys:
+                continue
+            cache_path = os.path.join(cache_dir, fn)
+            if not os.path.isfile(cache_path):
+                continue
+            try:
+                with open(cache_path, "r", encoding="utf-8") as f:
+                    cached = json.load(f)
+                if not isinstance(cached, dict) or cached.get("schema_ver") != CACHE_SCHEMA_VER:
+                    continue
+                dem_base = str(cached.get("dem_name") or "").strip()
+                if not dem_base or not cached.get("teams"):
+                    continue
+                if dem_base in seen_dems:
+                    continue
+                seen_keys[key] = f"cache/{fn}"
+                seen_dems[dem_base] = f"cache/{fn}"
+                items.append({
+                    "cache_key": key,
+                    "kind": "cache",
+                    "source_path": cache_path,
+                    "source_file": cached.get("source_file", ""),
+                    "source_size": cached.get("source_size", 0),
+                    "zip_member": None,
+                    "dem_name": dem_base,
+                })
+            except Exception:
+                continue
+
+    if not items and not os.path.isdir(demo_dir):
+        dup_warnings.append(f"Demo 目录不存在且无可用缓存: {demo_dir}")
     return items, dup_warnings
 
 
 def _parse_job(item: dict, cache_dir: str) -> dict:
+    if item["kind"] == "cache":
+        with open(item["source_path"], "r", encoding="utf-8") as f:
+            cached = json.load(f)
+        cached["_from_cache"] = True
+        cached["_cache_only"] = True
+        return cached
+
     cache_path = os.path.join(cache_dir, f"{item['cache_key']}.json")
     if os.path.isfile(cache_path):
         try:
             with open(cache_path, "r", encoding="utf-8") as f:
                 cached = json.load(f)
-            if cached.get("schema_ver") == 5:
+            if cached.get("schema_ver") == CACHE_SCHEMA_VER:
                 cached["source_file"] = item["source_file"]
                 cached["source_size"] = item.get("source_size", 0)
                 cached["_from_cache"] = True
+                cached["_cache_only"] = False
                 return cached
         except Exception:
             pass
@@ -128,6 +182,7 @@ def _parse_job(item: dict, cache_dir: str) -> dict:
     with open(cache_path, "w", encoding="utf-8") as f:
         json.dump(parsed, f, ensure_ascii=False)
     parsed["_from_cache"] = False
+    parsed["_cache_only"] = False
     return parsed
 
 
@@ -207,7 +262,9 @@ def main():
     items, warnings = discover_demos(args.demo_dir, args.cache_dir)
     for w in warnings:
         print(f"[WARN] {w}")
-    print(f"[INFO] 发现 {len(items)} 场唯一 Demo，开始增量解析...")
+    n_local = sum(1 for it in items if it["kind"] != "cache")
+    n_git_cache = sum(1 for it in items if it["kind"] == "cache")
+    print(f"[INFO] 发现 {len(items)} 场唯一对局（本机录像 {n_local} 场 + Git 缓存池合并 {n_git_cache} 场），开始增量构建...")
 
     parsed_matches = []
     if items:
@@ -216,7 +273,9 @@ def main():
             futs = {ex.submit(_parse_job, it, args.cache_dir): it for it in items}
             for fut in as_completed(futs):
                 res = fut.result()
-                tag = "CACHE" if res.pop("_from_cache", False) else f"PARSE {res['parse_sec']}s"
+                is_cache_only = res.pop("_cache_only", False)
+                is_from_cache = res.pop("_from_cache", False)
+                tag = "GIT-CACHE" if is_cache_only else ("CACHE" if is_from_cache else f"PARSE {res['parse_sec']}s")
                 print(f"  [{tag}] {res['dem_name']} | {res['map']} | {res['teams']}")
                 parsed_matches.append(res)
 
