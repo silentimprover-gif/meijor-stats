@@ -6,6 +6,7 @@
 import { loadMatch, esc, ratingBadge, diffHtml, swingHtml, resolveDemoAction, rankHtml } from '../store.js';
 import { teamChip, playerAvatar } from '../components/badges.js';
 import { renderRoundTimeline, bindRoundTimeline } from '../components/roundTimeline.js';
+import { renderHighlightsSection, bindHighlightsSection } from '../components/highlightPlayer.js';
 
 function msRatingHtml(r) {
   const v = Number(r || 0);
@@ -541,6 +542,9 @@ export async function renderMatchDetail(root, db, matchId) {
       </div>
     </div>
 
+    <!-- 2.5 本场 3K / 4K / 5K 精彩视频集锦（支持 B站 BV 号 / MP4 直链原位播放 + CS2 视角定位） -->
+    ${renderHighlightsSection(match, teamById)}
+
     <!-- 3. HLTV 双行胜负图标 Round History -->
     <div class="box" style="margin-bottom:10px">
       <div class="card-h">
@@ -598,6 +602,7 @@ export async function renderMatchDetail(root, db, matchId) {
   `;
 
   bindRoundTimeline(root.querySelector('#mdTimelineBox'), match, teamById);
+  bindHighlightsSection(root.querySelector('#mdHighlightsBox'), match, teamById);
 
   const jumpBtn = root.querySelector('#jumpStatsBtn');
   jumpBtn?.addEventListener('click', e => {

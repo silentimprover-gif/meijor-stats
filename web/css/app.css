@@ -2779,6 +2779,287 @@ body.theme-day .pp-mate-photo {
   .pp-mates-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
+/* ==================== 比赛页 3K/4K/5K 精彩视频集锦 & 内置视频播放器 ==================== */
+.hl-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.hl-clip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+  padding: 9px 10px;
+  background: var(--bg-box-alt);
+  border: 1px solid var(--border-light);
+  border-radius: 3px;
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s, transform 0.1s;
+}
+.hl-clip-card:hover {
+  border-color: var(--accent-link);
+  background: var(--bg-hover);
+}
+.hl-clip-card.is-active {
+  border-color: var(--accent-link);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent-link);
+}
+.hl-clip-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hl-kbadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 2px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+.hl-kbadge.ace {
+  background: linear-gradient(135deg, #f59e0b 0%, #ef4444 100%);
+  color: #ffffff;
+  box-shadow: 0 0 10px rgba(245, 158, 11, 0.45);
+}
+.hl-kbadge.k4 {
+  background: rgba(234, 88, 12, 0.22);
+  color: #fb923c;
+  border: 1px solid rgba(251, 146, 60, 0.45);
+}
+.hl-kbadge.k3 {
+  background: rgba(92, 166, 235, 0.18);
+  color: var(--accent-link);
+  border: 1px solid rgba(92, 166, 235, 0.38);
+}
+.hl-mode-pill {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--bg-box);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.hl-mode-pill.has-vid {
+  background: var(--good-bg);
+  border-color: rgba(66, 184, 98, 0.45);
+  color: var(--good);
+}
+.hl-clip-mid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.hl-clip-info { min-width: 0; flex: 1; }
+.hl-clip-pname {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-strong);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hl-clip-tname {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-left: 4px;
+}
+.hl-clip-wpn {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 原地集锦播放器舞台 */
+.hl-stage {
+  background: var(--bg-box-alt);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+.hl-stage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 9px 12px;
+  background: var(--bg-box-header);
+  border-bottom: 1px solid var(--border);
+}
+.hl-stage-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--text-strong);
+}
+.hl-stage-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hl-video-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000000;
+}
+.hl-video-el, .hl-iframe-el {
+  width: 100%;
+  height: 100%;
+  display: block;
+  border: none;
+}
+.hl-vid-tl-bar {
+  padding: 10px 12px;
+  background: var(--bg-box);
+  border-top: 1px solid var(--border);
+}
+
+/* 未绑视频时的逐杀明细与本地录制引导面板 */
+.hl-novid-stage {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: linear-gradient(180deg, var(--bg-box) 0%, var(--bg-box-alt) 100%);
+}
+.hl-novid-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.hl-novid-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.hl-novid-tl-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+.hl-kf-seq {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.hl-kf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 3px;
+  background: var(--bg-box-header);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.hl-kf-idx {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--accent-link);
+}
+.hl-kf-wpn {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  background: var(--bg-box-alt);
+  border: 1px solid var(--border-light);
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+.hl-kf-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 2px;
+}
+.hl-kf-tag.hs {
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+}
+.hl-kf-tag.sp {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+}
+.hl-novid-guide {
+  padding: 9px 11px;
+  border-radius: 3px;
+  background: var(--bg-box-header);
+  border: 1px dashed var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.75;
+}
+.hl-novid-guide code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 1px 5px;
+  background: var(--bg-box-alt);
+  border: 1px solid var(--border-light);
+  border-radius: 2px;
+  color: var(--text-strong);
+}
+
+.hl-stage-foot {
+  padding: 8px 12px;
+  background: var(--bg-box-header);
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.hl-cmd-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.hl-cmd-code {
+  flex: 1;
+  min-width: 220px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 4px 8px;
+  background: var(--bg-box-alt);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  color: var(--text-primary);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .hl-cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .hl-cards-grid { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 900px) {
   .pdir-grid, .lb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ehb-facts, .team-info-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }

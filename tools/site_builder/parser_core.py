@@ -513,6 +513,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
     kill_matrix = defaultdict(lambda: defaultdict(int))  # atk -> vic -> count
 
     rounds_out = []
+    highlights_3k = []
     for rm in rounds_meta:
         rnum = rm["round"]
         fe, et = rm["fe"], rm["et"]
@@ -732,6 +733,13 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                 "wpn": wpn,
                 "hs": hs,
                 "flash_assist": afl,
+                "noscope": bool(dr["noscope"]) if "noscope" in dr and pd.notna(dr["noscope"]) else False,
+                "thrusmoke": bool(dr["thrusmoke"]) if "thrusmoke" in dr and pd.notna(dr["thrusmoke"]) else False,
+                "pen": bool(dr["penetrated"]) if "penetrated" in dr and pd.notna(dr["penetrated"]) else False,
+                "ax": round(float(dr["attacker_X"]), 1) if "attacker_X" in dr and pd.notna(dr["attacker_X"]) else None,
+                "ay": round(float(dr["attacker_Y"]), 1) if "attacker_Y" in dr and pd.notna(dr["attacker_Y"]) else None,
+                "vx": round(float(dr["user_X"]), 1) if "user_X" in dr and pd.notna(dr["user_X"]) else None,
+                "vy": round(float(dr["user_Y"]), 1) if "user_Y" in dr and pd.notna(dr["user_Y"]) else None,
                 "place": vic_pl,
             })
 
@@ -765,6 +773,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                 player_stats[nm]["k2"] += 1
             elif kc == 3:
                 player_stats[nm]["k3"] += 1
+                multi_highlights.append({"player": nm, "kills": 3})
             elif kc == 4:
                 player_stats[nm]["k4"] += 1
                 multi_highlights.append({"player": nm, "kills": 4})
@@ -944,6 +953,57 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
             "multi_kills": multi_highlights,
         })
 
+        # Extract 3K / 4K / 5K highlight metadata & kill timeline (for web player + local CS2 recorder)
+        for mh in multi_highlights:
+            h_nm = mh["player"]
+            h_kc = mh["kills"]
+            pkills = [k for k in r_kills if k["atk"] == h_nm and k["atk"] != k["vic"] and k["atk_side"] != k["vic_side"]]
+            if len(pkills) < 3:
+                continue
+            first_tk = pkills[0]["tick"]
+            last_tk = pkills[-1]["tick"]
+            win_start = max(fe, first_tk - 4 * 64)
+            win_end = min(et, last_tk + 2 * 64)
+
+            wpns_ordered = []
+            for k in pkills:
+                if k["wpn"] not in wpns_ordered:
+                    wpns_ordered.append(k["wpn"])
+
+            kills_timeline = [
+                {
+                    "t": round((k["tick"] - win_start) / 64.0, 1),
+                    "vic": k["vic"],
+                    "vic_side": k["vic_side"],
+                    "wpn": k["wpn"],
+                    "hs": k["hs"],
+                    "noscope": k["noscope"],
+                    "thrusmoke": k["thrusmoke"],
+                    "pen": k["pen"],
+                }
+                for k in pkills
+            ]
+
+            highlights_3k.append({
+                "round": rnum,
+                "player": h_nm,
+                "steamid": steamid_by_name.get(h_nm, ""),
+                "team_raw": t_team if h_nm in t_alive_start else ct_team,
+                "side": "T" if h_nm in t_alive_start else "CT",
+                "kills": h_kc,
+                "weapons": wpns_ordered,
+                "hs_count": sum(1 for k in pkills if k["hs"]),
+                "noscope_count": sum(1 for k in pkills if k["noscope"]),
+                "thrusmoke_count": sum(1 for k in pkills if k["thrusmoke"]),
+                "pen_count": sum(1 for k in pkills if k["pen"]),
+                "is_clutch": bool(clutch_win_info and clutch_win_info["player"] == h_nm),
+                "clutch_vs": clutch_win_info["vs"] if (clutch_win_info and clutch_win_info["player"] == h_nm) else 0,
+                "start_tick": win_start,
+                "end_tick": win_end,
+                "duration_sec": round((win_end - win_start) / 64.0, 1),
+                "kills_timeline": kills_timeline,
+            })
+
     pstats_clean = {}
     for nm, st in player_stats.items():
         if st["rounds"] == 0:
@@ -957,7 +1017,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
     km_clean = {a: dict(v) for a, v in kill_matrix.items()}
 
     return {
-        "schema_ver": 3,
+        "schema_ver": 5,
         "dem_name": dem_name,
         "source_file": source_file,
         "map": mp,
@@ -970,5 +1030,6 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         "rounds": rounds_out,
         "player_stats": pstats_clean,
         "kill_matrix": km_clean,
+        "highlights_3k": highlights_3k,
         "parse_sec": round(time.time() - t0, 2),
     }

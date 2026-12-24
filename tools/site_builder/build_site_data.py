@@ -104,7 +104,7 @@ def _parse_job(item: dict, cache_dir: str) -> dict:
         try:
             with open(cache_path, "r", encoding="utf-8") as f:
                 cached = json.load(f)
-            if cached.get("schema_ver") == 3:
+            if cached.get("schema_ver") == 5:
                 cached["source_file"] = item["source_file"]
                 cached["source_size"] = item.get("source_size", 0)
                 cached["_from_cache"] = True
@@ -193,6 +193,7 @@ def main():
     schedule_cfg = cfg["schedule"]
     vetos_cfg = cfg.get("vetos", {})
     demo_links_cfg = cfg.get("demo_links", {}) or {}
+    highlight_videos_cfg = cfg.get("highlight_videos", {}) or {}
     steamid_overrides = cfg.get("steamid_overrides", {})
 
     team_by_id = {t["id"]: t for t in teams_cfg}
@@ -545,6 +546,71 @@ def main():
                 ba = int(pm.get("kill_matrix", {}).get(pb_raw, {}).get(pa_raw, 0))
                 km_a_vs_b[pa["id"]][pb["id"]] = [ab, ba]
 
+        # Build 3K / 4K / 5K highlights metadata (supports Bilibili BV / MP4 video links & local CS2 auto-recorder)
+        raw_hl_list = pm.get("highlights_3k", [])
+        round_hl_counts = Counter(raw_hl["round"] for raw_hl in raw_hl_list)
+        hl_meta_list = []
+        for idx_h, raw_hl in enumerate(raw_hl_list):
+            p_raw = raw_hl["player"]
+            pid_h, disp_h, ptid_h = name_to_pid.get(p_raw, (f"n_{p_raw}", p_raw, ta_id))
+            rnum_h = raw_hl["round"]
+            hl_id = f"{match_id}_r{rnum_h}_{idx_h}"
+            clip_key = f"{match_id}_r{rnum_h}_{disp_h}" if round_hl_counts[rnum_h] > 1 else f"{match_id}_r{rnum_h}"
+            v_cfg = (
+                highlight_videos_cfg.get(f"{match_id}_r{rnum_h}_{disp_h}")
+                or highlight_videos_cfg.get(f"{match_id}_r{rnum_h}")
+                or highlight_videos_cfg.get(hl_id)
+                or ""
+            )
+            video_url = v_cfg.get("url", "") if isinstance(v_cfg, dict) else str(v_cfg or "")
+            video_title = v_cfg.get("title", "") if isinstance(v_cfg, dict) else ""
+            sid_h = str(raw_hl.get("steamid", "") or "").strip()
+            acc_id = int(sid_h) - 76561197960265728 if sid_h.isdigit() and int(sid_h) > 76561197960265728 else None
+
+            kills_tl = []
+            for ke in raw_hl.get("kills_timeline", []):
+                v_disp = name_to_pid.get(ke["vic"], (None, ke["vic"], None))[1]
+                kills_tl.append({
+                    "t": ke["t"],
+                    "vic": v_disp,
+                    "vic_side": ke["vic_side"],
+                    "wpn": ke["wpn"],
+                    "hs": ke["hs"],
+                    "noscope": ke.get("noscope", False),
+                    "thrusmoke": ke.get("thrusmoke", False),
+                    "pen": ke.get("pen", False),
+                })
+
+            hl_meta_list.append({
+                "id": hl_id,
+                "clip_key": clip_key,
+                "round": rnum_h,
+                "player_id": pid_h,
+                "player_name": disp_h,
+                "raw_name": p_raw,
+                "steamid": sid_h,
+                "account_id": acc_id,
+                "avatar": avatar_by_sid.get(sid_h, None),
+                "team_id": ptid_h,
+                "side": raw_hl["side"],
+                "kills": raw_hl["kills"],
+                "weapons": raw_hl["weapons"],
+                "hs_count": raw_hl["hs_count"],
+                "noscope_count": raw_hl.get("noscope_count", 0),
+                "thrusmoke_count": raw_hl.get("thrusmoke_count", 0),
+                "pen_count": raw_hl.get("pen_count", 0),
+                "is_clutch": raw_hl.get("is_clutch", False),
+                "clutch_vs": raw_hl.get("clutch_vs", 0),
+                "start_tick": raw_hl["start_tick"],
+                "end_tick": raw_hl["end_tick"],
+                "duration_sec": raw_hl["duration_sec"],
+                "kills_timeline": kills_tl,
+                "video_url": video_url,
+                "video_title": video_title,
+            })
+
+        hl_meta_list.sort(key=lambda x: (-x["kills"], -int(bool(x["video_url"])), -int(x["is_clutch"]), x["round"]))
+
         enriched_matches.append({
             "id": match_id,
             "schedule_no": sc["no"] if sc else 999,
@@ -578,6 +644,7 @@ def main():
             "tactics": tact,
             "kill_matrix": km_a_vs_b,
             "rounds": rounds_clean,
+            "highlights": hl_meta_list,
             "veto": vetos_cfg.get(match_id) or None,
             "dem_name": pm["dem_name"],
             "source_file": pm.get("source_file", ""),
