@@ -773,7 +773,9 @@ def main():
             "kills": 0, "deaths": 0, "trade_kills": 0, "traded_deaths": 0, "flash_assists": 0,
             "maps": defaultdict(lambda: {"played": 0, "wins": 0, "rf": 0, "ra": 0}),
             "match_ids": [],
-            "h2h": {},  # opponent_id -> wins - losses (group stage)
+            "h2h": {},     # opponent_id -> wins - losses (group stage)
+            "h2h_rd": {},  # opponent_id -> round diff against opponent (group stage)
+            "h2h_rf": {},  # opponent_id -> rounds won against opponent (group stage)
         }
 
     # --- AGGREGATE GLOBAL PLAYER PROFILES & H2H ---
@@ -799,6 +801,8 @@ def main():
             tg["rd"] = tg["rf"] - tg["ra"]
             if m["stage"] == "group":
                 tg["h2h"][opp] = tg["h2h"].get(opp, 0) + (1 if won else -1)
+                tg["h2h_rd"][opp] = tg["h2h_rd"].get(opp, 0) + (rf - ra)
+                tg["h2h_rf"][opp] = tg["h2h_rf"].get(opp, 0) + rf
             mp_rec = tg["maps"][m["map"]]
             mp_rec["played"] += 1
             if won:
@@ -1134,23 +1138,43 @@ def main():
             ],
             "match_ids": tg["match_ids"],
             "h2h": tg["h2h"],
+            "h2h_rd": tg["h2h_rd"],
+            "h2h_rf": tg["h2h_rf"],
         })
 
-    # Rank Group A and Group B standings (Pts -> H2H among tied -> Round Diff -> Rounds Won)
+    # Rank Group A and Group B standings with recursive mini-league tiebreaker:
+    #   Pts -> Mini-league H2H -> Mini-league RD -> Mini-league RF -> Overall RD -> Overall RF -> Avg Rating -> Slot
+    def rank_group_teams(g_list: list) -> list:
+        def resolve_tie(bucket: list) -> list:
+            if len(bucket) <= 1:
+                return bucket
+            ids = {t["id"] for t in bucket}
+            sub_groups = defaultdict(list)
+            for t in bucket:
+                m_h2h = sum(t["h2h"].get(o, 0) for o in ids if o != t["id"])
+                m_rd = sum(t["h2h_rd"].get(o, 0) for o in ids if o != t["id"])
+                m_rf = sum(t["h2h_rf"].get(o, 0) for o in ids if o != t["id"])
+                sub_groups[(m_h2h, m_rd, m_rf)].append(t)
+            # If mini-league split the bucket into smaller sub-buckets, recurse on each remaining sub-tie
+            if len(sub_groups) > 1:
+                out = []
+                for k in sorted(sub_groups.keys(), reverse=True):
+                    out.extend(resolve_tie(sub_groups[k]))
+                return out
+            # Mini-league could not break tie further -> fallback to overall RD / RF / avg_rating / slot
+            return sorted(bucket, key=lambda t: (-t["rd"], -t["rf"], -t["avg_rating"], t["slot"]))
+
+        pts_buckets = defaultdict(list)
+        for t in g_list:
+            pts_buckets[t["pts"]].append(t)
+        ranked = []
+        for pts_val in sorted(pts_buckets.keys(), reverse=True):
+            ranked.extend(resolve_tie(pts_buckets[pts_val]))
+        return ranked
+
     standings = {}
     for grp in ("A", "B"):
-        g_teams = [t for t in teams_out if t["group"] == grp]
-        # Group by pts to compute mini-league H2H
-        pts_buckets = defaultdict(list)
-        for t in g_teams:
-            pts_buckets[t["pts"]].append(t["id"])
-
-        def sort_key(t):
-            peers = pts_buckets[t["pts"]]
-            mini_h2h = sum(t["h2h"].get(o, 0) for o in peers if o != t["id"]) if len(peers) > 1 else 0
-            return (-t["pts"], -mini_h2h, -t["rd"], -t["rf"], t["slot"])
-
-        g_teams.sort(key=sort_key)
+        g_teams = rank_group_teams([t for t in teams_out if t["group"] == grp])
         standings[grp] = []
         for idx, t in enumerate(g_teams, 1):
             t["group_rank"] = idx

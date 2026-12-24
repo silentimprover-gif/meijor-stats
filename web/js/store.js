@@ -85,6 +85,21 @@ export function rankHtml(rank, { prefix = '', suffix = '', extraClass = '' } = {
   return `<span class="${cls}" title="第 ${n} 名">${prefix}${n}${suffix}</span>`;
 }
 
+export function sortTeamsOfficial(teams, { singleGroup = false } = {}) {
+  return (teams || []).slice().sort((a, b) => {
+    if (singleGroup) {
+      return ((a.group_rank ?? 99) - (b.group_rank ?? 99))
+        || (b.pts - a.pts)
+        || (b.rd - a.rd)
+        || (b.avg_rating - a.avg_rating);
+    }
+    return (b.pts - a.pts)
+      || ((a.group_rank ?? 99) - (b.group_rank ?? 99))
+      || (b.rd - a.rd)
+      || (b.avg_rating - a.avg_rating);
+  });
+}
+
 export function resolveDemoAction(matchLike, tourn) {
   const host = typeof location !== 'undefined' ? location.hostname : '';
   const isLocal = host === '127.0.0.1' || host === 'localhost' || host === '::1';

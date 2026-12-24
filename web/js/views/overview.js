@@ -5,7 +5,7 @@
  * 右栏(202px): 即将开赛 Matches 竖条
  * 最右(192px): 最新赛果 Results 竖条 + 单项榜
  */
-import { esc, ratingBadge, diffHtml, rankHtml } from '../store.js';
+import { esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial } from '../store.js';
 import { teamChip, teamMonogram, playerAvatar } from '../components/badges.js';
 
 function buildHeroSvg() {
@@ -131,10 +131,8 @@ export function renderOverview(root, db) {
   const top1 = overview.highlights.top_rating[0];
   const top1Team = top1 ? teamById.get(top1.team_id) : null;
 
-  // Power ranking list for left rail (#1..#12)
-  const rankedTeams = teams.slice().sort((a, b) =>
-    (b.pts - a.pts) || (b.rd - a.rd) || (b.avg_rating - a.avg_rating)
-  );
+  // Power ranking list for left rail (#1..#12, respecting official group H2H rank)
+  const rankedTeams = sortTeamsOfficial(teams);
 
   const upcoming = overview.schedule.filter(x => x.status === 'upcoming').slice(0, 10);
   const completed = overview.schedule.filter(x => x.status === 'completed').slice().reverse();

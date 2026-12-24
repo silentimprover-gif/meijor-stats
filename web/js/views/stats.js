@@ -2,7 +2,7 @@
  * stats.js — HLTV「统计数据」大板块（完整 7 大子版块）+ 选手个人深度档案页
  * 子版块：数据总览 / 选手数据榜 / 战队数据榜 / 单项排行榜 / 地图统计 / 三轨战术统计 / 算法与合规
  */
-import { esc, ratingBadge, diffHtml, pctStr, swingHtml, rankHtml } from '../store.js';
+import { esc, ratingBadge, diffHtml, pctStr, swingHtml, rankHtml, sortTeamsOfficial } from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg, renderSparklineSvg } from '../components/radarChart.js';
 import { renderAbout } from './about.js';
@@ -628,7 +628,7 @@ function renderTacticsTab(mount, db) {
             </tr>
           </thead>
           <tbody>
-            ${db.teams.slice().sort((a, b) => b.pts - a.pts || b.rd - a.rd).map((t, i) => {
+            ${sortTeamsOfficial(db.teams).map((t, i) => {
               const tc = t.tactics;
               const f = o => o.r > 0 ? `${o.w}/${o.r}` : '—';
               return `

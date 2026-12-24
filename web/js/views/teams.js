@@ -1,7 +1,7 @@
 /**
  * teams.js — 经典 HLTV Ranking 战队排名视图 + 全维战术统计表 + 战队详情档案页
  */
-import { esc, ratingBadge, diffHtml, pctStr, rankHtml } from '../store.js';
+import { esc, ratingBadge, diffHtml, pctStr, rankHtml, sortTeamsOfficial } from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 
 export function renderTeams(root, db) {
@@ -51,15 +51,15 @@ export function renderTeams(root, db) {
     const base = db.teams.filter(t => grpFilter === 'all' || t.group === grpFilter).slice();
 
     if (viewMode === 'ranking') {
-      base.sort((a, b) => (b.pts - a.pts) || (b.rd - a.rd) || (b.avg_rating - a.avg_rating));
+      const ranked = sortTeamsOfficial(base, { singleGroup: grpFilter !== 'all' });
       root.querySelector('#tmBodyWrap').innerHTML = `
         <div class="box">
           <div class="card-h">
             <h2>鱼姚妹JOR S3 战队实时排名 · Team Ranking</h2>
-            <span class="card-h-sub">按积分 → 净胜回合 → 队均 MEI Rating 排序</span>
+            <span class="card-h-sub">按积分 → 同分胜负关系(H2H) → 小循环净胜 → 总净胜回合排序</span>
           </div>
           <div>
-            ${base.map((t, i) => `
+            ${ranked.map((t, i) => `
               <a href="#/team/${encodeURIComponent(t.id)}" class="rank-team-row">
                 <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
                   <span class="rank-pos">${rankHtml(i + 1, { prefix: '#' })}</span>
@@ -175,8 +175,8 @@ export function renderTeamDetail(root, db, teamId) {
     return;
   }
 
-  // Compute global event rank among all 12 teams
-  const rankedAll = db.teams.slice().sort((a, b) => (b.pts - a.pts) || (b.rd - a.rd) || (b.avg_rating - a.avg_rating));
+  // Compute global event rank among all 12 teams (respecting official group H2H rank)
+  const rankedAll = sortTeamsOfficial(db.teams);
   const eventRank = rankedAll.findIndex(t => t.id === team.id) + 1;
 
   const fullRoster = team.roster.map(r => db.playerById.get(r.id) || r);
