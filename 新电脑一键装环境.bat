@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-set "PATH=C:\Program Files\nodejs;%APPDATA%\npm;C:\Program Files\Git\cmd;%PATH%"
+set "PATH=%LOCALAPPDATA%\Programs\Python\Python314;%LOCALAPPDATA%\Programs\nodejs;C:\Program Files\nodejs;%APPDATA%\npm;C:\Program Files\Git\cmd;%PATH%"
 cd /d "%~dp0"
 
 echo ========================================================
-echo   妹JOR 数据台 — 新电脑一键初始化环境
+echo   妹JOR 数据台 — 新电脑一键初始化环境 (Cloudflare Pages)
 echo ========================================================
 echo.
 
@@ -15,7 +15,7 @@ if errorlevel 1 (
 )
 
 echo.
-echo [2/4] 检查 Node.js 与 netlify-cli ...
+echo [2/4] 检查 Node.js 与 Cloudflare 官方 CLI (cf) ...
 where node >nul 2>nul
 if errorlevel 1 (
   echo 正在通过 winget 安装 Node.js LTS ...
@@ -23,19 +23,21 @@ if errorlevel 1 (
   set "PATH=C:\Program Files\nodejs;%APPDATA%\npm;%PATH%"
 )
 
-where netlify.cmd >nul 2>nul
+where cloudflare.cmd >nul 2>nul
 if errorlevel 1 (
-  echo 正在通过国内镜像安装 netlify-cli ...
-  call npm.cmd install -g netlify-cli --registry=https://registry.npmmirror.com
+  echo 正在安装 Cloudflare 官方 CLI (cf) ...
+  call npm.cmd install -g cf
 )
 
 echo.
-echo [3/4] 授权登录 Netlify（请用同一账号 silentimprover@163.com 点 Authorize）...
-call netlify.cmd login
+echo [3/4] 授权登录 Cloudflare（请用同一账号 silentimprover@163.com 在浏览器点 Allow）...
+set "NODE_USE_ENV_PROXY=1"
+call cloudflare.cmd auth login --no-use-keyring --no-device
 
 echo.
-echo [4/4] 检查站点绑定状态...
-call netlify.cmd status
+echo [4/4] 检查 Cloudflare 账号与 Pages 项目状态...
+call cloudflare.cmd auth whoami
 echo.
-echo [完成] 新电脑环境初始化完毕！以后直接双击「双电脑协作同步.bat」即可安全同步与发布。
+echo [完成] 新电脑环境初始化完毕！
+echo        以后每次改完代码或解析完新 Demo，直接双击「双电脑协作同步.bat」即可推送 GitHub 并同步上线到 https://meijor-stats.pages.dev/ ！
 pause
