@@ -1,7 +1,233 @@
 """
-rating_engine.py — 原创透明评分引擎 MEI Rating 1.0 + 角色标签与六维雷达计算
-所有公式完全公开透明、纯基于 Demo 可观测指标自算，无黑盒、无第三方商标。
+rating_engine.py — MEI Rating 3.0 (对标 HLTV Rating 3.0 六维经济加权 + Round Swing 评分引擎)
+所有公式完全公开透明、纯基于 Demo 原生事件自算，无黑盒、无第三方商标。
+
+核心架构（60% 进攻产出 + 40% 效率/生存稳定性，T/CT 分边 1.00 校准）：
+  - Output (60%):
+      24% Round Swing (胜率摆动 · 含经济/人数/安包/补枪分账/残局结算)
+      15% Kills       (经济修正击杀 eKPR)
+      13% Damage      (经济修正有效伤害 eADR · 已剔除溢出伤害)
+       8% Multi-Kill  (经济修正多杀强度 eMK)
+  - Efficiency & Survival (40%):
+      22% Survival    (经济修正阵亡控制 eDPR)
+      18% KAST        (经济修正参与率 eKAST · 40+伤害助攻 + 5s补枪 + 保枪折扣)
 """
+
+# ---------------------------------------------------------------------------
+# CS2 MR12 分边基准常量（固定公开常量，确保单场与跨场 Rating 稳定且不漂移）
+# ---------------------------------------------------------------------------
+BASELINES_V3 = {
+    "T": {
+        "e_kpr": 0.655,
+        "e_dpr": 0.695,
+        "e_adr": 72.0,
+        "e_kast": 75.0,
+        "e_mk_pts": 0.192,
+    },
+    "CT": {
+        "e_kpr": 0.690,
+        "e_dpr": 0.655,
+        "e_adr": 75.5,
+        "e_kast": 75.5,
+        "e_mk_pts": 0.206,
+    },
+}
+
+# 6 项子评分权重（60% 产出 + 40% 生存/效率）
+WEIGHTS_V3 = {
+    "swing": 0.24,
+    "kills": 0.15,
+    "damage": 0.13,
+    "survival": 0.22,
+    "kast": 0.18,
+    "multi_kill": 0.08,
+}
+
+# 各子评分单标准差归一化尺度（对齐 HLTV 3.0 数值区间：均值 1.00，ZywOo 基准 ≈ 1.27）
+SCALES_V3 = {
+    "swing": 9.8,
+    "kills": 0.34,
+    "damage": 36.0,
+    "survival": 0.25,
+    "kast": 19.5,
+    "multi_kill": 0.18,
+}
+
+# 6 级装备战力表（用于 Eco-Adjustment 经济加权对枪）
+EQUIP_TIER_POWER = {
+    1: 0.25,  # 初始手枪 / 无甲纯 Eco
+    2: 0.45,  # 升级手枪 / 有甲手枪局
+    3: 0.68,  # 微冲 / 霰弹 / 重型强起
+    4: 0.86,  # 次级步枪 (FAMAS/Galil/鸟狙/半甲步枪)
+    5: 1.00,  # 主力全起长枪 (AK/M4/AUG/SG + 甲 + 道具)
+    6: 1.12,  # 全起 AWP 狙击
+}
+
+TIER1_RIFLES = {"AK-47", "M4A4", "M4A1-S", "AUG", "SG 553"}
+TIER2_RIFLES = {"FAMAS", "Galil AR", "SSG 08", "G3SG1", "SCAR-20"}
+SMG_SHOTGUN_SET = {"MP9", "MAC-10", "MP7", "MP5-SD", "UMP-45", "P90", "PP-Bizon", "XM1014", "MAG-7", "Nova", "Sawed-Off", "M249", "Negev"}
+UPG_PISTOL_SET = {"Desert Eagle", "Tec-9", "Five-SeveN", "P250", "CZ75-Auto", "Dual Berettas", "R8 Revolver"}
+
+
+def equip_power(
+    equip_val: int,
+    active_wpn: str = "",
+    start_inv: set | None = None,
+    armor: int = 0,
+) -> float:
+    """将选手交火瞬间的装备价值与武器归入 HLTV 3.0 六档战力 [0.25 .. 1.12]。"""
+    inv = start_inv or set()
+    eq = max(0, int(equip_val or 0))
+    if active_wpn == "AWP" or ("AWP" in inv and eq >= 4750):
+        return EQUIP_TIER_POWER[6]
+    if (active_wpn in TIER1_RIFLES and eq >= 3400) or eq >= 4100:
+        return EQUIP_TIER_POWER[5]
+    if active_wpn in TIER1_RIFLES or active_wpn in TIER2_RIFLES or eq >= 3000:
+        return EQUIP_TIER_POWER[4]
+    if active_wpn in SMG_SHOTGUN_SET or eq >= 1950:
+        return EQUIP_TIER_POWER[3]
+    if active_wpn in UPG_PISTOL_SET or eq >= 950 or int(armor or 0) >= 50:
+        return EQUIP_TIER_POWER[2]
+    return EQUIP_TIER_POWER[1]
+
+
+def duel_eco_weight(p_atk: float, p_vic: float, is_pistol_round: bool = False) -> float:
+    """
+    计算单次对枪/伤害的经济修正权重（零和对称：击杀权重 == 受害者阵亡权重）：
+      - 手枪局（R1/R13）双方均 $800 平等开局，权重恒为 1.00
+      - 优势装备击杀劣势装备（如全起 AK 杀无甲 Eco）：权重降至 ~0.47，抑制刷 Eco 虚高
+      - AWP 击杀全起长枪：轻度平衡至 ~0.94
+      - 劣势装备反杀优势装备（如沙鹰/无甲手枪反杀全起 AK）：最高奖励至 1.48
+    """
+    if is_pistol_round:
+        return 1.0
+    ratio = max(0.15, p_vic) / max(0.25, p_atk)
+    if ratio <= 1.0:
+        w = ratio ** 0.55
+    else:
+        w = min(1.48, ratio ** 0.42)
+    return max(0.40, min(1.48, w))
+
+
+def _weighted_baseline(side: str, t_rounds: int, ct_rounds: int) -> dict:
+    if side == "T":
+        return BASELINES_V3["T"]
+    if side == "CT":
+        return BASELINES_V3["CT"]
+    tot = t_rounds + ct_rounds
+    if tot <= 0:
+        w_t, w_ct = 0.5, 0.5
+    else:
+        w_t = t_rounds / tot
+        w_ct = ct_rounds / tot
+    bt, bc = BASELINES_V3["T"], BASELINES_V3["CT"]
+    return {k: w_t * bt[k] + w_ct * bc[k] for k in bt}
+
+
+def compute_mei_rating_3(
+    rounds: int,
+    kills: int,
+    deaths: int,
+    assists: int,
+    damage: float,
+    kast_rounds: float,
+    swing_sum: float,
+    eco_kills: float | None = None,
+    eco_deaths: float | None = None,
+    eco_damage: float | None = None,
+    eco_kast: float | None = None,
+    mk_rounds: int = 0,
+    eco_mk_rounds: float | None = None,
+    eco_mk_pts: float | None = None,
+    side: str = "ALL",
+    t_rounds: int = 0,
+    ct_rounds: int = 0,
+) -> dict:
+    """
+    MEI Rating 3.0：对标 HLTV Rating 3.0 六大子评分体系（经济加权 + Round Swing + T/CT 分边校准）。
+    保证 Overall Rating 严格等于按 T/CT 回合数加权的 T Rating 与 CT Rating 线性合成。
+    """
+    if rounds <= 0:
+        return {
+            "rating": 0.0,
+            "impact": 0.0,
+            "swing": 0.0,
+            "kpr": 0.0,
+            "dpr": 0.0,
+            "apr": 0.0,
+            "adr": 0.0,
+            "kast": 0.0,
+            "mk_pct": 0.0,
+            "kd": 0.0,
+            "eco": {"kpr": 0.0, "dpr": 0.0, "adr": 0.0, "kast": 0.0, "mk_pct": 0.0},
+            "sub_ratings": {"swing": 1.0, "kills": 1.0, "damage": 1.0, "survival": 1.0, "kast": 1.0, "multi_kill": 1.0},
+        }
+
+    # Raw rates
+    kpr = kills / rounds
+    dpr = deaths / rounds
+    apr = assists / rounds
+    adr = damage / rounds
+    kast = (kast_rounds / rounds) * 100.0
+    mk_pct = (mk_rounds / rounds) * 100.0
+    swing = swing_sum / rounds
+
+    # Eco-adjusted rates (graceful fallback to raw if legacy data)
+    e_kpr = (eco_kills / rounds) if eco_kills is not None else kpr
+    e_dpr = (eco_deaths / rounds) if eco_deaths is not None else dpr
+    e_adr = (eco_damage / rounds) if eco_damage is not None else adr
+    e_kast = ((eco_kast / rounds) * 100.0) if eco_kast is not None else kast
+    e_mk_pct = ((eco_mk_rounds / rounds) * 100.0) if eco_mk_rounds is not None else mk_pct
+    e_mk_pts_r = (eco_mk_pts / rounds) if eco_mk_pts is not None else (mk_rounds * 1.15 / rounds)
+
+    base = _weighted_baseline(side, t_rounds, ct_rounds)
+
+    sub_swing = 1.0 + swing / SCALES_V3["swing"]
+    sub_kills = 1.0 + (e_kpr - base["e_kpr"]) / SCALES_V3["kills"]
+    sub_damage = 1.0 + (e_adr - base["e_adr"]) / SCALES_V3["damage"]
+    sub_survival = 1.0 + (base["e_dpr"] - e_dpr) / SCALES_V3["survival"]
+    sub_kast = 1.0 + (e_kast - base["e_kast"]) / SCALES_V3["kast"]
+    sub_mk = 1.0 + (e_mk_pts_r - base["e_mk_pts"]) / SCALES_V3["multi_kill"]
+
+    rating_raw = (
+        WEIGHTS_V3["swing"] * sub_swing
+        + WEIGHTS_V3["kills"] * sub_kills
+        + WEIGHTS_V3["damage"] * sub_damage
+        + WEIGHTS_V3["survival"] * sub_survival
+        + WEIGHTS_V3["kast"] * sub_kast
+        + WEIGHTS_V3["multi_kill"] * sub_mk
+    )
+    # Impact 兼容指标：由 Round Swing (65%) + Multi-Kill (35%) 合成
+    impact_v3 = 0.65 * sub_swing + 0.35 * sub_mk
+    kd = kills / deaths if deaths > 0 else float(kills)
+
+    return {
+        "rating": round(max(0.0, rating_raw), 2),
+        "impact": round(max(0.0, impact_v3), 2),
+        "swing": round(swing, 2),
+        "kpr": round(kpr, 2),
+        "dpr": round(dpr, 2),
+        "apr": round(apr, 2),
+        "adr": round(adr, 1),
+        "kast": round(kast, 1),
+        "mk_pct": round(mk_pct, 1),
+        "kd": round(kd, 2),
+        "eco": {
+            "kpr": round(e_kpr, 2),
+            "dpr": round(e_dpr, 2),
+            "adr": round(e_adr, 1),
+            "kast": round(e_kast, 1),
+            "mk_pct": round(e_mk_pct, 1),
+        },
+        "sub_ratings": {
+            "swing": round(sub_swing, 2),
+            "kills": round(sub_kills, 2),
+            "damage": round(sub_damage, 2),
+            "survival": round(sub_survival, 2),
+            "kast": round(sub_kast, 2),
+            "multi_kill": round(sub_mk, 2),
+        },
+    }
 
 
 def compute_mei_rating(
@@ -15,24 +241,9 @@ def compute_mei_rating(
     opening_deaths: int = 0,
     clutches_won: int = 0,
 ) -> dict:
-    """
-    MEI Rating 1.0:
-      Impact_base = 2.13 * KPR + 0.42 * APR - 0.41
-      Impact_adj  = Impact_base + 0.65 * ((OK - OD) / R) + 0.45 * (ClutchesWon / R)
-      Rating      = 0.0073 * KAST% + 0.3591 * KPR - 0.5329 * DPR
-                  + 0.2372 * Impact_adj + 0.0032 * ADR + 0.1587
-    """
+    """Legacy MEI Rating 1.0 (保留以便对比验证)."""
     if rounds <= 0:
-        return {
-            "rating": 0.0,
-            "impact": 0.0,
-            "kpr": 0.0,
-            "dpr": 0.0,
-            "apr": 0.0,
-            "adr": 0.0,
-            "kast": 0.0,
-            "kd": 0.0,
-        }
+        return {"rating": 0.0, "impact": 0.0, "kpr": 0.0, "dpr": 0.0, "apr": 0.0, "adr": 0.0, "kast": 0.0, "kd": 0.0}
     kpr = kills / rounds
     dpr = deaths / rounds
     apr = assists / rounds
@@ -113,7 +324,7 @@ def compute_radar_6(p: dict) -> dict:
     def clamp100(x: float) -> int:
         return int(round(max(8.0, min(100.0, x))))
 
-    firepower = clamp100((adr / 115.0) * 58.0 + (kpr / 1.05) * 42.0)
+    firepower = clamp100((adr / 100.0) * 58.0 + (kpr / 1.00) * 42.0)
     survival = clamp100(((kast - 42.0) / 42.0) * 65.0 + ((1.0 - min(1.0, dpr)) / 0.55) * 35.0)
     opening = clamp100((ok_r / 0.22) * 65.0 + fk_wr * 35.0 - max(0.0, od_r - ok_r) * 60.0)
     clutch = clamp100((cl_r / 0.14) * 55.0 + (mk_r / 0.42) * 45.0)

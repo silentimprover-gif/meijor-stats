@@ -59,8 +59,8 @@ function computeSevenSkills(p) {
   const faPerR = (p.flash_assists || 0) / r;
 
   const firepower = Math.round(clamp(
-    ((p.kpr - 0.38) / 0.88) * 44 +
-    ((p.adr - 48) / 96) * 34 +
+    ((p.kpr - 0.36) / 0.85) * 44 +
+    ((p.adr - 42) / 82) * 34 +
     (mkPct / 34) * 22,
     4, 100
   ));
@@ -110,6 +110,13 @@ function computeTournamentAverages(players) {
     mkPct: valid.reduce((s, x) => s + computeMultiKillPct(x) * x.rounds, 0) / totR,
     adr: valid.reduce((s, x) => s + x.adr * x.rounds, 0) / totR,
     kpr: valid.reduce((s, x) => s + x.kills, 0) / totR,
+    eco: {
+      dpr: valid.reduce((s, x) => s + (x.eco?.dpr ?? x.dpr) * x.rounds, 0) / totR,
+      kast: valid.reduce((s, x) => s + (x.eco?.kast ?? x.kast) * x.rounds, 0) / totR,
+      mkPct: valid.reduce((s, x) => s + (x.eco?.mk_pct ?? computeMultiKillPct(x)) * x.rounds, 0) / totR,
+      adr: valid.reduce((s, x) => s + (x.eco?.adr ?? x.adr) * x.rounds, 0) / totR,
+      kpr: valid.reduce((s, x) => s + (x.eco?.kpr ?? x.kpr) * x.rounds, 0) / totR,
+    },
   };
 }
 
@@ -134,24 +141,24 @@ function renderRatingGaugeSvg(rating, tRating, ctRating) {
 
   return `
     <div class="pp-gauge-row">
-      <div class="pp-side-stat is-t" title="进攻方 (T) MEI Rating 1.0">
+      <div class="pp-side-stat is-t" title="进攻方 (T) MEI Rating 3.0">
         <div class="pp-side-val">${Number(tRating || 0).toFixed(2)}</div>
         <div class="pp-side-lbl">T RATING</div>
       </div>
 
       <div class="pp-arc-wrap">
-        <svg viewBox="0 0 168 96" class="pp-arc-svg" role="img" aria-label="MEI Rating ${rating.toFixed(2)}">
+        <svg viewBox="0 0 168 96" class="pp-arc-svg" role="img" aria-label="MEI Rating 3.0 ${rating.toFixed(2)}">
           <path d="M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="rgba(146,162,179,0.28)" stroke-width="6.5" stroke-linecap="round"/>
           <path d="M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="${tier.color}" stroke-width="6.5" stroke-linecap="round" stroke-dasharray="${dash} ${halfCirc.toFixed(1)}"/>
         </svg>
         <div class="pp-arc-center">
           <div class="pp-arc-tier ${tier.cls}">${tier.label}</div>
           <div class="pp-arc-num mono">${rating.toFixed(2)}</div>
-          <div class="pp-arc-sub">MEI RATING 1.0</div>
+          <div class="pp-arc-sub">MEI RATING 3.0</div>
         </div>
       </div>
 
-      <div class="pp-side-stat is-ct" title="防守方 (CT) MEI Rating 1.0">
+      <div class="pp-side-stat is-ct" title="防守方 (CT) MEI Rating 3.0">
         <div class="pp-side-val">${Number(ctRating || 0).toFixed(2)}</div>
         <div class="pp-side-lbl">CT RATING</div>
       </div>
@@ -401,76 +408,88 @@ export function renderPlayerDetail(root, db, playerId) {
     ],
   };
 
-  // Six Hero spectrum metrics (Fig 1 top right)
-  const sixSpectrum = [
-    {
-      label: 'ROUND SWING',
-      num: `${(p.swing || 0) >= 0 ? '+' : ''}${Number(p.swing || 0).toFixed(2)}`,
-      unit: '%',
-      pos: ((Number(p.swing || 0) + 12) / 24) * 100,
-      avgPos: 50,
-      avgText: '0.00%',
-      tier: tierInfo(Number(p.swing || 0), 2.0, -2.0),
-      tip: `每回合胜率贡献均值：${(p.swing || 0) >= 0 ? '+' : ''}${Number(p.swing || 0).toFixed(2)}%（基准 0.00%）`,
-    },
-    {
-      label: 'DPR',
-      num: p.dpr.toFixed(2),
-      unit: '',
-      pos: ((1.02 - p.dpr) / 0.68) * 100,
-      avgPos: ((1.02 - avgs.dpr) / 0.68) * 100,
-      avgText: avgs.dpr.toFixed(2),
-      tier: tierInfo(p.dpr, 0.64, 0.78, true),
-      tip: `回合均阵亡：${p.dpr.toFixed(2)}（越低越优，赛事均值 ${avgs.dpr.toFixed(2)}）`,
-    },
-    {
-      label: 'KAST',
-      num: p.kast.toFixed(1),
-      unit: '%',
-      pos: ((p.kast - 50) / 46) * 100,
-      avgPos: ((avgs.kast - 50) / 46) * 100,
-      avgText: `${avgs.kast.toFixed(1)}%`,
-      tier: tierInfo(p.kast, 76, 65),
-      tip: `回合参与率 KAST：${p.kast.toFixed(1)}%（赛事均值 ${avgs.kast.toFixed(1)}%）`,
-    },
-    {
-      label: 'MULTI-KILL',
-      num: mkPct.toFixed(1),
-      unit: '%',
-      pos: (mkPct / 38) * 100,
-      avgPos: (avgs.mkPct / 38) * 100,
-      avgText: `${avgs.mkPct.toFixed(1)}%`,
-      tier: tierInfo(mkPct, 21, 12),
-      tip: `多杀回合占比 (2K+)：${mkPct.toFixed(1)}%（赛事均值 ${avgs.mkPct.toFixed(1)}%）`,
-    },
-    {
-      label: 'ADR',
-      num: p.adr.toFixed(1),
-      unit: '',
-      pos: ((p.adr - 42) / 116) * 100,
-      avgPos: ((avgs.adr - 42) / 116) * 100,
-      avgText: avgs.adr.toFixed(1),
-      tier: tierInfo(p.adr, 92, 68),
-      tip: `回合均伤害 ADR：${p.adr.toFixed(1)}（赛事均值 ${avgs.adr.toFixed(1)}）`,
-    },
-    {
-      label: 'KPR',
-      num: p.kpr.toFixed(2),
-      unit: '',
-      pos: ((p.kpr - 0.35) / 0.95) * 100,
-      avgPos: ((avgs.kpr - 0.35) / 0.95) * 100,
-      avgText: avgs.kpr.toFixed(2),
-      tier: tierInfo(p.kpr, 0.82, 0.60),
-      tip: `回合均击杀 KPR：${p.kpr.toFixed(2)}（赛事均值 ${avgs.kpr.toFixed(2)}）`,
-    },
-  ];
-
   // Interactive UI state
   let activeTab = 'overview';
   let showAvg = false;
+  let ecoAdjust = false;
   let simFilter = 'all'; // 'all' | 'role'
   let cmpPlayerId = null;
   const openSkills = new Set();
+
+  const buildSixSpectrum = () => {
+    const sub = p.sub_ratings || {};
+    const useEco = ecoAdjust && Boolean(p.eco);
+    const vDpr = useEco ? p.eco.dpr : p.dpr;
+    const vKast = useEco ? p.eco.kast : p.kast;
+    const vMk = useEco ? p.eco.mk_pct : mkPct;
+    const vAdr = useEco ? p.eco.adr : p.adr;
+    const vKpr = useEco ? p.eco.kpr : p.kpr;
+    const aRef = useEco ? avgs.eco : avgs;
+    const tag = useEco ? '（经济修正）' : '（原始）';
+
+    return [
+      {
+        label: 'ROUND SWING',
+        num: `${(p.swing || 0) >= 0 ? '+' : ''}${Number(p.swing || 0).toFixed(2)}`,
+        unit: '%',
+        pos: ((Number(p.swing || 0) + 10) / 20) * 100,
+        avgPos: 50,
+        avgText: '0.00%',
+        tier: tierInfo(Number(p.swing || 0), 1.8, -1.8),
+        tip: `每回合胜率贡献均值（已内置经济/人数/安包权重）：${(p.swing || 0) >= 0 ? '+' : ''}${Number(p.swing || 0).toFixed(2)}% · 子评分 ${sub.swing != null ? sub.swing.toFixed(2) : '—'}`,
+      },
+      {
+        label: useEco ? 'eDPR' : 'DPR',
+        num: vDpr.toFixed(2),
+        unit: '',
+        pos: ((0.96 - vDpr) / 0.62) * 100,
+        avgPos: ((0.96 - aRef.dpr) / 0.62) * 100,
+        avgText: aRef.dpr.toFixed(2),
+        tier: tierInfo(vDpr, useEco ? 0.60 : 0.63, useEco ? 0.72 : 0.75, true),
+        tip: `回合均阵亡${tag}：${vDpr.toFixed(2)}（越低越优，赛事均值 ${aRef.dpr.toFixed(2)} · 生存子评分 ${sub.survival != null ? sub.survival.toFixed(2) : '—'}）`,
+      },
+      {
+        label: useEco ? 'eKAST' : 'KAST',
+        num: vKast.toFixed(1),
+        unit: '%',
+        pos: ((vKast - 50) / 42) * 100,
+        avgPos: ((aRef.kast - 50) / 42) * 100,
+        avgText: `${aRef.kast.toFixed(1)}%`,
+        tier: tierInfo(vKast, 75, 65),
+        tip: `回合参与率 KAST${tag}：${vKast.toFixed(1)}%（赛事均值 ${aRef.kast.toFixed(1)}% · KAST 子评分 ${sub.kast != null ? sub.kast.toFixed(2) : '—'}）`,
+      },
+      {
+        label: useEco ? 'eMULTI-KILL' : 'MULTI-KILL',
+        num: vMk.toFixed(1),
+        unit: '%',
+        pos: (vMk / 36) * 100,
+        avgPos: (aRef.mkPct / 36) * 100,
+        avgText: `${aRef.mkPct.toFixed(1)}%`,
+        tier: tierInfo(vMk, useEco ? 19.0 : 20.5, useEco ? 11.5 : 12.5),
+        tip: `多杀回合占比 (2K+)${tag}：${vMk.toFixed(1)}%（赛事均值 ${aRef.mkPct.toFixed(1)}% · 多杀子评分 ${sub.multi_kill != null ? sub.multi_kill.toFixed(2) : '—'}）`,
+      },
+      {
+        label: useEco ? 'eADR' : 'ADR',
+        num: vAdr.toFixed(1),
+        unit: '',
+        pos: ((vAdr - 38) / 94) * 100,
+        avgPos: ((aRef.adr - 38) / 94) * 100,
+        avgText: aRef.adr.toFixed(1),
+        tier: tierInfo(vAdr, useEco ? 78 : 83, useEco ? 60 : 64),
+        tip: `回合均有效伤害${tag}：${vAdr.toFixed(1)}（已剔除溢出伤害，赛事均值 ${aRef.adr.toFixed(1)} · 伤害子评分 ${sub.damage != null ? sub.damage.toFixed(2) : '—'}）`,
+      },
+      {
+        label: useEco ? 'eKPR' : 'KPR',
+        num: vKpr.toFixed(2),
+        unit: '',
+        pos: ((vKpr - 0.32) / 0.88) * 100,
+        avgPos: ((aRef.kpr - 0.32) / 0.88) * 100,
+        avgText: aRef.kpr.toFixed(2),
+        tier: tierInfo(vKpr, useEco ? 0.74 : 0.78, useEco ? 0.54 : 0.58),
+        tip: `回合均击杀${tag}：${vKpr.toFixed(2)}（赛事均值 ${aRef.kpr.toFixed(2)} · 击杀子评分 ${sub.kills != null ? sub.kills.toFixed(2) : '—'}）`,
+      },
+    ];
+  };
 
   const renderSkillCard = (key, title, extraNote = '') => {
     const val = mySkills[key] ?? 0;
@@ -620,16 +639,22 @@ export function renderPlayerDetail(root, db, playerId) {
         <div class="pp-hero-right">
           <div class="pp-hero-topbar">
             <span class="mono txt-sec">${p.matches} maps · ${p.rounds} rounds</span>
-            <label class="pp-avg-toggle">
-              <span>Show player average</span>
-              <input type="checkbox" id="ppShowAvgChk" ${showAvg ? 'checked' : ''} />
-            </label>
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+              <label class="pp-avg-toggle" title="在下方 6 维刻度槽中标出全赛事 60 人均值刻度线">
+                <span>Show player average</span>
+                <input type="checkbox" id="ppShowAvgChk" ${showAvg ? 'checked' : ''} />
+              </label>
+              <label class="pp-avg-toggle" title="切换显示经济修正后的 eDPR / eKAST / eMULTI-KILL / eADR / eKPR（Rating 3.0 底层计算口径）">
+                <span>Eco-adjust stats</span>
+                <input type="checkbox" id="ppEcoAdjChk" ${ecoAdjust ? 'checked' : ''} />
+              </label>
+            </div>
           </div>
 
           ${renderRatingGaugeSvg(p.rating, p.sides?.T?.rating, p.sides?.CT?.rating)}
 
           <div class="pp-spec-grid">
-            ${sixSpectrum.map(m => renderSpectrumMetric(m, showAvg)).join('')}
+            ${buildSixSpectrum().map(m => renderSpectrumMetric(m, showAvg)).join('')}
           </div>
         </div>
       </div>
@@ -701,7 +726,7 @@ export function renderPlayerDetail(root, db, playerId) {
       <div class="pp-sec-head">
         <div>
           <span class="pp-sec-title">Featured ratings</span>
-          <span class="pp-sec-sub" style="margin-left:8px">MEI Rating 1.0</span>
+          <span class="pp-sec-sub" style="margin-left:8px">MEI Rating 3.0</span>
         </div>
       </div>
       <div class="pp-feat-grid">
@@ -744,7 +769,7 @@ export function renderPlayerDetail(root, db, playerId) {
       </div>
       <div class="box" style="margin-bottom:12px">
         <div class="card-h">
-          <h3>鱼姚妹JOR S3 逐场 MEI Rating 1.0 走势曲线</h3>
+          <h3>鱼姚妹JOR S3 逐场 MEI Rating 3.0 走势曲线</h3>
           <span class="card-h-sub">共 ${p.history.length} 场 · K-D ${p.kills}-${p.deaths} (${p.diff >= 0 ? '+' : ''}${p.diff})</span>
         </div>
         <div class="card-b" style="background:var(--bg-box-alt);padding:12px 10px">
@@ -803,6 +828,11 @@ export function renderPlayerDetail(root, db, playerId) {
 
     root.querySelector('#ppShowAvgChk')?.addEventListener('change', e => {
       showAvg = Boolean(e.target.checked);
+      draw();
+    });
+
+    root.querySelector('#ppEcoAdjChk')?.addEventListener('change', e => {
+      ecoAdjust = Boolean(e.target.checked);
       draw();
     });
 

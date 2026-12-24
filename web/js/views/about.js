@@ -1,5 +1,5 @@
 /**
- * about.js — MEI Rating 1.0 开源公式透明说明 + 合规与法律免责声明页
+ * about.js — MEI Rating 3.0 开源公式透明说明 + 合规与法律免责声明页
  */
 import { esc } from '../store.js';
 
@@ -8,26 +8,29 @@ export function renderAbout(root, db) {
   root.innerHTML = `
     <div class="grid-2">
       <div class="card">
-        <div class="card-h"><h2>MEI Rating 1.0 算法公开说明</h2><span class="tag-pill">100% 透明自算</span></div>
+        <div class="card-h"><h2>MEI Rating 3.0 算法公开说明</h2><span class="tag-pill">对标 HLTV 3.0 · 100% 透明自算</span></div>
         <div class="card-b prose">
-          <p>本站采用独立定义的 <strong>MEI Rating 1.0</strong> 综合实战评分体系，所有输入指标均直接从比赛录像（<code>.dem</code>）原生事件解析得出，不依赖也不抓取任何第三方数据平台的独创评分。</p>
+          <p>本站采用独立定义并全面对标 HLTV Rating 3.0 理念的 <strong>MEI Rating 3.0</strong> 综合实战评分体系，所有输入指标均直接从比赛录像（<code>.dem</code>）原生事件解析得出，不依赖也不抓取任何第三方数据平台的独创评分。</p>
 
-          <h3>1. 综合评分线性公式（基准值 ≈ 1.00）</h3>
+          <h3>1. 六维子评分与 60/40 权重结构（全赛事基准 = 1.00）</h3>
           <div class="formula-box">
-Impact = 2.13 × KPR + 0.42 × APR - 0.41<br/>
-       + 0.65 × ((OpeningKills - OpeningDeaths) / Rounds)<br/>
-       + 0.45 × (ClutchesWon / Rounds)<br/><br/>
-MEI Rating = 0.0073 × KAST% + 0.3591 × KPR - 0.5329 × DPR<br/>
-           + 0.2372 × Impact + 0.0032 × ADR + 0.1587
+<strong>产出维度（60%）</strong>：<br/>
+  24% Round Swing（胜率摆动） + 15% Kills（经济修正 eKPR）<br/>
+  + 13% Damage（经济修正有效伤害 eADR） + 8% Multi-Kill（经济修正多杀 eMK）<br/><br/>
+<strong>效率与生存维度（40%）</strong>：<br/>
+  22% Survival（经济修正阵亡控制 eDPR） + 18% KAST（经济修正参与率 eKAST）<br/><br/>
+Sub_i = 1.00 + (经济修正指标 - T/CT 分边基准) / 归一化尺度<br/>
+MEI Rating 3.0 = Σ (Weight_i × Sub_i)
           </div>
 
-          <h3>2. 核心口径说明</h3>
+          <h3>2. 六大核心机制（对齐 CS2 MR12 与 HLTV 3.0）</h3>
           <ul>
-            <li><strong>教练席隔离</strong>：每回合于 <code>freeze_end + 1s</code> 仅纳入 <code>is_alive == true</code> 的 5 名在场选手，自动剥离旁观教练，避免经济与场均数据失真。</li>
-            <li><strong>KAST% 与补枪窗口</strong>：单回合达成击杀（Kill）、助攻/有效闪光助攻（Assist）、存活（Survive）或阵亡后 <strong>5 秒（320 ticks）内</strong>队友击杀凶手（Traded）均计入 KAST。</li>
-            <li><strong>回合胜率波动（Round Swing %）</strong>：基于击杀发生瞬间双方存活人数与安包状态构建客观胜率状态函数，累计每次击杀/助攻/阵亡引起的本方回合胜率变化并按出场回合平均（正数为正向拉升，负数为负向拉低）。</li>
-            <li><strong>有效伤害 ADR</strong>：单次伤害按 CS2 竞技惯例封顶 100 HP（扣除溢出伤害），仅统计敌对阵营伤害。</li>
-            <li><strong>三轨 IGL 战术分类</strong>：综合冻结结束后 1s 装备构成（手枪 / Eco / 半起强起 / 全起长枪）、16s 与 22s 阵型分区与早期道具落点，自动归类为「默认开局 / 既定战术 / 半起强起 / 手枪局」。</li>
+            <li><strong>六档经济加权对枪（Eco-Adjustment）</strong>：实时读取每次击杀与伤害瞬间的双方装备价值、护甲与持枪档位（初始手枪 / 升级手枪 / 微冲霰弹 / 次级步枪 / 全起长枪 / AWP），手枪局（R1/R13）权重恒为 <code>1.00</code>；全起长枪刷无甲 Eco 权重压低至 <code>~0.47</code>，AWP 对全起长枪轻度平衡至 <code>~0.94</code>，劣势手枪反杀全起最高奖励至 <code>1.48</code>，击杀与阵亡权重零和对称。</li>
+            <li><strong>零和全上下文 Round Swing %</strong>：基于双方存活人数、装备战力差与安包状态构建 CS2 胜率模型，追踪每一次击杀、安包、拆包及回合终局结算（炸包/超时）的胜率变动；伤害贡献 ≥15 HP 及闪光助攻队友最高分享 40% 摆动分账，5 秒内成功补枪返还 20% 阵亡惩罚；保枪与垃圾时间刷屏在回合终局结算时自动抵消，全赛事均值严格归零（<code>0.00%</code>）。</li>
+            <li><strong>真实非溢出伤害（True ADR）与 40+ 伤害助攻</strong>：按受害者实时剩余血量精确截断击杀溢出伤害（彻底杜绝 AWP 爆头残血虚算 100 伤），并按 HLTV 3.0 标准将对被击杀目标造成 <strong>≥40 有效伤害</strong>及有效闪光助攻计入助攻与 KAST。</li>
+            <li><strong>经济修正 KAST 与多杀（eKAST / eMK）</strong>：败局零贡献纯保枪温和折算为 <code>0.75</code> KAST（抑制消极保枪刷分），纯 Eco 局送死给予 <code>0.25</code> 容错；多杀回合（2K/3K/4K/5K）按当回合击杀经济权重折算，杜绝刷 Eco 三杀虚高。</li>
+            <li><strong>T / CT 分边独立 1.00 基准</strong>：针对 CS2 MR12 攻防节奏差异分别标定 T 方与 CT 方基准线，总 Rating 严格等于按个人 T/CT 出场回合加权的攻防合成值，避免防守方天然虚高。</li>
+            <li><strong>教练席隔离与三轨 IGL 战术分类</strong>：每回合于 <code>freeze_end + 1s</code> 仅纳入 <code>is_alive == true</code> 的 5 名在场选手，结合装备构成、16s/22s 阵型与早期道具落点自动归类战术。</li>
           </ul>
         </div>
       </div>
@@ -41,7 +44,7 @@ MEI Rating = 0.0073 × KAST% + 0.3591 × KPR - 0.5329 × DPR<br/>
           <h3>2. 版权与肖像权零搬运原则</h3>
           <ul>
             <li><strong>数据自源</strong>：本站全部记分板、回合时间轴、对位矩阵与战术数据均基于公开比赛录像（<code>.dem</code>）自主解析生成，不爬取第三方网站数据库或独创榜单。</li>
-            <li><strong>零搬运第三方美术/定妆照</strong>：本站不存储、不镜像、不二次改编赛事主办方或第三方站点的官方海报、吉祥物、战队队标及棚拍定妆照；左右两侧 CT / T 战术视觉图与 7 张地图横幅均为本站独立生成的原创素材，站内战队采用纯文字名称呈现，选手头像统一采用 Steam 游戏内公开二次元/图标头像，并已对真人人像照片采用女性阴影头像进行匿名化替代。</li>
+            <li><strong>零搬运第三方美术/定妆照</strong>：本站不存储、不镜像、不二次改编赛事主办方或第三方站点的官方海报、吉祥物、战队队标及棚拍定妆照；左右两侧 CT / T 战术视觉图与 7 张地图横幅均为本站独立生成的原创素材，站内战队采用纯文字名称呈现，选手头像采用比赛账号 Steam 游戏头像。</li>
             <li><strong>客观中性原则</strong>：本站仅展示可复核的客观赛场指标与正向/中性维度统计，不对任何选手或战队作出主观负面定性，不设匿名评论区。</li>
             <li><strong>严禁涉赌与商业竞猜</strong>：本站不含任何博彩外链、赔率信息或付费/兑现竞猜；作业模拟页仅为纯免费本地浏览器前端推演。</li>
           </ul>

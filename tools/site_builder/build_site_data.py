@@ -18,7 +18,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import datetime
 
 from parser_core import parse_demo_file
-from rating_engine import compute_mei_rating, compute_radar_6, infer_role
+from rating_engine import compute_mei_rating_3, compute_radar_6, infer_role
 from fetch_steam_avatars import sync_steam_avatars
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -40,7 +40,7 @@ def file_sha256_fast(path: str) -> str:
     return h.hexdigest()[:16]
 
 
-CACHE_SCHEMA_VER = 5
+CACHE_SCHEMA_VER = 6
 
 
 def discover_demos(demo_dir: str, cache_dir: str) -> tuple[list, list]:
@@ -374,21 +374,36 @@ def main():
             pid = player_key(ps)
             disp_name = steamid_overrides.get(ps.get("steamid", ""), ps["name"])
             name_to_pid[pnm] = (pid, disp_name, ptid)
-            rmet = compute_mei_rating(
-                ps["rounds"], ps["kills"], ps["deaths"], ps["assists"],
-                ps["damage"], ps["kast_rounds"], ps["opening_kills"], ps["opening_deaths"], ps["clutches_won"]
+            rmet = compute_mei_rating_3(
+                rounds=ps["rounds"], kills=ps["kills"], deaths=ps["deaths"], assists=ps["assists"],
+                damage=ps["damage"], kast_rounds=ps["kast_rounds"], swing_sum=ps.get("swing_sum", 0.0),
+                eco_kills=ps.get("eco_kills"), eco_deaths=ps.get("eco_deaths"),
+                eco_damage=ps.get("eco_damage"), eco_kast=ps.get("eco_kast"),
+                mk_rounds=ps.get("mk_rounds", ps["k2"] + ps["k3"] + ps["k4"] + ps["k5"]),
+                eco_mk_rounds=ps.get("eco_mk_rounds"), eco_mk_pts=ps.get("eco_mk_pts"),
+                side="ALL", t_rounds=ps["t_rounds"], ct_rounds=ps["ct_rounds"],
             )
-            t_met = compute_mei_rating(
-                ps["t_rounds"], ps["t_kills"], ps["t_deaths"], ps["t_assists"],
-                ps["t_damage"], ps["t_kast_rounds"], ps["t_ok"], ps["t_od"], 0
+            t_met = compute_mei_rating_3(
+                rounds=ps["t_rounds"], kills=ps["t_kills"], deaths=ps["t_deaths"], assists=ps["t_assists"],
+                damage=ps["t_damage"], kast_rounds=ps["t_kast_rounds"], swing_sum=ps.get("t_swing_sum", 0.0),
+                eco_kills=ps.get("t_eco_kills"), eco_deaths=ps.get("t_eco_deaths"),
+                eco_damage=ps.get("t_eco_damage"), eco_kast=ps.get("t_eco_kast"),
+                mk_rounds=ps.get("t_mk_rounds", 0),
+                eco_mk_rounds=ps.get("t_eco_mk_rounds"), eco_mk_pts=ps.get("t_eco_mk_pts"),
+                side="T", t_rounds=ps["t_rounds"], ct_rounds=0,
             )
-            ct_met = compute_mei_rating(
-                ps["ct_rounds"], ps["ct_kills"], ps["ct_deaths"], ps["ct_assists"],
-                ps["ct_damage"], ps["ct_kast_rounds"], ps["ct_ok"], ps["ct_od"], 0
+            ct_met = compute_mei_rating_3(
+                rounds=ps["ct_rounds"], kills=ps["ct_kills"], deaths=ps["ct_deaths"], assists=ps["ct_assists"],
+                damage=ps["ct_damage"], kast_rounds=ps["ct_kast_rounds"], swing_sum=ps.get("ct_swing_sum", 0.0),
+                eco_kills=ps.get("ct_eco_kills"), eco_deaths=ps.get("ct_eco_deaths"),
+                eco_damage=ps.get("ct_eco_damage"), eco_kast=ps.get("ct_eco_kast"),
+                mk_rounds=ps.get("ct_mk_rounds", 0),
+                eco_mk_rounds=ps.get("ct_eco_mk_rounds"), eco_mk_pts=ps.get("ct_eco_mk_pts"),
+                side="CT", t_rounds=0, ct_rounds=ps["ct_rounds"],
             )
-            swing_all = round(ps.get("swing_sum", 0.0) / max(1, ps["rounds"]), 2)
-            swing_t = round(ps.get("t_swing_sum", 0.0) / max(1, ps["t_rounds"]), 2) if ps["t_rounds"] > 0 else 0.0
-            swing_ct = round(ps.get("ct_swing_sum", 0.0) / max(1, ps["ct_rounds"]), 2) if ps["ct_rounds"] > 0 else 0.0
+            swing_all = rmet["swing"]
+            swing_t = t_met["swing"]
+            swing_ct = ct_met["swing"]
             row = {
                 "id": pid,
                 "steamid": ps.get("steamid", ""),
@@ -414,18 +429,20 @@ def main():
                 "rating": rmet["rating"],
                 "t_rating": t_met["rating"],
                 "ct_rating": ct_met["rating"],
+                "eco": rmet["eco"],
+                "sub_ratings": rmet["sub_ratings"],
                 "sides": {
                     "T": {
                         "rounds": ps["t_rounds"], "kills": ps["t_kills"], "deaths": ps["t_deaths"],
                         "diff": ps["t_kills"] - ps["t_deaths"], "assists": ps["t_assists"],
                         "adr": t_met["adr"], "kast": t_met["kast"], "swing": swing_t, "rating": t_met["rating"],
-                        "ok": ps["t_ok"], "od": ps["t_od"],
+                        "eco": t_met["eco"], "ok": ps["t_ok"], "od": ps["t_od"],
                     },
                     "CT": {
                         "rounds": ps["ct_rounds"], "kills": ps["ct_kills"], "deaths": ps["ct_deaths"],
                         "diff": ps["ct_kills"] - ps["ct_deaths"], "assists": ps["ct_assists"],
                         "adr": ct_met["adr"], "kast": ct_met["kast"], "swing": swing_ct, "rating": ct_met["rating"],
-                        "ok": ps["ct_ok"], "od": ps["ct_od"],
+                        "eco": ct_met["eco"], "ok": ps["ct_ok"], "od": ps["ct_od"],
                     },
                 },
                 "util_damage": ps["util_damage"],
@@ -826,17 +843,26 @@ def main():
                         "opening_kills": 0, "opening_deaths": 0,
                         "t_ok": 0, "t_od": 0, "ct_ok": 0, "ct_od": 0,
                         "awp_kills": 0, "trade_kills": 0, "traded_deaths": 0,
-                        "clutches_won": 0, "clutches_att": 0,
+                        "clutches_won": 0, "t_clutches_won": 0, "ct_clutches_won": 0, "clutches_att": 0,
                         "clutch_1v1": 0, "clutch_1v2": 0, "clutch_1v3": 0, "clutch_1v4": 0, "clutch_1v5": 0,
                         "k2": 0, "k3": 0, "k4": 0, "k5": 0,
+                        "mk_rounds": 0, "t_mk_rounds": 0, "ct_mk_rounds": 0,
                         "kast_rounds": 0, "t_kast_rounds": 0, "ct_kast_rounds": 0,
+                        "eco_kills": 0.0, "t_eco_kills": 0.0, "ct_eco_kills": 0.0,
+                        "eco_deaths": 0.0, "t_eco_deaths": 0.0, "ct_eco_deaths": 0.0,
+                        "eco_damage": 0.0, "t_eco_damage": 0.0, "ct_eco_damage": 0.0,
+                        "eco_kast": 0.0, "t_eco_kast": 0.0, "ct_eco_kast": 0.0,
+                        "eco_mk_rounds": 0.0, "t_eco_mk_rounds": 0.0, "ct_eco_mk_rounds": 0.0,
+                        "eco_mk_pts": 0.0, "t_eco_mk_pts": 0.0, "ct_eco_mk_pts": 0.0,
                         "swing_sum": 0.0, "t_swing_sum": 0.0, "ct_swing_sum": 0.0,
                         "smokes": 0, "flashes": 0, "mollies": 0, "hes": 0,
                         "weapons": Counter(),
                         "maps": defaultdict(lambda: {
-                            "matches": 0, "wins": 0, "rounds": 0, "kills": 0, "deaths": 0,
-                            "assists": 0, "damage": 0, "kast_rounds": 0, "opening_kills": 0,
-                            "opening_deaths": 0, "clutches_won": 0,
+                            "matches": 0, "wins": 0, "rounds": 0, "t_rounds": 0, "ct_rounds": 0,
+                            "kills": 0, "deaths": 0, "assists": 0, "damage": 0, "kast_rounds": 0,
+                            "opening_kills": 0, "opening_deaths": 0, "clutches_won": 0,
+                            "mk_rounds": 0, "swing_sum": 0.0, "eco_kills": 0.0, "eco_deaths": 0.0,
+                            "eco_damage": 0.0, "eco_kast": 0.0, "eco_mk_rounds": 0.0, "eco_mk_pts": 0.0,
                         }),
                         "history": [],
                     }
@@ -852,30 +878,40 @@ def main():
                     "deaths", "t_deaths", "ct_deaths", "assists", "t_assists", "ct_assists",
                     "flash_assists", "hs_kills", "damage", "t_damage", "ct_damage", "util_damage",
                     "opening_kills", "opening_deaths", "t_ok", "t_od", "ct_ok", "ct_od",
-                    "awp_kills", "trade_kills", "traded_deaths", "clutches_won", "clutches_att",
+                    "awp_kills", "trade_kills", "traded_deaths",
+                    "clutches_won", "t_clutches_won", "ct_clutches_won", "clutches_att",
                     "clutch_1v1", "clutch_1v2", "clutch_1v3", "clutch_1v4", "clutch_1v5",
-                    "k2", "k3", "k4", "k5", "kast_rounds", "t_kast_rounds", "ct_kast_rounds",
+                    "k2", "k3", "k4", "k5", "mk_rounds", "t_mk_rounds", "ct_mk_rounds",
+                    "kast_rounds", "t_kast_rounds", "ct_kast_rounds",
                     "smokes", "flashes", "mollies", "hes",
                 ]:
                     pa[fld] += int(raw.get(fld, 0))
-                pa["swing_sum"] += float(raw.get("swing_sum", 0.0))
-                pa["t_swing_sum"] += float(raw.get("t_swing_sum", 0.0))
-                pa["ct_swing_sum"] += float(raw.get("ct_swing_sum", 0.0))
+                for ffld in [
+                    "eco_kills", "t_eco_kills", "ct_eco_kills",
+                    "eco_deaths", "t_eco_deaths", "ct_eco_deaths",
+                    "eco_damage", "t_eco_damage", "ct_eco_damage",
+                    "eco_kast", "t_eco_kast", "ct_eco_kast",
+                    "eco_mk_rounds", "t_eco_mk_rounds", "ct_eco_mk_rounds",
+                    "eco_mk_pts", "t_eco_mk_pts", "ct_eco_mk_pts",
+                    "swing_sum", "t_swing_sum", "ct_swing_sum",
+                ]:
+                    pa[ffld] += float(raw.get(ffld, 0.0))
                 for wpn, cnt in raw.get("weapons", {}).items():
                     pa["weapons"][wpn] += cnt
                 pm_rec = pa["maps"][m["map"]]
                 pm_rec["matches"] += 1
                 if won:
                     pm_rec["wins"] += 1
-                pm_rec["rounds"] += raw["rounds"]
-                pm_rec["kills"] += raw["kills"]
-                pm_rec["deaths"] += raw["deaths"]
-                pm_rec["assists"] += raw["assists"]
-                pm_rec["damage"] += raw["damage"]
-                pm_rec["kast_rounds"] += raw["kast_rounds"]
-                pm_rec["opening_kills"] += raw["opening_kills"]
-                pm_rec["opening_deaths"] += raw["opening_deaths"]
-                pm_rec["clutches_won"] += raw["clutches_won"]
+                for mfld in [
+                    "rounds", "t_rounds", "ct_rounds", "kills", "deaths", "assists",
+                    "damage", "kast_rounds", "opening_kills", "opening_deaths", "clutches_won", "mk_rounds",
+                ]:
+                    pm_rec[mfld] += int(raw.get(mfld, 0))
+                for mffld in [
+                    "swing_sum", "eco_kills", "eco_deaths", "eco_damage",
+                    "eco_kast", "eco_mk_rounds", "eco_mk_pts",
+                ]:
+                    pm_rec[mffld] += float(raw.get(mffld, 0.0))
                 pa["history"].append({
                     "match_id": m["id"],
                     "date": m["date"],
@@ -904,26 +940,42 @@ def main():
     players_list = []
     team_rosters = defaultdict(list)
     for pid, pa in p_agg.items():
-        all_m = compute_mei_rating(
-            pa["rounds"], pa["kills"], pa["deaths"], pa["assists"],
-            pa["damage"], pa["kast_rounds"], pa["opening_kills"], pa["opening_deaths"], pa["clutches_won"]
+        all_m = compute_mei_rating_3(
+            rounds=pa["rounds"], kills=pa["kills"], deaths=pa["deaths"], assists=pa["assists"],
+            damage=pa["damage"], kast_rounds=pa["kast_rounds"], swing_sum=pa["swing_sum"],
+            eco_kills=pa["eco_kills"], eco_deaths=pa["eco_deaths"],
+            eco_damage=pa["eco_damage"], eco_kast=pa["eco_kast"],
+            mk_rounds=pa["mk_rounds"], eco_mk_rounds=pa["eco_mk_rounds"], eco_mk_pts=pa["eco_mk_pts"],
+            side="ALL", t_rounds=pa["t_rounds"], ct_rounds=pa["ct_rounds"],
         )
-        t_m = compute_mei_rating(
-            pa["t_rounds"], pa["t_kills"], pa["t_deaths"], pa["t_assists"],
-            pa["t_damage"], pa["t_kast_rounds"], pa["t_ok"], pa["t_od"], 0
+        t_m = compute_mei_rating_3(
+            rounds=pa["t_rounds"], kills=pa["t_kills"], deaths=pa["t_deaths"], assists=pa["t_assists"],
+            damage=pa["t_damage"], kast_rounds=pa["t_kast_rounds"], swing_sum=pa["t_swing_sum"],
+            eco_kills=pa["t_eco_kills"], eco_deaths=pa["t_eco_deaths"],
+            eco_damage=pa["t_eco_damage"], eco_kast=pa["t_eco_kast"],
+            mk_rounds=pa["t_mk_rounds"], eco_mk_rounds=pa["t_eco_mk_rounds"], eco_mk_pts=pa["t_eco_mk_pts"],
+            side="T", t_rounds=pa["t_rounds"], ct_rounds=0,
         )
-        ct_m = compute_mei_rating(
-            pa["ct_rounds"], pa["ct_kills"], pa["ct_deaths"], pa["ct_assists"],
-            pa["ct_damage"], pa["ct_kast_rounds"], pa["ct_ok"], pa["ct_od"], 0
+        ct_m = compute_mei_rating_3(
+            rounds=pa["ct_rounds"], kills=pa["ct_kills"], deaths=pa["ct_deaths"], assists=pa["ct_assists"],
+            damage=pa["ct_damage"], kast_rounds=pa["ct_kast_rounds"], swing_sum=pa["ct_swing_sum"],
+            eco_kills=pa["ct_eco_kills"], eco_deaths=pa["ct_eco_deaths"],
+            eco_damage=pa["ct_eco_damage"], eco_kast=pa["ct_eco_kast"],
+            mk_rounds=pa["ct_mk_rounds"], eco_mk_rounds=pa["ct_eco_mk_rounds"], eco_mk_pts=pa["ct_eco_mk_pts"],
+            side="CT", t_rounds=0, ct_rounds=pa["ct_rounds"],
         )
         role = infer_role(pa)
         radar = compute_radar_6(pa)
 
         maps_out = []
         for mp_code, mr in sorted(pa["maps"].items(), key=lambda x: (-x[1]["rounds"], x[0])):
-            mm = compute_mei_rating(
-                mr["rounds"], mr["kills"], mr["deaths"], mr["assists"],
-                mr["damage"], mr["kast_rounds"], mr["opening_kills"], mr["opening_deaths"], mr["clutches_won"]
+            mm = compute_mei_rating_3(
+                rounds=mr["rounds"], kills=mr["kills"], deaths=mr["deaths"], assists=mr["assists"],
+                damage=mr["damage"], kast_rounds=mr["kast_rounds"], swing_sum=mr["swing_sum"],
+                eco_kills=mr["eco_kills"], eco_deaths=mr["eco_deaths"],
+                eco_damage=mr["eco_damage"], eco_kast=mr["eco_kast"],
+                mk_rounds=mr["mk_rounds"], eco_mk_rounds=mr["eco_mk_rounds"], eco_mk_pts=mr["eco_mk_pts"],
+                side="ALL", t_rounds=mr["t_rounds"], ct_rounds=mr["ct_rounds"],
             )
             maps_out.append({
                 "map": mp_code,
@@ -978,23 +1030,27 @@ def main():
             "multi_kills": {"k2": pa["k2"], "k3": pa["k3"], "k4": pa["k4"], "k5": pa["k5"]},
             "utility_thrown": {"smoke": pa["smokes"], "flash": pa["flashes"], "molly": pa["mollies"], "he": pa["hes"]},
             "rating": all_m["rating"],
+            "rating_version": "3.0",
             "impact": all_m["impact"],
-            "swing": round(pa["swing_sum"] / max(1, pa["rounds"]), 2),
+            "swing": all_m["swing"],
             "kpr": all_m["kpr"],
             "dpr": all_m["dpr"],
             "adr": all_m["adr"],
             "kast": all_m["kast"],
+            "mk_pct": all_m["mk_pct"],
             "kd": all_m["kd"],
+            "eco": all_m["eco"],
+            "sub_ratings": all_m["sub_ratings"],
             "sides": {
                 "T": {
                     "rounds": pa["t_rounds"], "kills": pa["t_kills"], "deaths": pa["t_deaths"],
                     "assists": pa["t_assists"], "ok": pa["t_ok"], "od": pa["t_od"],
-                    "swing": round(pa["t_swing_sum"] / max(1, pa["t_rounds"]), 2) if pa["t_rounds"] > 0 else 0.0, **t_m
+                    "clutches_won": pa["t_clutches_won"], **t_m
                 },
                 "CT": {
                     "rounds": pa["ct_rounds"], "kills": pa["ct_kills"], "deaths": pa["ct_deaths"],
                     "assists": pa["ct_assists"], "ok": pa["ct_ok"], "od": pa["ct_od"],
-                    "swing": round(pa["ct_swing_sum"] / max(1, pa["ct_rounds"]), 2) if pa["ct_rounds"] > 0 else 0.0, **ct_m
+                    "clutches_won": pa["ct_clutches_won"], **ct_m
                 },
             },
             "radar": radar,

@@ -84,7 +84,7 @@ function renderFig4Scoreboard(team, rows, coachName, sideMode, detailed) {
             <th style="width:96px" title="每回合胜率贡献均值 (Round Swing)">Swing</th>
             <th style="width:86px">ADR</th>
             <th style="width:86px">KAST</th>
-            <th style="width:92px">MEI Rating<div style="font-size:10.5px;font-weight:500;color:var(--text-muted)">1.0</div></th>
+            <th style="width:92px">MEI Rating<div style="font-size:10.5px;font-weight:500;color:var(--text-muted)">3.0</div></th>
           </tr>
         </thead>
         <tbody>
@@ -338,7 +338,7 @@ function renderFig1Potm(match, mvpFull, mvpTeam, db) {
     { label: 'Impact', valText: impact.toFixed(2), h: barPx(impact, avgImpact, 1.35), tip: `多杀与首杀影响力：${impact.toFixed(2)}（赛事均值 ${avgImpact.toFixed(2)}）` },
     { label: 'Swing', valText: `${swing >= 0 ? '+' : ''}${swing.toFixed(2)}%`, h: barPx(swing, avgSwing, 15), tip: `每回合胜率贡献：${swing >= 0 ? '+' : ''}${swing.toFixed(2)}%（基准 0.00%）` },
     { label: 'ADR', valText: adr.toFixed(1), h: barPx(adr, avgAdr, 56), tip: `回合均伤害：${adr.toFixed(1)}（赛事均值 ${avgAdr.toFixed(1)}）` },
-    { label: 'MEI Rating', valText: rating.toFixed(2), h: barPx(rating, avgRating, 1.00), isRating: true, tip: `MEI Rating 1.0：${rating.toFixed(2)}（赛事均值 ${avgRating.toFixed(2)}）` },
+    { label: 'MEI Rating', valText: rating.toFixed(2), h: barPx(rating, avgRating, 0.90), isRating: true, tip: `MEI Rating 3.0：${rating.toFixed(2)}（赛事均值 ${avgRating.toFixed(2)}）` },
   ];
 
   const portraitHtml = mvpFull.avatar
@@ -350,7 +350,7 @@ function renderFig1Potm(match, mvpFull, mvpTeam, db) {
       <div class="hltv-f1-sec-head">
         <div>
           <span class="hltv-f1-sec-title">Player of the match</span>
-          <span class="hltv-f1-sec-sub" style="margin-left:8px">本场数据综合最佳 · 基于 MEI Rating 1.0 评定</span>
+          <span class="hltv-f1-sec-sub" style="margin-left:8px">本场数据综合最佳 · 基于 MEI Rating 3.0 评定</span>
         </div>
       </div>
 

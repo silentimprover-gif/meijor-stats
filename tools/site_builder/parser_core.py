@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 import numpy as np
 import pandas as pd
 from demoparser2 import DemoParser
+from rating_engine import equip_power, duel_eco_weight
 
 RIFLES = {"AK-47", "M4A4", "M4A1-S", "SG 553", "AUG", "Galil AR", "FAMAS", "AWP", "SSG 08", "G3SG1", "SCAR-20"}
 FULL_RIFLES = {"AK-47", "M4A4", "M4A1-S", "SG 553", "AUG", "AWP"}
@@ -369,6 +370,8 @@ def _new_pstat():
         "traded_deaths": 0,
         "trade_kills": 0,
         "clutches_won": 0,
+        "t_clutches_won": 0,
+        "ct_clutches_won": 0,
         "clutches_att": 0,
         "clutch_1v1": 0,
         "clutch_1v2": 0,
@@ -379,9 +382,30 @@ def _new_pstat():
         "k3": 0,
         "k4": 0,
         "k5": 0,
+        "mk_rounds": 0,
+        "t_mk_rounds": 0,
+        "ct_mk_rounds": 0,
         "kast_rounds": 0,
         "t_kast_rounds": 0,
         "ct_kast_rounds": 0,
+        "eco_kills": 0.0,
+        "t_eco_kills": 0.0,
+        "ct_eco_kills": 0.0,
+        "eco_deaths": 0.0,
+        "t_eco_deaths": 0.0,
+        "ct_eco_deaths": 0.0,
+        "eco_damage": 0.0,
+        "t_eco_damage": 0.0,
+        "ct_eco_damage": 0.0,
+        "eco_kast": 0.0,
+        "t_eco_kast": 0.0,
+        "ct_eco_kast": 0.0,
+        "eco_mk_rounds": 0.0,
+        "t_eco_mk_rounds": 0.0,
+        "ct_eco_mk_rounds": 0.0,
+        "eco_mk_pts": 0.0,
+        "t_eco_mk_pts": 0.0,
+        "ct_eco_mk_pts": 0.0,
         "swing_sum": 0.0,
         "t_swing_sum": 0.0,
         "ct_swing_sum": 0.0,
@@ -395,18 +419,27 @@ def _new_pstat():
     }
 
 
-# Empirical CS2 T-side round win probability by (t_alive, ct_alive, bomb_planted)
-def _t_win_prob(t_n: int, ct_n: int, planted: bool) -> float:
+# Empirical CS2 MR12 T-side round win probability by (alive equipment powers, bomb_planted)
+def _t_win_prob_v3(t_powers, ct_powers, planted: bool) -> float:
+    t_n = len(t_powers)
+    ct_n = len(ct_powers)
+    if t_n <= 0 and ct_n <= 0:
+        return 1.0 if planted else 0.0
     if t_n <= 0:
-        return 0.0 if not planted else 0.20
+        if not planted:
+            return 0.0
+        return 0.22 if ct_n == 1 else 0.08
     if ct_n <= 0:
         return 1.0
-    # Baseline manpower advantage model + post-plant T bonus
-    diff = t_n - ct_n
-    scale = 1.15 if (t_n + ct_n) <= 4 else 0.92
-    base = 1.0 / (1.0 + np.exp(-diff * scale))
+    t_mean = sum(t_powers) / t_n
+    ct_mean = sum(ct_powers) / ct_n
+    man_diff = t_n - ct_n
+    scale = 1.12 if (t_n + ct_n) <= 4 else 0.90
+    side_bias = -0.06  # CS2 MR12 slight CT baseline (~48.5% T / 51.5% CT on equal 5v5)
+    eq_shift = (t_mean - ct_mean) * 2.35
+    base = 1.0 / (1.0 + np.exp(-(side_bias + man_diff * scale + eq_shift)))
     if planted:
-        base = min(0.97, base + 0.16 * (1.0 - base) + 0.06)
+        base = min(0.97, base + 0.20 * (1.0 - base) + 0.05)
     return float(base)
 
 
@@ -447,19 +480,31 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         })
         prev_end = et
 
-    deaths = parser.parse_event("player_death", player=["team_num", "last_place_name", "X", "Y", "Z"])
-    hurts = parser.parse_event("player_hurt", player=["team_num", "last_place_name"])
+    deaths = parser.parse_event(
+        "player_death",
+        player=["team_num", "last_place_name", "X", "Y", "Z", "current_equip_value", "active_weapon_name", "armor_value"],
+    )
+    hurts = parser.parse_event(
+        "player_hurt",
+        player=["team_num", "last_place_name", "current_equip_value", "active_weapon_name", "armor_value", "health"],
+    )
     plants = parser.parse_event("bomb_planted", player=["team_num", "last_place_name", "X", "Y", "Z"])
+    defuses = parser.parse_event("bomb_defused", player=["team_num"])
     smokes = parser.parse_event("smokegrenade_detonate", player=["team_num", "last_place_name", "X", "Y", "Z"])
     infernos = parser.parse_event("inferno_startburn", player=["team_num", "last_place_name", "X", "Y", "Z"])
     hes = parser.parse_event("hegrenade_detonate", player=["team_num", "last_place_name", "X", "Y", "Z"])
     flashes = parser.parse_event("flashbang_detonate", player=["team_num", "last_place_name", "X", "Y", "Z"])
 
     plant_by_r = {}
+    defuse_by_r = {}
     for rm in rounds_meta:
         pr = plants[(plants["tick"] >= rm["fe"]) & (plants["tick"] <= rm["et"])]
         if len(pr) > 0:
             plant_by_r[rm["round"]] = pr.iloc[0]
+        if len(defuses) > 0:
+            dr_df = defuses[(defuses["tick"] >= rm["fe"]) & (defuses["tick"] <= rm["et"])]
+            if len(dr_df) > 0:
+                defuse_by_r[rm["round"]] = dr_df.iloc[0]
 
     offsets = [1, 16, 22]
     tick_set = set()
@@ -471,7 +516,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         if rm["round"] in plant_by_r:
             tick_set.add(int(plant_by_r[rm["round"]]["tick"]))
 
-    props = ["X", "Y", "Z", "team_num", "team_clan_name", "last_place_name", "is_alive", "current_equip_value", "inventory"]
+    props = ["X", "Y", "Z", "team_num", "team_clan_name", "last_place_name", "is_alive", "current_equip_value", "armor_value", "inventory"]
     tdf = parser.parse_ticks(props, ticks=sorted(tick_set))
     tdf_by_tick = {tk: grp for tk, grp in tdf.groupby("tick")}
 
@@ -522,6 +567,9 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         t_clans, ct_clans = Counter(), Counter()
         t_buy_list, ct_buy_list = [], []
         t_alive_start, ct_alive_start = set(), set()
+        start_inv_map = {}
+        start_equip_map = {}
+        start_power_map = {}
 
         for _, pr in df1.iterrows():
             tn = pr["team_num"]
@@ -531,7 +579,12 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
             clan = str(pr["team_clan_name"] or "").strip() or player_team_map.get(nm, f"Team_{tn}")
             inv_raw = pr["inventory"]
             inv_list = list(inv_raw) if isinstance(inv_raw, (list, np.ndarray)) else []
-            pinfo = {"name": nm, "equip": int(pr["current_equip_value"] or 0), "inv": inv_list}
+            eq_v = int(pr["current_equip_value"] or 0)
+            arm_v = int(pr["armor_value"] or 0) if "armor_value" in pr and pd.notna(pr["armor_value"]) else 0
+            pinfo = {"name": nm, "equip": eq_v, "inv": inv_list}
+            start_inv_map[nm] = set(inv_list)
+            start_equip_map[nm] = eq_v
+            start_power_map[nm] = equip_power(eq_v, "", start_inv_map[nm], arm_v)
             if tn == 2:
                 t_clans[clan] += 1
                 t_buy_list.append(pinfo)
@@ -625,18 +678,154 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                     "zone": det_site_zone(mp, float(ur["x"]), float(ur["y"]), float(ur["z"])),
                 })
 
-        # Kills, Trades, KAST, Clutches, Multi-kills, Kill Matrix, Round Swing %
+        # ------------------------------------------------------------------
+        # Step A: Exact Non-Overkill Effective Damage + Eco-Adjusted Damage
+        #         + Per-Victim Damage Ledger (for HLTV 3.0 40+ dmg assists & Swing credit)
+        # ------------------------------------------------------------------
+        is_pistol_round = rnum in (1, 13)
+        all_start_players = t_alive_start | ct_alive_start
+        r_hurts = hurts[(hurts["tick"] >= fe) & (hurts["tick"] <= et)].sort_values("tick")
+        hp_track = {nm: 100 for nm in all_start_players}
+        dmg_to_victim = defaultdict(lambda: defaultdict(int))  # vic -> atk -> eff_dmg
+        rnd_dmg_by_p = Counter()
+        t_ud, ct_ud = 0, 0
+
+        for _, hr in r_hurts.iterrows():
+            vic = str(hr["user_name"] or "").strip()
+            atk = str(hr["attacker_name"] or "").strip()
+            atn, vtn = hr["attacker_team_num"], hr["user_team_num"]
+            new_hp = max(0, int(hr["health"] or 0)) if pd.notna(hr["health"]) else 0
+            raw_dh = max(0, int(hr["dmg_health"] or 0)) if pd.notna(hr["dmg_health"]) else 0
+            cur_hp = hp_track.get(vic, 100)
+            eff_dmg = max(0, min(cur_hp - new_hp, raw_dh))
+            if vic:
+                hp_track[vic] = new_hp
+            if not atk or atk == vic or atn == vtn or atn not in (2, 3) or eff_dmg <= 0:
+                continue
+            a_eq = int(hr["attacker_current_equip_value"] or 0) if pd.notna(hr.get("attacker_current_equip_value")) else start_equip_map.get(atk, 0)
+            v_eq = int(hr["user_current_equip_value"] or 0) if pd.notna(hr.get("user_current_equip_value")) else start_equip_map.get(vic, 0)
+            a_awpn = normalize_weapon(str(hr.get("attacker_active_weapon_name") or ""))
+            v_awpn = normalize_weapon(str(hr.get("user_active_weapon_name") or ""))
+            a_arm = int(hr["attacker_armor_value"] or 0) if pd.notna(hr.get("attacker_armor_value")) else 0
+            v_arm = int(hr["user_armor_value"] or 0) if pd.notna(hr.get("user_armor_value")) else 0
+            p_a = equip_power(a_eq, a_awpn, start_inv_map.get(atk), a_arm)
+            p_v = equip_power(v_eq, v_awpn, start_inv_map.get(vic), v_arm)
+            w_dmg = duel_eco_weight(p_a, p_v, is_pistol_round)
+
+            ps_a = player_stats[atk]
+            ps_a["damage"] += eff_dmg
+            ps_a["eco_damage"] += eff_dmg * w_dmg
+            if atn == 2:
+                ps_a["t_damage"] += eff_dmg
+                ps_a["t_eco_damage"] += eff_dmg * w_dmg
+            else:
+                ps_a["ct_damage"] += eff_dmg
+                ps_a["ct_eco_damage"] += eff_dmg * w_dmg
+
+            dmg_to_victim[vic][atk] += eff_dmg
+            rnd_dmg_by_p[atk] += eff_dmg
+
+            wpn_l = str(hr["weapon"] or "").lower()
+            if wpn_l in ("hegrenade", "inferno", "molotov", "incgrenade"):
+                ps_a["util_damage"] += eff_dmg
+                if atn == 2:
+                    t_ud += eff_dmg
+                else:
+                    ct_ud += eff_dmg
+
+        # ------------------------------------------------------------------
+        # Step B: Chronological Kills, Bomb Plant/Defuse, Zero-Sum Eco-Aware Round Swing,
+        #         Eco-Adjusted Kills/Deaths/Multi-Kills, 40+ Damage Assists, Trades & KAST
+        # ------------------------------------------------------------------
         r_deaths = deaths[(deaths["tick"] >= fe) & (deaths["tick"] <= et)].sort_values("tick")
         plant_tick = int(plant_by_r[rnum]["tick"]) if rnum in plant_by_r else None
+        planter_name = str(plant_by_r[rnum]["user_name"] or "").strip() if rnum in plant_by_r else ""
+        defuse_tick = int(defuse_by_r[rnum]["tick"]) if rnum in defuse_by_r else None
+        defuser_name = str(defuse_by_r[rnum]["user_name"] or "").strip() if rnum in defuse_by_r else ""
+
+        def add_swing(nm: str, delta: float):
+            if not nm or nm not in all_start_players or abs(delta) < 1e-12:
+                return
+            player_stats[nm]["swing_sum"] += delta
+            if nm in t_alive_start:
+                player_stats[nm]["t_swing_sum"] += delta
+            elif nm in ct_alive_start:
+                player_stats[nm]["ct_swing_sum"] += delta
+
+        t_live_pow = {nm: start_power_map.get(nm, 0.5) for nm in t_alive_start}
+        ct_live_pow = {nm: start_power_map.get(nm, 0.5) for nm in ct_alive_start}
+        is_planted_now = False
+        p_cur = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), False)
+
+        # Build unified chronological event list: (tick, prio, kind, payload)
+        timeline = []
+        for idx, dr in r_deaths.iterrows():
+            timeline.append((int(dr["tick"]), 0, "death", dr))
+        if plant_tick is not None:
+            timeline.append((plant_tick, 1, "plant", planter_name))
+        if defuse_tick is not None:
+            timeline.append((defuse_tick, 2, "defuse", defuser_name))
+        timeline.sort(key=lambda x: (x[0], x[1]))
+
         r_kills = []
         rnd_kills_by_p = Counter()
-        rnd_kast = set()
+        rnd_kill_weights = defaultdict(list)
+        rnd_kat = set()  # K, A, or T (excludes pure passive S)
         died_set = set()
         t_alive = set(t_alive_start)
         ct_alive = set(ct_alive_start)
         clutch_t, clutch_ct = None, None
 
-        for _, dr in r_deaths.iterrows():
+        for ev_tick, _, ev_kind, payload in timeline:
+            if ev_kind == "plant":
+                is_planted_now = True
+                p_after = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), True)
+                delta_p = (p_after - p_cur) * 100.0
+                if abs(delta_p) > 1e-9:
+                    # Planter gets 60%, alive teammates share 40%
+                    if payload in t_live_pow and len(t_live_pow) > 1:
+                        add_swing(payload, delta_p * 0.60)
+                        others = [x for x in t_live_pow if x != payload]
+                        for x in others:
+                            add_swing(x, (delta_p * 0.40) / len(others))
+                    elif payload in t_alive_start:
+                        add_swing(payload, delta_p)
+                    elif t_live_pow:
+                        for x in t_live_pow:
+                            add_swing(x, delta_p / len(t_live_pow))
+                    # Alive CTs absorb negative plant swing equally
+                    ct_pool = list(ct_live_pow) or list(ct_alive_start)
+                    for x in ct_pool:
+                        add_swing(x, -delta_p / len(ct_pool))
+                p_cur = p_after
+                continue
+
+            if ev_kind == "defuse":
+                delta_ct = p_cur * 100.0  # CT wins remaining T prob
+                if abs(delta_ct) > 1e-9:
+                    if payload in ct_live_pow and len(ct_live_pow) > 1:
+                        add_swing(payload, delta_ct * 0.60)
+                        others = [x for x in ct_live_pow if x != payload]
+                        for x in others:
+                            add_swing(x, (delta_ct * 0.40) / len(others))
+                    elif payload in ct_alive_start:
+                        add_swing(payload, delta_ct)
+                    elif ct_live_pow:
+                        for x in ct_live_pow:
+                            add_swing(x, delta_ct / len(ct_live_pow))
+                    # Surviving Ts (or planter / all Ts if none alive) absorb -delta_ct
+                    if t_live_pow:
+                        for x in t_live_pow:
+                            add_swing(x, -delta_ct / len(t_live_pow))
+                    else:
+                        t_pool = list(t_alive_start)
+                        for x in t_pool:
+                            add_swing(x, -delta_ct / len(t_pool))
+                p_cur = 0.0
+                continue
+
+            # ev_kind == "death"
+            dr = payload
             atk = str(dr["attacker_name"] or "").strip()
             vic = str(dr["user_name"] or "").strip()
             asst = str(dr["assister_name"] or "").strip() if pd.notna(dr["assister_name"]) else ""
@@ -648,75 +837,127 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
             afl = bool(dr["assistedflash"]) if pd.notna(dr["assistedflash"]) else False
             vic_pl = str(dr["user_last_place_name"] or "").strip() if pd.notna(dr["user_last_place_name"]) else ""
             tk = int(dr["tick"])
-            is_planted_now = (plant_tick is not None and tk >= plant_tick)
-            p_before = _t_win_prob(len(t_alive), len(ct_alive), is_planted_now)
 
-            if atk and atk != vic and atk_side in ("T", "CT") and atk_side != vic_side:
+            # Live duel equipment power for Eco-Adjustment
+            a_eq = int(dr["attacker_current_equip_value"] or 0) if pd.notna(dr.get("attacker_current_equip_value")) else start_equip_map.get(atk, 0)
+            v_eq = int(dr["user_current_equip_value"] or 0) if pd.notna(dr.get("user_current_equip_value")) else start_equip_map.get(vic, 0)
+            a_awpn = normalize_weapon(str(dr.get("attacker_active_weapon_name") or wpn_raw))
+            v_awpn = normalize_weapon(str(dr.get("user_active_weapon_name") or ""))
+            a_arm = int(dr["attacker_armor_value"] or 0) if pd.notna(dr.get("attacker_armor_value")) else 0
+            v_arm = int(dr["user_armor_value"] or 0) if pd.notna(dr.get("user_armor_value")) else 0
+            p_a = equip_power(a_eq, a_awpn, start_inv_map.get(atk), a_arm)
+            p_v = equip_power(v_eq, v_awpn, start_inv_map.get(vic), v_arm)
+            if atk in t_live_pow:
+                t_live_pow[atk] = p_a
+            elif atk in ct_live_pow:
+                ct_live_pow[atk] = p_a
+
+            valid_enemy_kill = bool(atk and atk != vic and atk_side in ("T", "CT") and atk_side != vic_side)
+            w_duel = duel_eco_weight(p_a, p_v, is_pistol_round) if valid_enemy_kill else 1.0
+
+            if valid_enemy_kill:
                 ps = player_stats[atk]
                 ps["kills"] += 1
+                ps["eco_kills"] += w_duel
                 if atk_side == "T":
                     ps["t_kills"] += 1
+                    ps["t_eco_kills"] += w_duel
                 else:
                     ps["ct_kills"] += 1
+                    ps["ct_eco_kills"] += w_duel
                 ps["weapons"][wpn] += 1
                 rnd_kills_by_p[atk] += 1
-                rnd_kast.add(atk)
+                rnd_kill_weights[atk].append(w_duel)
+                rnd_kat.add(atk)
                 if hs:
                     ps["hs_kills"] += 1
                 if wpn == "AWP":
                     ps["awp_kills"] += 1
                 if vic:
                     kill_matrix[atk][vic] += 1
+
             if vic and vic_side in ("T", "CT"):
                 psv = player_stats[vic]
                 psv["deaths"] += 1
+                psv["eco_deaths"] += w_duel
                 if vic_side == "T":
                     psv["t_deaths"] += 1
+                    psv["t_eco_deaths"] += w_duel
+                    t_alive.discard(vic)
+                    t_live_pow.pop(vic, None)
                 else:
                     psv["ct_deaths"] += 1
-                died_set.add(vic)
-                if vic_side == "T":
-                    t_alive.discard(vic)
-                else:
+                    psv["ct_eco_deaths"] += w_duel
                     ct_alive.discard(vic)
+                    ct_live_pow.pop(vic, None)
+                died_set.add(vic)
 
-            p_after = _t_win_prob(len(t_alive), len(ct_alive), is_planted_now)
-            delta_t = (p_after - p_before) * 100.0  # in percentage points
-            if atk and atk != vic and atk_side in ("T", "CT") and atk_side != vic_side:
+            p_after = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), is_planted_now)
+            delta_t = (p_after - p_cur) * 100.0
+            p_cur = p_after
+
+            killer_sw_given = 0.0
+            if valid_enemy_kill:
                 sw = delta_t if atk_side == "T" else -delta_t
-                # Split 20% credit to assister when present
-                if asst and asst != atk and asst in (t_alive_start | ct_alive_start):
-                    player_stats[atk]["swing_sum"] += sw * 0.80
-                    player_stats[asst]["swing_sum"] += sw * 0.20
-                    if atk_side == "T":
-                        player_stats[atk]["t_swing_sum"] += sw * 0.80
-                        player_stats[asst]["t_swing_sum"] += sw * 0.20
-                    else:
-                        player_stats[atk]["ct_swing_sum"] += sw * 0.80
-                        player_stats[asst]["ct_swing_sum"] += sw * 0.20
+                # HLTV 3.0 Shared Swing Credit: split up to 40% to teammates who dealt >=15 dmg or flash-assisted
+                atk_team_set = t_alive_start if atk_side == "T" else ct_alive_start
+                helpers = {}
+                for tm in atk_team_set:
+                    if tm == atk:
+                        continue
+                    hw = 0.0
+                    d_tm = dmg_to_victim[vic].get(tm, 0)
+                    if d_tm >= 15:
+                        hw += d_tm / 100.0
+                    if afl and tm == asst:
+                        hw += 0.30
+                    if hw > 0:
+                        helpers[tm] = hw
+                if helpers:
+                    tot_hw = sum(helpers.values())
+                    helper_share = min(0.40, tot_hw * 0.45)
+                    killer_sw_given = sw * (1.0 - helper_share)
+                    add_swing(atk, killer_sw_given)
+                    for tm, hw in helpers.items():
+                        add_swing(tm, sw * helper_share * (hw / tot_hw))
                 else:
-                    player_stats[atk]["swing_sum"] += sw
-                    if atk_side == "T":
-                        player_stats[atk]["t_swing_sum"] += sw
-                    else:
-                        player_stats[atk]["ct_swing_sum"] += sw
-            if vic and vic_side in ("T", "CT"):
-                v_sw = delta_t if vic_side == "T" else -delta_t  # negative when victim's team loses prob
-                player_stats[vic]["swing_sum"] += v_sw
-                if vic_side == "T":
-                    player_stats[vic]["t_swing_sum"] += v_sw
-                else:
-                    player_stats[vic]["ct_swing_sum"] += v_sw
-            if asst and asst != atk and asst in (t_alive_start | ct_alive_start):
+                    killer_sw_given = sw
+                    add_swing(atk, killer_sw_given)
+                if vic in all_start_players:
+                    add_swing(vic, -sw)
+            elif vic and vic_side in ("T", "CT"):
+                # Suicide / teamkill / bomb self-death: zero-sum redistribution to opponent
+                v_sw = delta_t if vic_side == "T" else -delta_t
+                add_swing(vic, v_sw)
+                opp_pool = list(ct_live_pow if vic_side == "T" else t_live_pow) or list(ct_alive_start if vic_side == "T" else t_alive_start)
+                for x in opp_pool:
+                    add_swing(x, -v_sw / len(opp_pool))
+
+            # Assists: native scoreboard assist + HLTV 3.0 40+ effective damage assist rule
+            credited_assts = set()
+            if asst and asst != atk and asst in all_start_players:
+                credited_assts.add(asst)
                 psa = player_stats[asst]
                 psa["assists"] += 1
                 if asst in t_alive_start:
                     psa["t_assists"] += 1
                 else:
                     psa["ct_assists"] += 1
-                rnd_kast.add(asst)
+                rnd_kat.add(asst)
                 if afl:
                     psa["flash_assists"] += 1
+            if valid_enemy_kill:
+                atk_team_set = t_alive_start if atk_side == "T" else ct_alive_start
+                for tm, d_tm in dmg_to_victim[vic].items():
+                    if tm != atk and tm in atk_team_set and d_tm >= 40 and tm not in credited_assts:
+                        credited_assts.add(tm)
+                        psa = player_stats[tm]
+                        psa["assists"] += 1
+                        if tm in t_alive_start:
+                            psa["t_assists"] += 1
+                        else:
+                            psa["ct_assists"] += 1
+                        rnd_kat.add(tm)
 
             if len(t_alive) == 1 and len(ct_alive) >= 1 and clutch_t is None:
                 clutch_t = (next(iter(t_alive)), len(ct_alive))
@@ -733,6 +974,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                 "wpn": wpn,
                 "hs": hs,
                 "flash_assist": afl,
+                "killer_sw": killer_sw_given,
                 "noscope": bool(dr["noscope"]) if "noscope" in dr and pd.notna(dr["noscope"]) else False,
                 "thrusmoke": bool(dr["thrusmoke"]) if "thrusmoke" in dr and pd.notna(dr["thrusmoke"]) else False,
                 "pen": bool(dr["penetrated"]) if "penetrated" in dr and pd.notna(dr["penetrated"]) else False,
@@ -743,10 +985,35 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                 "place": vic_pl,
             })
 
-        for nm in (t_alive_start | ct_alive_start) - died_set:
-            rnd_kast.add(nm)
+        # Round-End Conservation (Bomb Explosion / Time Expired): neutralizes exit-frag & save inflation
+        w_final = 1.0 if rm["winner"] == "T" else 0.0
+        rem_t = (w_final - p_cur) * 100.0
+        if abs(rem_t) > 1e-6:
+            if rm["winner"] == "T":
+                # T won (e.g. bomb exploded while CTs saved)
+                if planter_name in t_alive_start and t_live_pow:
+                    add_swing(planter_name, rem_t * 0.40)
+                    for x in t_live_pow:
+                        add_swing(x, (rem_t * 0.60) / len(t_live_pow))
+                elif planter_name in t_alive_start:
+                    add_swing(planter_name, rem_t)
+                else:
+                    t_pool = list(t_live_pow) or list(t_alive_start)
+                    for x in t_pool:
+                        add_swing(x, rem_t / len(t_pool))
+                ct_losers = list(ct_live_pow) or list(ct_alive_start)
+                for x in ct_losers:
+                    add_swing(x, -rem_t / len(ct_losers))
+            else:
+                # CT won (e.g. time ran out while Ts saved)
+                ct_winners = list(ct_live_pow) or list(ct_alive_start)
+                for x in ct_winners:
+                    add_swing(x, (-rem_t) / len(ct_winners))
+                t_losers = list(t_live_pow) or list(t_alive_start)
+                for x in t_losers:
+                    add_swing(x, rem_t / len(t_losers))
 
-        # Trade detection (<= 5s = 320 ticks)
+        # Trade detection (<= 5s = 320 ticks) + HLTV 3.0 20% trade-swing refund
         for i, d1 in enumerate(r_kills):
             for d2 in r_kills[i + 1:]:
                 if d2["tick"] - d1["tick"] > 320:
@@ -754,21 +1021,55 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                 if d2["vic"] == d1["atk"] and d2["atk_side"] == d1["vic_side"]:
                     if d1["vic"]:
                         player_stats[d1["vic"]]["traded_deaths"] += 1
-                        rnd_kast.add(d1["vic"])
+                        rnd_kat.add(d1["vic"])
                     if d2["atk"]:
                         player_stats[d2["atk"]]["trade_kills"] += 1
+                    if d1["vic"] and d2["atk"] and d2["killer_sw"] > 0:
+                        refund = d2["killer_sw"] * 0.20
+                        add_swing(d1["vic"], refund)
+                        add_swing(d2["atk"], -refund)
                     break
 
-        for nm in rnd_kast:
-            if nm in t_alive_start:
+        # KAST (Raw + Eco-Adjusted: passive lost-round save discount & pure-eco rush grace)
+        t_start_avg_p = (sum(start_power_map.get(x, 0.5) for x in t_alive_start) / len(t_alive_start)) if t_alive_start else 0.5
+        ct_start_avg_p = (sum(start_power_map.get(x, 0.5) for x in ct_alive_start) / len(ct_alive_start)) if ct_alive_start else 0.5
+        for nm in all_start_players:
+            is_t = nm in t_alive_start
+            won_rnd = (rm["winner"] == "T") if is_t else (rm["winner"] == "CT")
+            survived = nm not in died_set
+            has_kat = nm in rnd_kat
+            if has_kat or survived:
                 player_stats[nm]["kast_rounds"] += 1
-                player_stats[nm]["t_kast_rounds"] += 1
-            elif nm in ct_alive_start:
-                player_stats[nm]["kast_rounds"] += 1
-                player_stats[nm]["ct_kast_rounds"] += 1
+                player_stats[nm]["t_kast_rounds" if is_t else "ct_kast_rounds"] += 1
 
+            if has_kat:
+                ek = 1.0
+            elif survived:
+                if won_rnd:
+                    ek = 1.0
+                else:
+                    ek = 0.90 if rnd_dmg_by_p.get(nm, 0) >= 40 else 0.75
+            else:
+                opp_avg_p = ct_start_avg_p if is_t else t_start_avg_p
+                ek = 0.25 if (not is_pistol_round and start_power_map.get(nm, 0.5) <= 0.30 and opp_avg_p >= 0.80) else 0.0
+            player_stats[nm]["eco_kast"] += ek
+            player_stats[nm]["t_eco_kast" if is_t else "ct_eco_kast"] += ek
+
+        # Multi-kills (Raw + Eco-Adjusted Multi-Kill rounds & intensity points)
         multi_highlights = []
+        mk_pts_tbl = {2: 1.0, 3: 1.75, 4: 2.6, 5: 3.5}
         for nm, kc in rnd_kills_by_p.items():
+            if kc >= 2:
+                is_t = nm in t_alive_start
+                kw = rnd_kill_weights.get(nm, [1.0] * kc)
+                mean_w = max(0.35, min(1.35, sum(kw) / max(1, len(kw))))
+                pts = mean_w * mk_pts_tbl[min(kc, 5)]
+                player_stats[nm]["mk_rounds"] += 1
+                player_stats[nm]["t_mk_rounds" if is_t else "ct_mk_rounds"] += 1
+                player_stats[nm]["eco_mk_rounds"] += mean_w
+                player_stats[nm]["t_eco_mk_rounds" if is_t else "ct_eco_mk_rounds"] += mean_w
+                player_stats[nm]["eco_mk_pts"] += pts
+                player_stats[nm]["t_eco_mk_pts" if is_t else "ct_eco_mk_pts"] += pts
             if kc == 2:
                 player_stats[nm]["k2"] += 1
             elif kc == 3:
@@ -784,7 +1085,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         opening_kill = None
         if r_kills and r_kills[0]["atk_side"] in ("T", "CT") and r_kills[0]["atk"] != r_kills[0]["vic"]:
             ok = r_kills[0]
-            opening_kill = {k: v for k, v in ok.items() if k != "tick"}
+            opening_kill = {k: v for k, v in ok.items() if k not in ("tick", "killer_sw")}
             player_stats[ok["atk"]]["opening_kills"] += 1
             if ok["atk_side"] == "T":
                 player_stats[ok["atk"]]["t_ok"] += 1
@@ -805,31 +1106,10 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
             player_stats[cnm]["clutches_att"] += 1
             if rm["winner"] == side_lbl:
                 player_stats[cnm]["clutches_won"] += 1
+                player_stats[cnm]["t_clutches_won" if side_lbl == "T" else "ct_clutches_won"] += 1
                 ck = f"clutch_1v{min(cnt, 5)}"
                 player_stats[cnm][ck] += 1
                 clutch_win_info = {"player": cnm, "side": side_lbl, "vs": cnt}
-
-        # Damage & Utility Damage
-        r_hurts = hurts[(hurts["tick"] >= fe) & (hurts["tick"] <= et)]
-        t_ud, ct_ud = 0, 0
-        for _, hr in r_hurts.iterrows():
-            atk = str(hr["attacker_name"] or "").strip()
-            atn, vtn = hr["attacker_team_num"], hr["user_team_num"]
-            if not atk or atn == vtn or atn not in (2, 3):
-                continue
-            dmg = min(int(hr["dmg_health"] or 0), 100)
-            wpn_l = str(hr["weapon"] or "").lower()
-            player_stats[atk]["damage"] += dmg
-            if atn == 2:
-                player_stats[atk]["t_damage"] += dmg
-            else:
-                player_stats[atk]["ct_damage"] += dmg
-            if wpn_l in ("hegrenade", "inferno", "molotov", "incgrenade"):
-                player_stats[atk]["util_damage"] += dmg
-                if atn == 2:
-                    t_ud += dmg
-                else:
-                    ct_ud += dmg
 
         # Three-track IGL tactical classification
         t_deep_a = sum(1 for _, pl, _ in t_p22 if pl in mz.get("T_Deep_A", set()))
@@ -1005,10 +1285,22 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
             })
 
     pstats_clean = {}
+    float_flds = (
+        "eco_kills", "t_eco_kills", "ct_eco_kills",
+        "eco_deaths", "t_eco_deaths", "ct_eco_deaths",
+        "eco_damage", "t_eco_damage", "ct_eco_damage",
+        "eco_kast", "t_eco_kast", "ct_eco_kast",
+        "eco_mk_rounds", "t_eco_mk_rounds", "ct_eco_mk_rounds",
+        "eco_mk_pts", "t_eco_mk_pts", "ct_eco_mk_pts",
+        "swing_sum", "t_swing_sum", "ct_swing_sum",
+    )
     for nm, st in player_stats.items():
         if st["rounds"] == 0:
             continue
         d = dict(st)
+        for ff in float_flds:
+            if ff in d:
+                d[ff] = round(float(d[ff]), 4)
         d["weapons"] = dict(st["weapons"].most_common(8))
         d["ct_spots"] = dict(st["ct_spots"].most_common(4))
         d["t_spots"] = dict(st["t_spots"].most_common(4))
@@ -1017,7 +1309,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
     km_clean = {a: dict(v) for a, v in kill_matrix.items()}
 
     return {
-        "schema_ver": 5,
+        "schema_ver": 6,
         "dem_name": dem_name,
         "source_file": source_file,
         "map": mp,
