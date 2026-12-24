@@ -1199,11 +1199,24 @@ def main():
 
     # Map played matches onto full 42-match schedule
     match_by_no = {m["schedule_no"]: m for m in enriched_matches if m["schedule_no"] < 999}
+    # Auto-resolve Play-In / Playoff seed placeholders ("A组第1".."B组第6") once all 15 matches in that group finish
+    seed_to_tid = {}
+    for grp in ("A", "B"):
+        grp_played = sum(1 for sc in schedule_cfg if sc["stage"] == "group" and sc["group"] == grp and sc["no"] in match_by_no)
+        grp_total = sum(1 for sc in schedule_cfg if sc["stage"] == "group" and sc["group"] == grp)
+        if grp_total > 0 and grp_played >= grp_total:
+            for row in standings[grp]:
+                seed_to_tid[f"{grp}组第{row['rank']}"] = row["team_id"]
+
     schedule_out = []
     for sc in schedule_cfg:
         pm = match_by_no.get(sc["no"])
-        home_tid = slot_to_tid.get(sc["home"]) if sc["stage"] == "group" else None
-        away_tid = slot_to_tid.get(sc["away"]) if sc["stage"] == "group" else None
+        if sc["stage"] == "group":
+            home_tid = slot_to_tid.get(sc["home"])
+            away_tid = slot_to_tid.get(sc["away"])
+        else:
+            home_tid = seed_to_tid.get(sc["home"])
+            away_tid = seed_to_tid.get(sc["away"])
         entry = {
             "no": sc["no"],
             "date": sc["date"],
