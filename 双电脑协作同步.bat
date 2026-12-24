@@ -61,16 +61,14 @@ if errorlevel 1 (
 )
 
 echo.
-echo [4/4] 线上发布状态（Cloudflare Pages）...
-echo   - 若已将 GitHub 仓库绑定到 Cloudflare Pages：刚刚的 git push 已自动触发线上构建（约 20 秒生效，无限免费）！
-where wrangler.cmd >nul 2>nul
-if not errorlevel 1 (
-  set /p DO_WRANGLER=是否同时用本地 wrangler 手动直推一次到 Cloudflare Pages？(y/N，默认 N 跳过): 
-  if /i "%DO_WRANGLER%"=="y" (
-    call wrangler.cmd pages deploy "%~dp0web" --project-name=meijor-stats --branch=main
-  )
+echo [4/4] 推送最新 web 目录到 Cloudflare Pages (https://meijor-stats.pages.dev)...
+python "%~dp0tools\site_builder\deploy_cf_pages.py" --message "sync: %DATE% %TIME:~0,8%"
+if errorlevel 1 (
+  echo [WARN] Cloudflare Pages 推送未完成（若已配置 GitHub 自动部署则无需手动推送；否则请运行 npm install -g cf 后重试）。
+  pause
+  exit /b 1
 )
 
 echo.
-echo [完成] Git 仓库已同步为最新版本！
+echo [完成] Git 仓库与线上站点 https://meijor-stats.pages.dev/ 均已同步为最新版本！
 pause
