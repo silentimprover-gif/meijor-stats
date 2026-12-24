@@ -24,11 +24,7 @@ function renderEventBanner(db) {
 
       <div class="ehb-facts">
         <div><div class="ehb-fact-lbl">比赛日期</div><div class="ehb-fact-val mono">${esc(t.dates)}</div></div>
-<<<<<<< Updated upstream
-        <div><div class="ehb-fact-lbl">办赛形式</div><div class="ehb-fact-val">${esc(t.location)}</div></div>
-=======
         <div><div class="ehb-fact-lbl">比赛形式</div><div class="ehb-fact-val">${esc(t.location)}</div></div>
->>>>>>> Stashed changes
         <div><div class="ehb-fact-lbl">总奖金池</div><div class="ehb-fact-val mono" style="color:#facc15">${esc(t.prize_pool)}</div></div>
         <div><div class="ehb-fact-lbl">参赛规模</div><div class="ehb-fact-val">12 战队 / ${s.total_players} 选手</div></div>
         <div><div class="ehb-fact-lbl">录像收录进度</div><div class="ehb-fact-val mono">${s.parsed_matches} / ${s.total_scheduled} 场 (${s.total_rounds} R)</div></div>
