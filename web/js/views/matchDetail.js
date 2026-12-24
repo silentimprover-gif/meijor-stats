@@ -451,7 +451,8 @@ export async function renderMatchDetail(root, db, matchId) {
             <span class="${!aWin ? 'txt-good' : 'txt-bad'}">${match.score_b}</span>
           </div>
           <div class="hero-halves mono">(${esc(hsParts.join('; '))})</div>
-          <div class="txt-muted" style="font-size:12px;margin-top:2px">Match over · ${esc(match.bo)}</div>
+          <div class="txt-muted" style="font-size:12px;margin-top:2px">Match over · ${esc(match.bo)}${match.ruling_badge ? ` · <span class="txt-t" style="font-weight:700">${esc(match.ruling_badge)}</span>` : ''}</div>
+          ${match.raw_score_a != null ? `<div class="txt-muted mono" style="font-size:11px;margin-top:2px">原录像局分 ${match.raw_score_a}:${match.raw_score_b}</div>` : ''}
         </div>
 
         <a href="#/team/${encodeURIComponent(match.team_b_id)}" class="hero-team">
@@ -462,6 +463,15 @@ export async function renderMatchDetail(root, db, matchId) {
         </a>
       </div>
     </div>
+
+    ${match.ruling_note ? `
+      <div class="box" style="margin-bottom:10px;border-left:3px solid var(--t-color)">
+        <div class="card-b" style="font-size:13.5px;line-height:1.7;display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap">
+          <span class="tag-pill bo" style="flex-shrink:0;margin-top:2px">⚖ ${esc(match.ruling_badge || '赛事裁定')}</span>
+          <div style="flex:1;min-width:240px;color:var(--text-primary)">${esc(match.ruling_note)}</div>
+        </div>
+      </div>
+    ` : ''}
 
     <!-- 2. 完全对齐图三：左 Maps (Ban/Pick Veto + 地图视觉比分条) + 右 Information & Rewatch (Demo Download) -->
     <div class="match-upper-grid">

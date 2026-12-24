@@ -7,6 +7,7 @@ import { teamChip, teamMonogram, playerAvatar } from '../components/badges.js';
 function renderNewsSubnav(active, counts) {
   const tabs = [
     { key: 'all', label: '全部新闻', href: '#/news', cnt: counts.all },
+    ...(counts.announcement ? [{ key: 'announcement', label: '赛事公告', href: '#/news/announcement', cnt: counts.announcement }] : []),
     { key: 'recap', label: '战报速递', href: '#/news/recap', cnt: counts.recap },
     { key: 'stats', label: '数据专栏', href: '#/news/stats', cnt: counts.stats },
     { key: 'preview', label: '赛程前瞻', href: '#/news/preview', cnt: counts.preview },
@@ -27,11 +28,12 @@ export function renderNews(root, db, activeCat = 'all') {
   const allNews = db.overview.news || [];
   const counts = {
     all: allNews.length,
+    announcement: allNews.filter(n => n.category === 'announcement').length,
     recap: allNews.filter(n => n.category === 'recap').length,
     stats: allNews.filter(n => n.category === 'stats').length,
     preview: allNews.filter(n => n.category === 'preview').length,
   };
-  const validCat = ['all', 'recap', 'stats', 'preview'].includes(activeCat) ? activeCat : 'all';
+  const validCat = ['all', 'announcement', 'recap', 'stats', 'preview'].includes(activeCat) ? activeCat : 'all';
   const list = validCat === 'all' ? allNews : allNews.filter(n => n.category === validCat);
 
   const byDate = new Map();
@@ -68,7 +70,7 @@ export function renderNews(root, db, activeCat = 'all') {
             <div>
               ${items.map(n => `
                 <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
-                  <span class="news-tag ${n.category === 'preview' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
+                  <span class="news-tag ${n.category === 'announcement' || n.category === 'preview' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
                   <span class="news-text">${esc(n.title)}</span>
                   <span class="news-meta">${(n.tags || []).slice(0, 2).map(esc).join(' · ')}</span>
                 </a>
@@ -129,6 +131,7 @@ export async function renderNewsArticle(root, db, articleId) {
   const art = allNews.find(n => n.id === articleId);
   const counts = {
     all: allNews.length,
+    announcement: allNews.filter(n => n.category === 'announcement').length,
     recap: allNews.filter(n => n.category === 'recap').length,
     stats: allNews.filter(n => n.category === 'stats').length,
     preview: allNews.filter(n => n.category === 'preview').length,
@@ -151,7 +154,7 @@ export async function renderNewsArticle(root, db, articleId) {
       matchCardHtml = `
         <div class="box" style="margin:12px 0;border-left:3px solid var(--accent-link)">
           <div class="card-h">
-            <h3>关联对局数据卡片 · ${esc(m.round_label)} (${esc(m.map_name)})</h3>
+            <h3>关联对局数据卡片 · ${esc(m.round_label)} (${esc(m.map_name)})${m.ruling_badge ? ` · ${esc(m.ruling_badge)}` : ''}</h3>
             <a href="#/match/${encodeURIComponent(m.id)}" class="btn primary">查看完整战报与回合轴 →</a>
           </div>
           <div class="card-b">

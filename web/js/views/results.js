@@ -46,6 +46,7 @@ export function renderResults(root, db, sub = 'all') {
               <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px">
                 <div>
                   <span class="tag-pill ${isOT ? 'bo' : 'map'}">${isOT ? '加时大战 OT' : '2分焦灼战'}</span>
+                  ${m.ruling_badge ? `<span class="tag-pill bo" style="margin-left:4px">${esc(m.ruling_badge)}</span>` : ''}
                   <span class="tag-pill map" style="margin-left:4px">${esc(m.map_name)}</span>
                   <span class="txt-muted" style="margin-left:4px">${esc(m.round)}</span>
                 </div>
@@ -161,7 +162,7 @@ export function renderResults(root, db, sub = 'all') {
                 <div class="match-side-b">${teamChip(tb, { bold: !aWin, muted: aWin, noLink: true })}</div>
                 <div class="match-meta-end">
                   <span class="tag-pill map">${esc(item.map_name)}</span>
-                  <span>${item.mvp ? `MVP ${esc(item.mvp.name)}` : esc(item.bo)}</span>
+                  <span>${item.ruling_badge ? `<span class="txt-t" style="font-weight:700">${esc(item.ruling_badge)}</span>` : (item.mvp ? `MVP ${esc(item.mvp.name)}` : esc(item.bo))}</span>
                 </div>
               </a>
             `;

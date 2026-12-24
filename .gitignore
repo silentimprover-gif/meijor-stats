@@ -17,6 +17,7 @@ meijor_web_deploy.zip
 
 # 凭据与本地临时文件
 .edgeone/
+.wrangler/
 .env
 .env.*
 *.log

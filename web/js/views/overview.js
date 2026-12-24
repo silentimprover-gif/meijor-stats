@@ -139,13 +139,14 @@ export function renderOverview(root, db) {
   const upcoming = overview.schedule.filter(x => x.status === 'upcoming').slice(0, 10);
   const completed = overview.schedule.filter(x => x.status === 'completed').slice().reverse();
   const allNews = overview.news || [];
-  const todayDate = allNews[0]?.date || '2026-12-23';
-  const todayItems = allNews.filter(n => n.date === todayDate).slice(0, 3);
+  const headline = allNews.find(n => n.featured) || allNews[0] || null;
+  const todayDate = headline?.date || allNews[0]?.date || '2026-12-24';
+  const todayItems = allNews.filter(n => n.date === todayDate).slice(0, 4);
   const pastItems = allNews.filter(n => n.date !== todayDate).slice(0, 7);
 
-  // Featured hero match (highest round count or latest)
+  // Featured hero links to the pinned headline article (fallback to top match)
   const heroMatch = completed.slice().sort((a, b) => ((b.score_a + b.score_b) - (a.score_a + a.score_b)))[0];
-  const heroHref = heroMatch ? `#/match/${encodeURIComponent(heroMatch.match_id)}` : '#/matches';
+  const heroHref = headline ? `#/news/article/${encodeURIComponent(headline.id)}` : (heroMatch ? `#/match/${encodeURIComponent(heroMatch.match_id)}` : '#/matches');
   const topA = overview.standings.A[0];
   const topB = overview.standings.B[0];
 
@@ -228,9 +229,9 @@ export function renderOverview(root, db) {
             <div class="mono" style="color:rgba(255,255,255,0.62);margin-top:2px">A组领跑：${esc(topA?.name || '—')} (${topA?.pts ?? 0}分) · B组领跑：${esc(topB?.name || '—')} (${topB?.pts ?? 0}分)</div>
           </div>
           <div class="hltv-hero-overlay">
-            <span class="hltv-hero-kicker">鱼姚妹JOR S3 · 首日焦点复盘</span>
-            <h1 class="hltv-hero-title">玩赖的、飞常豪横双胜领跑 A 组，胡闹幼稚园 19-16 加时掀翻金典牛奶</h1>
-            <div class="hltv-hero-sub">全量 11 场 / 246 回合 Demo 已解析完毕 · 点击进入 35 回合双加时深度战报 →</div>
+            <span class="hltv-hero-kicker">${esc(headline?.kicker || `鱼姚妹JOR S3 · ${headline?.category_label || '赛事头条'}`)}</span>
+            <h1 class="hltv-hero-title">${esc(headline?.title || '鱼姚妹JOR S3 小组赛激战正酣')}</h1>
+            <div class="hltv-hero-sub">${esc(headline?.hero_sub || headline?.summary || `已解析 ${s.parsed_matches} 场 / ${s.total_rounds} 回合 Demo · 点击查看最新头条 →`)}</div>
           </div>
         </a>
 
@@ -241,15 +242,15 @@ export function renderOverview(root, db) {
           </div>
           ${todayItems.map(n => `
             <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
-              <span class="news-tag ${n.category === 'preview' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
+              <span class="news-tag ${n.category === 'announcement' || n.category === 'preview' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
               <span class="news-text">${esc(n.title)}</span>
               <span class="news-meta mono">${esc((n.tags || [])[0] || '')}</span>
             </a>
           `).join('')}
-          <div class="news-date-hdr">首日赛况速递 · DEC 22</div>
+          <div class="news-date-hdr">往期赛况速递 · RECENT NEWS</div>
           ${pastItems.map(n => `
             <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
-              <span class="news-tag recap">${esc(n.category_label)}</span>
+              <span class="news-tag ${n.category === 'announcement' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
               <span class="news-text">${esc(n.title)}</span>
               <span class="news-meta">${esc((n.tags || [])[0] || '')}</span>
             </a>
@@ -345,7 +346,7 @@ export function renderOverview(root, db) {
                     <span class="ticker-right mono ${!aWin ? 'txt-good' : 'txt-muted'}">${m.score_b}</span>
                   </div>
                   <div class="ticker-foot">
-                    <span>${esc(m.map_name)}</span>
+                    <span>${esc(m.map_name)}${m.ruling_badge ? ` · <span class="txt-t">${esc(m.ruling_badge)}</span>` : ''}</span>
                     <span>${esc(m.round)}</span>
                   </div>
                 </a>

@@ -194,6 +194,8 @@ def main():
     vetos_cfg = cfg.get("vetos", {})
     demo_links_cfg = cfg.get("demo_links", {}) or {}
     highlight_videos_cfg = cfg.get("highlight_videos", {}) or {}
+    match_overrides_cfg = cfg.get("match_overrides", {}) or {}
+    custom_news_cfg = cfg.get("custom_news", []) or []
     steamid_overrides = cfg.get("steamid_overrides", {})
 
     team_by_id = {t["id"]: t for t in teams_cfg}
@@ -611,6 +613,26 @@ def main():
 
         hl_meta_list.sort(key=lambda x: (-x["kills"], -int(bool(x["video_url"])), -int(x["is_clutch"]), x["round"]))
 
+        raw_score_a, raw_score_b = score_a, score_b
+        ruling_badge = ""
+        ruling_note = ""
+        ov_m = match_overrides_cfg.get(match_id)
+        if isinstance(ov_m, dict):
+            if "score_a" in ov_m:
+                score_a = int(ov_m["score_a"])
+            if "score_b" in ov_m:
+                score_b = int(ov_m["score_b"])
+            if ov_m.get("winner_id"):
+                winner_id = ov_m["winner_id"]
+                loser_id = ov_m.get("loser_id") or (tb_id if winner_id == ta_id else ta_id)
+            else:
+                winner_id = ta_id if score_a > score_b else tb_id
+                loser_id = tb_id if winner_id == ta_id else ta_id
+            if isinstance(ov_m.get("half_scores"), dict):
+                hs_clean = ov_m["half_scores"]
+            ruling_badge = str(ov_m.get("ruling_badge", "") or "")
+            ruling_note = str(ov_m.get("ruling_note", "") or "")
+
         enriched_matches.append({
             "id": match_id,
             "schedule_no": sc["no"] if sc else 999,
@@ -629,6 +651,10 @@ def main():
             "team_b_id": tb_id,
             "score_a": score_a,
             "score_b": score_b,
+            "raw_score_a": raw_score_a if ruling_note else None,
+            "raw_score_b": raw_score_b if ruling_note else None,
+            "ruling_badge": ruling_badge or None,
+            "ruling_note": ruling_note or None,
             "winner_id": winner_id,
             "loser_id": loser_id,
             "half_scores": hs_clean,
@@ -1059,6 +1085,7 @@ def main():
             "map_name": pm["map_name"] if pm else None,
             "score_a": pm["score_a"] if pm else None,
             "score_b": pm["score_b"] if pm else None,
+            "ruling_badge": pm.get("ruling_badge") if pm else None,
             "winner_id": pm["winner_id"] if pm else None,
             "mvp": pm["mvp"] if pm else None,
             "dem_name": pm["dem_name"] if pm else None,
@@ -1214,26 +1241,31 @@ def main():
         "top_multikill": top_n(lambda p: (p["multi_kills"]["k3"] + p["multi_kills"]["k4"] + p["multi_kills"]["k5"], p["rating"]), 5),
     }
 
-    # Auto-generate structured news articles purely from demo telemetry & schedule
+    # Auto-generate structured news articles purely from demo telemetry & schedule (+ pinned custom headlines)
     news_articles = []
+    for cn in custom_news_cfg:
+        if isinstance(cn, dict) and cn.get("id") and cn.get("title"):
+            news_articles.append(cn)
+
     upcoming_sched = [s for s in schedule_out if s["status"] == "upcoming"]
     if upcoming_sched:
         nd = upcoming_sched[0]["date"]
         day_u = [s for s in upcoming_sched if s["date"] == nd]
-        marquee = next((s for s in day_u if s["round"] == "A组第7场"), day_u[0])
+        marquee = next((s for s in day_u if s["round"] in ("A组第11场", "A组第7场")), day_u[0])
+        day_num = 3 if nd == "2026-12-24" else 2
         news_articles.append({
             "id": f"preview-{nd}",
             "date": nd,
             "category": "preview",
             "category_label": "赛程前瞻",
-            "title": f"{nd[5:]} 小组赛 Day 2 前瞻：{marquee['home_label']} vs {marquee['away_label']} 榜首焦点战领衔 {len(day_u)} 场对决",
-            "summary": f"{nd} 共安排 {len(day_u)} 场 BO1 小组赛，A 组两支全胜队伍将直接对话争夺小组头名主动权，B 组六队同积 3 分进入白热化卡位阶段。",
+            "title": f"{nd[5:]} 小组赛 Day {day_num} 前瞻：{marquee['home_label']} vs {marquee['away_label']} 领衔 {len(day_u)} 场收官激战",
+            "summary": f"{nd} 共安排 {len(day_u)} 场 BO1 小组赛收官轮对决，A、B 两组前二直晋八强与点菜权归属将全面揭晓。",
             "match_id": None,
             "tags": ["赛程前瞻", "小组赛", f"{len(day_u)}场BO1"],
             "paragraphs": [
-                f"2026 鱼姚妹JOR S3 小组赛将于 {nd} 18:00 继续开战，本日共安排 {len(day_u)} 场 BO1 单循环对决（B 组第 9 场已于首日提前完赛）。",
-                f"A 组焦点集中在 19:10 的 {marquee['home_label']} vs {marquee['away_label']}——两支首日均保持全胜的战队将正面交锋，胜者将牢牢占据直晋八强与点菜权先机。",
-                "B 组首日战罢出现六队同积 3 分的罕见局面，净胜回合差与同分胜负关系（H2H）将在本比赛日开始拉开层次。完整赛程与模拟推演可在「比赛」与「作业模拟」板块查看。",
+                f"2026 鱼姚妹JOR S3 小组赛将于 {nd} 18:00 继续开战，本日共安排 {len(day_u)} 场 BO1 单循环对决。",
+                f"焦点战包括 {marquee['time']} 的 {marquee['home_label']} vs {marquee['away_label']}，各支战队将围绕小组前二直晋名额与附加赛顺位展开冲刺。",
+                "净胜回合差与同分胜负关系（H2H）将在收官日决定最终排名。完整赛程与模拟推演可在「比赛」与「作业模拟」板块查看。",
             ],
         })
 
@@ -1247,7 +1279,7 @@ def main():
             "date": enriched_matches[-1]["date"],
             "category": "stats",
             "category_label": "数据专栏",
-            "title": f"首日 {len(enriched_matches)} 场 / {total_rounds_all} 回合数据盘点：Mirage 防守占优、Ancient 进攻火力拉满",
+            "title": f"已赛 {len(enriched_matches)} 场 / {total_rounds_all} 回合数据盘点：{top1_p['name']} ({top1_p['rating']:.2f} Rating) 领跑个人榜",
             "summary": f"全赛事目前 T 胜率 {pct(total_t_wins, total_rounds_all)}%、CT 胜率 {pct(total_ct_wins, total_rounds_all)}%；{top1_p['name']} ({top1_p['rating']:.2f} Rating) 与 {top_adr_p['name']} ({top_adr_p['adr']:.1f} ADR) 领跑个人榜。",
             "match_id": None,
             "tags": ["数据专栏", "三轨战术", f"{total_rounds_all}回合"],
@@ -1270,7 +1302,8 @@ def main():
         l_name = tb["name"] if a_win else ta["name"]
         w_sc = m["score_a"] if a_win else m["score_b"]
         l_sc = m["score_b"] if a_win else m["score_a"]
-        verb = "加时激战险胜" if w_sc > 13 else ("大比分击败" if w_sc - l_sc >= 7 else "力克")
+        is_ruled = bool(m.get("ruling_note"))
+        verb = "获判胜出" if is_ruled else ("加时激战险胜" if w_sc > 13 else ("大比分击败" if w_sc - l_sc >= 7 else "力克"))
         mvp = m["mvp"]
         mvp_str = f"，{mvp['name']} 砍下 {mvp['rating']:.2f} Rating 当选全场 MVP" if mvp else ""
         hs_txt = "、".join(
@@ -1278,20 +1311,25 @@ def main():
             for k, v in m["half_scores"].items()
         )
         t_w = m["tactics"][m["winner_id"]]
+        recap_paras = [
+            (
+                f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']} 中，{w_name} 与 {l_name} 在 {m['map_name']}（{m['map_name_zh']}）交手，最终经赛事裁定由 {w_name} 以 {w_sc}:{l_sc} 获得本场胜利。"
+                if is_ruled else
+                f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']} 中，{w_name} 与 {l_name} 在 {m['map_name']}（{m['map_name_zh']}）展开 {m['total_rounds']} 回合对抗，最终 {w_name} 以 {w_sc}:{l_sc} 取胜（分半场比分：{hs_txt}）。"
+            ),
+            (m["ruling_note"] if is_ruled else f"胜方 {w_name} 全场手枪局 {t_w['pistol_w']}/{t_w['pistol_r']}，T 方拿下 {t_w['t_w']}/{t_w['t_r']} 回合，CT 方拿下 {t_w['ct_w']}/{t_w['ct_r']} 回合，回防成功 {t_w['retake_w']}/{t_w['retake_att']} 次。"),
+            (f"全场发挥最亮眼的选手为 {mvp['name']}，以 {mvp['rating']:.2f} MEI Rating 荣膺单场 MVP。" if mvp else "") + "点击下方战报入口可查看逐回合双行时间轴、三视角记分板与 5v5 对位击杀矩阵。",
+        ]
         news_articles.append({
             "id": f"recap-{m['id']}",
             "date": m["date"],
             "category": "recap",
             "category_label": "战报速递",
             "title": f"{w_name} {w_sc}-{l_sc} {verb} {l_name}（{m['map_name']}）{mvp_str}",
-            "summary": f"{m['stage_label']} {m['round_label']}，{w_name} 在 {m['map_name']} 历经 {m['total_rounds']} 回合战胜 {l_name}（{hs_txt}）。",
+            "summary": (f"{m['stage_label']} {m['round_label']}，经赛事裁定 {w_name} 以 {w_sc}:{l_sc} 击败 {l_name}。" if is_ruled else f"{m['stage_label']} {m['round_label']}，{w_name} 在 {m['map_name']} 历经 {m['total_rounds']} 回合战胜 {l_name}（{hs_txt}）。"),
             "match_id": m["id"],
-            "tags": [m["round_label"], m["map_name"], "加时" if w_sc > 13 else "BO1"],
-            "paragraphs": [
-                f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']} 中，{w_name} 与 {l_name} 在 {m['map_name']}（{m['map_name_zh']}）展开 {m['total_rounds']} 回合对抗，最终 {w_name} 以 {w_sc}:{l_sc} 取胜（分半场比分：{hs_txt}）。",
-                f"胜方 {w_name} 全场手枪局 {t_w['pistol_w']}/{t_w['pistol_r']}，T 方拿下 {t_w['t_w']}/{t_w['t_r']} 回合，CT 方拿下 {t_w['ct_w']}/{t_w['ct_r']} 回合，回防成功 {t_w['retake_w']}/{t_w['retake_att']} 次。",
-                (f"全场发挥最亮眼的选手为 {mvp['name']}，以 {mvp['rating']:.2f} MEI Rating 荣膺单场 MVP。" if mvp else "") + "点击下方战报入口可查看逐回合双行时间轴、三视角记分板与 5v5 对位击杀矩阵。",
-            ],
+            "tags": [m["round_label"], m["map_name"], "赛事裁定" if is_ruled else ("加时" if w_sc > 13 else "BO1")],
+            "paragraphs": recap_paras,
         })
 
     # --- WRITE OUTPUT JSON SHARDS ---
@@ -1332,6 +1370,7 @@ def main():
             "team_b_id": m["team_b_id"],
             "score_a": m["score_a"],
             "score_b": m["score_b"],
+            "ruling_badge": m.get("ruling_badge"),
             "winner_id": m["winner_id"],
             "half_scores": m["half_scores"],
             "mvp": m["mvp"],
