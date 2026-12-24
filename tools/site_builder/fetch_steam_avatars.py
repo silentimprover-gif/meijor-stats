@@ -9,9 +9,9 @@ import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, "..", ".."))
-DEFAULT_AVATAR_DIR = os.path.join(PROJECT_ROOT, "web", "assets", "avatars")
+DEFAULT_AVATAR_DIR = os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web", "assets", "avatars")
+)
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
 
 
@@ -59,7 +59,12 @@ def fetch_one_steam_avatar(steamid: str, out_dir: str, force: bool = False) -> t
     return sid, "failed", "unknown"
 
 
-def sync_steam_avatars(steamids: list[str], out_dir: str = DEFAULT_AVATAR_DIR, max_workers: int = 8) -> dict[str, str]:
+def sync_steam_avatars(
+    steamids: list[str],
+    out_dir: str = DEFAULT_AVATAR_DIR,
+    max_workers: int = 8,
+    force: bool = False,
+) -> dict[str, str]:
     """Ensure local cached Steam avatars for all given SteamID64s. Returns {steamid: rel_path}."""
     os.makedirs(out_dir, exist_ok=True)
     uniq = sorted({str(s).strip() for s in steamids if str(s).strip().isdigit()})
@@ -68,7 +73,7 @@ def sync_steam_avatars(steamids: list[str], out_dir: str = DEFAULT_AVATAR_DIR, m
     for sid in uniq:
         fname = f"s_{sid}.jpg"
         fpath = os.path.join(out_dir, fname)
-        if os.path.isfile(fpath) and os.path.getsize(fpath) > 200:
+        if not force and os.path.isfile(fpath) and os.path.getsize(fpath) > 200:
             result[sid] = f"assets/avatars/{fname}"
         else:
             need.append(sid)
@@ -80,7 +85,7 @@ def sync_steam_avatars(steamids: list[str], out_dir: str = DEFAULT_AVATAR_DIR, m
     ok_cnt = 0
     fail_cnt = 0
     with ThreadPoolExecutor(max_workers=min(max_workers, len(need))) as ex:
-        futs = {ex.submit(fetch_one_steam_avatar, sid, out_dir): sid for sid in need}
+        futs = {ex.submit(fetch_one_steam_avatar, sid, out_dir, force): sid for sid in need}
         for fut in as_completed(futs):
             sid, st, info = fut.result()
             if st in ("cached", "downloaded"):
@@ -89,13 +94,24 @@ def sync_steam_avatars(steamids: list[str], out_dir: str = DEFAULT_AVATAR_DIR, m
             else:
                 fail_cnt += 1
                 print(f"  [WARN] Steam头像获取失败 {sid}: {info}")
+                # 若强制刷新单次网络失败但本地已有旧缓存，回退旧缓存避免掉头像
+                fpath = os.path.join(out_dir, f"s_{sid}.jpg")
+                if os.path.isfile(fpath) and os.path.getsize(fpath) > 200:
+                    result[sid] = f"assets/avatars/s_{sid}.jpg"
     print(f"[INFO] Steam 头像同步完成：成功 {ok_cnt} / 失败 {fail_cnt} / 总可用 {len(result)}")
     return result
 
 
 if __name__ == "__main__":
+    import argparse
     import json
-    with open(os.path.join(PROJECT_ROOT, "web", "data", "players.json"), "r", encoding="utf-8") as f:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--force", action="store_true", help="强制重新从 Steam 刷新全部选手头像")
+    a = ap.parse_args()
+    players_json = os.path.abspath(
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "web", "data", "players.json")
+    )
+    with open(players_json, "r", encoding="utf-8") as f:
         pl = json.load(f)["players"]
     sids = [p["id"].replace("s_", "") for p in pl if p["id"].startswith("s_")]
-    sync_steam_avatars(sids)
+    sync_steam_avatars(sids, force=a.force)

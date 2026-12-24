@@ -11,9 +11,17 @@ $Server  = Join-Path $RootDir "tools\site_builder\serve_site.py"
 $WebDir  = Join-Path $RootDir "web"
 $DemoDir = Join-Path $RootDir "demo\妹2"
 
+$PythonExe = "python"
+foreach ($cand in @(
+    (Join-Path $env:LOCALAPPDATA "Programs\Python\Python314\python.exe"),
+    (Join-Path $env:LOCALAPPDATA "Programs\Python\Python313\python.exe")
+)) {
+    if (Test-Path $cand) { $PythonExe = $cand; break }
+}
+
 if (-not $SkipBuild) {
     Write-Host "=== [1/2] 增量解析 Demo 并更新全站静态数据 ===" -ForegroundColor Cyan
-    python $Builder
+    & $PythonExe $Builder
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[ERROR] 数据构建失败，请检查上方日志。" -ForegroundColor Red
         exit 1
@@ -32,4 +40,4 @@ if (-not $NoBrowser) {
     Start-Process $Url
 }
 
-python $Server --host 127.0.0.1 --port $Port --web-dir $WebDir --demo-dir $DemoDir
+& $PythonExe $Server --host 127.0.0.1 --port $Port --web-dir $WebDir --demo-dir $DemoDir

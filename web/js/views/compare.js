@@ -1,18 +1,21 @@
 /**
  * compare.js — 双人六维能力雷达叠加对比 + 关键指标差值 + 直接对枪账 (H2H)
  */
-import { esc, ratingBadge } from '../store.js';
+import { esc, ratingBadge, rankHtml } from '../store.js';
 import { teamChip, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg } from '../components/radarChart.js';
 
 export function renderCompare(root, db, initA = '', initB = '') {
   const players = db.players;
+  const rankedPlayers = players.slice().sort((a, b) => (b.rating - a.rating) || (b.adr - a.adr));
+  const rankById = new Map(rankedPlayers.map((p, idx) => [p.id, idx + 1]));
   let idA = db.playerById.has(initA) ? initA : (players[0]?.id || '');
   let idB = db.playerById.has(initB) ? initB : (players.find(p => p.id !== idA)?.id || players[0]?.id || '');
 
-  const makeOpts = sel => players.map(p => {
+  const makeOpts = sel => rankedPlayers.map(p => {
     const tm = db.teamById.get(p.team_id);
-    return `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)} — ${esc(tm?.name || '')} (${p.rating.toFixed(2)})</option>`;
+    const rk = rankById.get(p.id);
+    return `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>[#${rk}] ${esc(p.name)} — ${esc(tm?.name || '')} (${p.rating.toFixed(2)})</option>`;
   }).join('');
 
   root.innerHTML = `
@@ -62,7 +65,7 @@ export function renderCompare(root, db, initA = '', initB = '') {
               ${playerAvatar(a, 'lg', '#5da9e9')}
               <div>
                 <a href="#/player/${encodeURIComponent(a.id)}" style="font-size:19px;font-weight:800">${esc(a.name)}</a>
-                <div style="display:flex;align-items:center;gap:6px;margin-top:3px">${teamChip(tA, { size: 'sm' })} ${roleBadge(a.role)}</div>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap"><span class="tag-pill" title="全赛事 MEI Rating 第 ${rankById.get(a.id)} 名">排名 ${rankHtml(rankById.get(a.id), { prefix: '#' })}</span>${teamChip(tA, { size: 'sm' })} ${roleBadge(a.role)}</div>
               </div>
             </div>
             <div style="text-align:right">
@@ -78,7 +81,7 @@ export function renderCompare(root, db, initA = '', initB = '') {
               ${playerAvatar(b, 'lg', '#e5a443')}
               <div>
                 <a href="#/player/${encodeURIComponent(b.id)}" style="font-size:19px;font-weight:800">${esc(b.name)}</a>
-                <div style="display:flex;align-items:center;gap:6px;margin-top:3px">${teamChip(tB, { size: 'sm' })} ${roleBadge(b.role)}</div>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap"><span class="tag-pill" title="全赛事 MEI Rating 第 ${rankById.get(b.id)} 名">排名 ${rankHtml(rankById.get(b.id), { prefix: '#' })}</span>${teamChip(tB, { size: 'sm' })} ${roleBadge(b.role)}</div>
               </div>
             </div>
             <div style="text-align:right">

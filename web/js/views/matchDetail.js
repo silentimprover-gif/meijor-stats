@@ -3,7 +3,7 @@
  * 图三：左侧 Maps（1-7 步 Ban/Pick Veto + 地图视觉条）+ 右侧 Information & Rewatch（含真实 Demo 下载）
  * 图四：Match stats 经典 5 列（K-D | Swing | ADR | KAST | MEI Rating）+ Side (Both/T/CT) + Detailed stats 切换
  */
-import { loadMatch, esc, ratingBadge, diffHtml, swingHtml, resolveDemoAction } from '../store.js';
+import { loadMatch, esc, ratingBadge, diffHtml, swingHtml, resolveDemoAction, rankHtml } from '../store.js';
 import { teamChip, playerAvatar } from '../components/badges.js';
 import { renderRoundTimeline, bindRoundTimeline } from '../components/roundTimeline.js';
 
@@ -74,7 +74,8 @@ function renderFig4Scoreboard(team, rows, coachName, sideMode, detailed) {
       <table class="ms-tbl" style="margin-bottom:8px">
         <thead>
           <tr>
-            <th>
+            <th class="rank-col">#</th>
+            <th class="player-col">
               <a href="#/team/${encodeURIComponent(team?.id || '')}">${esc(team?.name || 'Team')}</a>
               <span class="txt-muted" style="font-size:12.5px;font-weight:500;margin-left:8px">教练：${esc(coachName || '—')}</span>
             </th>
@@ -86,9 +87,10 @@ function renderFig4Scoreboard(team, rows, coachName, sideMode, detailed) {
           </tr>
         </thead>
         <tbody>
-          ${displayRows.map(p => `
+          ${displayRows.map((p, i) => `
             <tr>
-              <td><a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', team?.color)}<strong>${esc(p.name)}</strong></a></td>
+              <td class="rank-col">${rankHtml(i + 1)}</td>
+              <td class="player-col"><a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', team?.color)}<strong>${esc(p.name)}</strong></a></td>
               <td class="mono">${p.kills}-${p.deaths}</td>
               <td>${swingHtml(p.swing)}</td>
               <td class="mono">${Number(p.adr).toFixed(1)}</td>
@@ -107,7 +109,8 @@ function renderFig4Scoreboard(team, rows, coachName, sideMode, detailed) {
       <table class="ms-tbl">
         <thead>
           <tr>
-            <th><a href="#/team/${encodeURIComponent(team?.id || '')}">${esc(team?.name || 'Team')}</a></th>
+            <th class="rank-col">#</th>
+            <th class="player-col"><a href="#/team/${encodeURIComponent(team?.id || '')}">${esc(team?.name || 'Team')}</a></th>
             <th>K-D</th>
             <th>+/-</th>
             <th>Swing</th>
@@ -123,9 +126,10 @@ function renderFig4Scoreboard(team, rows, coachName, sideMode, detailed) {
           </tr>
         </thead>
         <tbody>
-          ${displayRows.map(p => `
+          ${displayRows.map((p, i) => `
             <tr>
-              <td><a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', team?.color)}<strong>${esc(p.name)}</strong></a></td>
+              <td class="rank-col">${rankHtml(i + 1)}</td>
+              <td class="player-col"><a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', team?.color)}<strong>${esc(p.name)}</strong></a></td>
               <td class="mono">${p.kills}-${p.deaths}</td>
               <td>${diffHtml(p.kills - p.deaths)}</td>
               <td>${swingHtml(p.swing)}</td>
@@ -492,7 +496,7 @@ export async function renderMatchDetail(root, db, matchId) {
           <div class="col-heading"><span>INFORMATION · 赛事信息</span></div>
           <div class="box">
             <div class="card-b" style="font-size:13.5px;line-height:1.75">
-              <div><strong>${match.bo === 'BO1' ? 'Best of 1' : (match.bo === 'BO5' ? 'Best of 5' : 'Best of 3')} (LAN)</strong></div>
+              <div><strong>${match.bo === 'BO1' ? 'Best of 1' : (match.bo === 'BO5' ? 'Best of 5' : 'Best of 3')} (Online)</strong></div>
               <div class="txt-sec">* ${esc(match.stage_label)} · ${esc(match.round_label)} · ${esc(tourn.name)}（${esc(tourn.location)}）</div>
               <div class="txt-sec">* 完赛地图：${esc(match.map_name)} (${esc(match.map_name_zh)}) · 有效回合 ${match.total_rounds} R</div>
             </div>

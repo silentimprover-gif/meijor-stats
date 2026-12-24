@@ -162,7 +162,7 @@ export function renderUpcomingMatch(root, db, noStr) {
       <div class="box">
         <div class="card-h">
           <h3>Maps · 赛制与 7 图战绩参考</h3>
-          <span class="tag-pill bo">${esc(item.bo)} (LAN)</span>
+          <span class="tag-pill bo">${esc(item.bo)} (Online)</span>
         </div>
         <div class="card-b flush">
           <div style="padding:7px 10px;background:var(--bg-box-alt);border-bottom:1px solid var(--border-light);font-size:13px;color:var(--text-secondary)">
@@ -204,7 +204,7 @@ export function renderUpcomingMatch(root, db, noStr) {
           <div class="card-b">
             <div class="kv-list">
               <div class="kv-row"><span class="kv-k">赛事阶段</span><span class="kv-v">${esc(tourn.name)} · ${esc(item.stage_label)} (${esc(item.round)})</span></div>
-              <div class="kv-row"><span class="kv-k">比赛地点</span><span class="kv-v">${esc(tourn.location)}</span></div>
+              <div class="kv-row"><span class="kv-k">办赛形式</span><span class="kv-v">${esc(tourn.location)}</span></div>
               <div class="kv-row"><span class="kv-k">主转播平台</span><span class="kv-v">斗鱼直播（官方主房间 63136 / 各领队第一视角）</span></div>
               <div class="kv-row"><span class="kv-k">纯数据模型参考</span><span class="kv-v mono">${esc(teamA?.name || item.home_label)} ${estA}% — ${estB}% ${esc(teamB?.name || item.away_label)}</span></div>
             </div>

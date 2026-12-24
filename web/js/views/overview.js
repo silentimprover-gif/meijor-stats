@@ -5,7 +5,7 @@
  * 右栏(202px): 即将开赛 Matches 竖条
  * 最右(192px): 最新赛果 Results 竖条 + 单项榜
  */
-import { esc, ratingBadge, diffHtml } from '../store.js';
+import { esc, ratingBadge, diffHtml, rankHtml } from '../store.js';
 import { teamChip, teamMonogram, playerAvatar } from '../components/badges.js';
 
 function buildHeroSvg() {
@@ -101,7 +101,7 @@ function renderMiniStandings(grp, rows) {
         <table class="dt">
           <thead>
             <tr>
-              <th class="num" style="width:24px">#</th>
+              <th class="rank-cell">#</th>
               <th>战队</th>
               <th class="num">胜负</th>
               <th class="num">净胜</th>
@@ -111,7 +111,7 @@ function renderMiniStandings(grp, rows) {
           <tbody>
             ${rows.map(r => `
               <tr class="zone-${r.zone}">
-                <td class="num txt-muted">${r.rank}</td>
+                <td class="rank-cell">${rankHtml(r.rank)}</td>
                 <td>${teamChip({ id: r.team_id, name: r.name, tag: r.tag, color: r.color }, { size: 'sm' })}</td>
                 <td class="num">${r.wins}-${r.losses}</td>
                 <td class="num">${diffHtml(r.rd)}</td>
@@ -186,7 +186,7 @@ export function renderOverview(root, db) {
           <div class="box">
             ${rankedTeams.map((t, i) => `
               <a href="#/team/${encodeURIComponent(t.id)}" class="mini-rank-row">
-                <span class="mini-rank-pos">${i + 1}.</span>
+                <span class="mini-rank-pos">${rankHtml(i + 1, { suffix: '.' })}</span>
                 ${teamMonogram(t, 'sm')}
                 <span class="team-name" style="flex:1;font-size:13px">${esc(t.name)}</span>
                 <span class="mono txt-muted" style="font-size:12px">${t.wins}-${t.losses}</span>
@@ -201,7 +201,7 @@ export function renderOverview(root, db) {
             <div class="card-b" style="font-size:13px;display:flex;flex-direction:column;gap:5px">
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">赛事</span><strong>鱼姚妹JOR S3</strong></div>
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">日期</span><span class="mono">12/22–12/30</span></div>
-              <div style="display:flex;justify-content:space-between"><span class="txt-muted">地点</span><span>浙江余姚</span></div>
+              <div style="display:flex;justify-content:space-between"><span class="txt-muted">形式</span><span>线上赛</span></div>
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">奖金</span><span class="mono">¥200,000</span></div>
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">已解析</span><span class="mono">${s.parsed_matches}/${s.total_scheduled} 场</span></div>
               <div style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-light)">
@@ -380,7 +380,7 @@ export function renderOverview(root, db) {
       const tm = teamById.get(p.team_id);
       return `
         <a href="#/player/${encodeURIComponent(p.id)}" class="mini-rank-row">
-          <span class="mini-rank-pos">${idx + 1}.</span>
+          <span class="mini-rank-pos">${rankHtml(idx + 1, { suffix: '.' })}</span>
           ${playerAvatar(p, 'xs', tm?.color)}
           <span class="team-name" style="flex:1;font-size:13px">${esc(p.name)}</span>
           <strong class="mono" style="font-size:13px;color:var(--accent-link)">${esc(meta.val(p))}</strong>

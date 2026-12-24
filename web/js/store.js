@@ -77,6 +77,14 @@ export function pctStr(v, fallback = '—') {
   return v == null ? fallback : `${Number(v).toFixed(1)}%`;
 }
 
+export function rankHtml(rank, { prefix = '', suffix = '', extraClass = '' } = {}) {
+  const n = Math.floor(Number(rank));
+  if (!Number.isFinite(n) || n <= 0) return '<span class="rank-num">—</span>';
+  const medal = n === 1 ? 'r-gold' : (n === 2 ? 'r-silver' : (n === 3 ? 'r-bronze' : ''));
+  const cls = ['rank-num', medal, extraClass].filter(Boolean).join(' ');
+  return `<span class="${cls}" title="第 ${n} 名">${prefix}${n}${suffix}</span>`;
+}
+
 export function resolveDemoAction(matchLike, tourn) {
   const host = typeof location !== 'undefined' ? location.hostname : '';
   const isLocal = host === '127.0.0.1' || host === 'localhost' || host === '::1';

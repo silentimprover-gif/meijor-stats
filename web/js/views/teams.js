@@ -1,7 +1,7 @@
 /**
  * teams.js — 经典 HLTV Ranking 战队排名视图 + 全维战术统计表 + 战队详情档案页
  */
-import { esc, ratingBadge, diffHtml, pctStr } from '../store.js';
+import { esc, ratingBadge, diffHtml, pctStr, rankHtml } from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 
 export function renderTeams(root, db) {
@@ -62,7 +62,7 @@ export function renderTeams(root, db) {
             ${base.map((t, i) => `
               <a href="#/team/${encodeURIComponent(t.id)}" class="rank-team-row">
                 <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
-                  <span class="rank-pos">#${i + 1}</span>
+                  <span class="rank-pos">${rankHtml(i + 1, { prefix: '#' })}</span>
                   ${teamMonogram(t, 'lg')}
                   <div style="min-width:0">
                     <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
@@ -104,6 +104,7 @@ export function renderTeams(root, db) {
           <table class="dt">
             <thead>
               <tr>
+                <th class="rank-cell">#</th>
                 ${cols.map(c => {
                   const cls = [
                     c.num ? 'num' : '',
@@ -115,8 +116,9 @@ export function renderTeams(root, db) {
               </tr>
             </thead>
             <tbody>
-              ${base.map(t => `
+              ${base.map((t, i) => `
                 <tr class="zone-${t.zone || 'playin'}">
+                  <td class="rank-cell">${rankHtml(i + 1)}</td>
                   <td>${teamChip(t)} <span class="txt-muted" style="font-size:12px">(${esc(t.captain)})</span></td>
                   <td><span class="tag-pill">${esc(t.group)}#${t.group_rank || '-'}</span></td>
                   <td class="num"><strong>${t.pts}</strong> <span class="txt-muted">(${t.wins}-${t.losses})</span></td>
@@ -234,6 +236,7 @@ export function renderTeamDetail(root, db, teamId) {
         <table class="dt">
           <thead>
             <tr>
+              <th class="rank-cell">#</th>
               <th>Player</th>
               <th>Role</th>
               <th class="num">Rnds</th>
@@ -247,8 +250,9 @@ export function renderTeamDetail(root, db, teamId) {
             </tr>
           </thead>
           <tbody>
-            ${fullRoster.map(p => `
+            ${fullRoster.map((p, i) => `
               <tr>
+                <td class="rank-cell">${rankHtml(i + 1)}</td>
                 <td><a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'sm', team.color)}<strong>${esc(p.name)}</strong></a></td>
                 <td>${roleBadge(p.role)}</td>
                 <td class="num txt-sec">${p.rounds ?? '—'}</td>
@@ -396,7 +400,7 @@ export function renderTeamDetail(root, db, teamId) {
           </div>
 
           <div class="team-info-bar">
-            <div class="tib-item"><div class="tib-lbl">Event Ranking</div><div class="tib-val">#${eventRank}</div></div>
+            <div class="tib-item"><div class="tib-lbl">Event Ranking</div><div class="tib-val">${rankHtml(eventRank, { prefix: '#' })}</div></div>
             <div class="tib-item"><div class="tib-lbl">Group Standings</div><div class="tib-val">${esc(team.group)}#${team.group_rank} (${team.pts}分)</div></div>
             <div class="tib-item"><div class="tib-lbl">Win Rate</div><div class="tib-val">${winPct}% <span class="txt-muted" style="font-size:12.5px">(${team.wins}-${team.losses})</span></div></div>
             <div class="tib-item"><div class="tib-lbl">Round Diff</div><div class="tib-val">${diffHtml(team.rd)} <span class="txt-muted" style="font-size:12.5px">(${team.rf}:${team.ra})</span></div></div>

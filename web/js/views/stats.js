@@ -2,7 +2,7 @@
  * stats.js — HLTV「统计数据」大板块（完整 7 大子版块）+ 选手个人深度档案页
  * 子版块：数据总览 / 选手数据榜 / 战队数据榜 / 单项排行榜 / 地图统计 / 三轨战术统计 / 算法与合规
  */
-import { esc, ratingBadge, diffHtml, pctStr, swingHtml } from '../store.js';
+import { esc, ratingBadge, diffHtml, pctStr, swingHtml, rankHtml } from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg, renderSparklineSvg } from '../components/radarChart.js';
 import { renderAbout } from './about.js';
@@ -36,7 +36,7 @@ function renderMiniLbBox(title, rows, valFn, db, moreHref = '#/stats/players') {
           const tm = db.teamById.get(p.team_id);
           return `
             <a href="#/player/${encodeURIComponent(p.id)}" class="mini-rank-row">
-              <span class="mini-rank-pos">${i + 1}.</span>
+              <span class="mini-rank-pos">${rankHtml(i + 1, { suffix: '.' })}</span>
               ${playerAvatar(p, 'xs', tm?.color)}
               ${teamMonogram(tm, 'sm')}
               <span class="team-name" style="flex:1;font-size:13.5px">${esc(p.name)}</span>
@@ -69,7 +69,7 @@ function renderStatsOverviewTab(mount, db) {
         <div>
           ${topTeams.map((tm, i) => `
             <a href="#/team/${encodeURIComponent(tm.id)}" class="mini-rank-row">
-              <span class="mini-rank-pos">${i + 1}.</span>
+              <span class="mini-rank-pos">${rankHtml(i + 1, { suffix: '.' })}</span>
               ${teamMonogram(tm, 'sm')}
               <span class="team-name" style="flex:1;font-size:13.5px">${esc(tm.name)}</span>
               <span class="txt-muted mono" style="font-size:12px">${tm.wins}-${tm.losses} (${tm.rd >= 0 ? '+' : ''}${tm.rd})</span>
@@ -87,8 +87,9 @@ function renderStatsOverviewTab(mount, db) {
       <div class="box">
         <div class="card-h"><h3>全赛事武器击杀分布 (TOP 10)</h3><span class="card-h-sub">基于全部 ${overview.summary.total_rounds} 回合</span></div>
         <div class="card-b">
-          ${weapons.slice(0, 10).map(w => `
+          ${weapons.slice(0, 10).map((w, i) => `
             <div class="bar-row">
+              <span class="bar-rank">${rankHtml(i + 1, { suffix: '.' })}</span>
               <span class="bar-lbl">${esc(w.weapon)}</span>
               <div class="bar-track"><div class="bar-fill" style="width:${(w.kills / maxW * 100).toFixed(1)}%"></div></div>
               <span class="bar-val mono">${w.kills} 杀</span>
@@ -263,19 +264,21 @@ function renderStatsPlayersTab(mount, db) {
       <table class="ms-tbl">
         <thead>
           <tr>
-            ${cols.map(c => {
-              const cls = ['sortable', sortKey === c.key ? (sortDir > 0 ? 'sort-asc' : 'sort-desc') : ''].filter(Boolean).join(' ');
+            <th class="rank-col">#</th>
+            ${cols.map((c, ci) => {
+              const cls = [ci === 0 ? 'player-col' : '', 'sortable', sortKey === c.key ? (sortDir > 0 ? 'sort-asc' : 'sort-desc') : ''].filter(Boolean).join(' ');
               return `<th class="${cls}" data-sort="${c.key}">${esc(c.label)}</th>`;
             }).join('')}
           </tr>
         </thead>
         <tbody>
-          ${rows.map(p => {
+          ${rows.map((p, i) => {
             const tm = db.teamById.get(p.team_id);
             if (!detailed) {
               return `
                 <tr>
-                  <td>
+                  <td class="rank-col">${rankHtml(i + 1)}</td>
+                  <td class="player-col">
                     <a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', tm?.color)}<strong>${esc(p.name)}</strong></a>
                     <span class="txt-muted" style="font-size:12.5px;margin-left:6px">${esc(tm?.name || '')}</span>
                   </td>
@@ -289,7 +292,8 @@ function renderStatsPlayersTab(mount, db) {
             }
             return `
               <tr>
-                <td>
+                <td class="rank-col">${rankHtml(i + 1)}</td>
+                <td class="player-col">
                   <a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', tm?.color)}<strong>${esc(p.name)}</strong></a>
                   <span class="txt-muted" style="font-size:12px;margin-left:4px">${esc(tm?.name || '')}</span>
                 </td>
@@ -306,7 +310,7 @@ function renderStatsPlayersTab(mount, db) {
                 <td>${msRatingHtml(p.rating)}</td>
               </tr>
             `;
-          }).join('') || `<tr><td colspan="${cols.length}" class="txt-muted" style="text-align:center;padding:24px">无符合条件的选手</td></tr>`}
+          }).join('') || `<tr><td colspan="${cols.length + 1}" class="txt-muted" style="text-align:center;padding:24px">无符合条件的选手</td></tr>`}
         </tbody>
       </table>
     `;
@@ -410,6 +414,7 @@ function renderStatsTeamsTab(mount, db) {
       <table class="dt">
         <thead>
           <tr>
+            <th class="rank-cell">#</th>
             ${cols.map(c => {
               const cls = [c.num ? 'num' : '', 'sortable', sortKey === c.key ? (sortDir > 0 ? 'sort-asc' : 'sort-desc') : ''].filter(Boolean).join(' ');
               return `<th class="${cls}" data-sort="${c.key}">${esc(c.label)}</th>`;
@@ -417,8 +422,9 @@ function renderStatsTeamsTab(mount, db) {
           </tr>
         </thead>
         <tbody>
-          ${list.map(t => `
+          ${list.map((t, i) => `
             <tr class="zone-${t.zone || 'playin'}">
+              <td class="rank-cell">${rankHtml(i + 1)}</td>
               <td>${teamChip(t, { size: 'sm' })}</td>
               <td class="num">${t.wins}-${t.losses} <strong>(${t.pts})</strong></td>
               <td class="num">${diffHtml(t.rd)}</td>
@@ -493,6 +499,7 @@ function renderMapsTab(mount, db) {
         <table class="dt">
           <thead>
             <tr>
+              <th class="rank-cell">#</th>
               <th>Map</th>
               <th class="num">场次 (回合)</th>
               <th class="num">T% / CT%</th>
@@ -505,8 +512,9 @@ function renderMapsTab(mount, db) {
             </tr>
           </thead>
           <tbody>
-            ${maps.map(mp => `
+            ${maps.map((mp, i) => `
               <tr>
+                <td class="rank-cell">${rankHtml(i + 1)}</td>
                 <td><strong>${esc(mp.map_name)}</strong> <span class="txt-muted">(${esc(mp.map_name_zh)})</span></td>
                 <td class="num mono">${mp.matches} (${mp.rounds}R)</td>
                 <td class="num mono"><span class="txt-t">${mp.t_pct}%</span> / <span class="txt-ct">${mp.ct_pct}%</span></td>
@@ -605,6 +613,7 @@ function renderTacticsTab(mount, db) {
         <table class="dt">
           <thead>
             <tr>
+              <th class="rank-cell">#</th>
               <th>Team</th>
               <th class="num">手枪局</th>
               <th class="num">T 默认</th>
@@ -619,11 +628,12 @@ function renderTacticsTab(mount, db) {
             </tr>
           </thead>
           <tbody>
-            ${db.teams.slice().sort((a, b) => b.pts - a.pts || b.rd - a.rd).map(t => {
+            ${db.teams.slice().sort((a, b) => b.pts - a.pts || b.rd - a.rd).map((t, i) => {
               const tc = t.tactics;
               const f = o => o.r > 0 ? `${o.w}/${o.r}` : '—';
               return `
                 <tr>
+                  <td class="rank-cell">${rankHtml(i + 1)}</td>
                   <td>${teamChip(t, { size: 'sm' })}</td>
                   <td class="num mono">${t.pistol_w}/${t.pistol_r}</td>
                   <td class="num mono txt-t">${f(tc.t_default)}</td>

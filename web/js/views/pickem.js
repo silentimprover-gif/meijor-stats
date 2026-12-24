@@ -2,7 +2,7 @@
  * pickem.js — 纯免费、纯浏览器本地 (localStorage) 作业模拟器
  * 自动锁定已解析的真实官方赛果，支持点选剩余小组赛、附加赛与八强淘汰赛胜负。
  */
-import { esc, diffHtml } from '../store.js';
+import { esc, diffHtml, rankHtml } from '../store.js';
 import { teamChip, teamMonogram } from '../components/badges.js';
 import { renderPlayoffBracketSvg } from '../components/bracketSvg.js';
 
@@ -180,13 +180,13 @@ export function renderPickem(root, db) {
         <div class="card-h"><h3>模拟 ${grp} 组积分榜</h3><span class="card-h-sub">已锁定真实赛果 · 队名旁为当前真实胜率</span></div>
         <div class="card-b flush tbl-wrap">
           <table class="dt">
-            <thead><tr><th class="num">#</th><th>战队</th><th class="num">胜-负</th><th class="num">模拟胜率</th><th class="num">模拟净胜</th><th class="num">积分</th></tr></thead>
+            <thead><tr><th class="rank-cell">#</th><th>战队</th><th class="num">胜-负</th><th class="num">模拟胜率</th><th class="num">模拟净胜</th><th class="num">积分</th></tr></thead>
             <tbody>
               ${rows.map(r => {
                 const simWr = r.played > 0 ? `${Math.round((r.wins / r.played) * 100)}%` : '—';
                 return `
                   <tr class="zone-${r.zone}">
-                    <td class="num txt-muted">${r.rank}</td>
+                    <td class="rank-cell">${rankHtml(r.rank)}</td>
                     <td><span style="display:inline-flex;align-items:center;gap:6px">${teamChip(r.team)}${teamWrHtml(r.team)}</span></td>
                     <td class="num">${r.wins}-${r.losses}</td>
                     <td class="num mono txt-sec">${simWr}</td>

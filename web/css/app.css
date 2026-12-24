@@ -575,11 +575,61 @@ a.ticker-box:hover { background: var(--bg-hover); }
 .mini-rank-row:last-child { border-bottom: none; }
 .mini-rank-row:hover { background: var(--bg-hover); }
 .mini-rank-pos {
-  width: 18px;
+  min-width: 24px;
+  text-align: right;
   font-size: 12.5px;
   font-weight: 700;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ==================== RANK ORDINALS ==================== */
+.rank-num {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.rank-num.r-gold { color: #f0b93d; }
+.rank-num.r-silver { color: #cbd5e1; }
+.rank-num.r-bronze { color: #d68d54; }
+body.theme-day .rank-num.r-gold { color: #b37400; }
+body.theme-day .rank-num.r-silver { color: #566575; }
+body.theme-day .rank-num.r-bronze { color: #9b5424; }
+
+table.dt thead th.rank-cell,
+table.dt tbody td.rank-cell {
+  width: 38px;
+  min-width: 38px;
+  text-align: center;
+  padding-left: 6px;
+  padding-right: 6px;
+  white-space: nowrap;
+}
+
+.bar-rank {
+  min-width: 24px;
+  text-align: right;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.pdir-rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--bg-box-alt);
+  border: 1px solid var(--border-light);
+  font-size: 12px;
+  line-height: 1.35;
+  flex-shrink: 0;
 }
 
 /* ==================== BADGES, TAGS, RATING ==================== */
@@ -1025,11 +1075,13 @@ table.dt tbody tr.zone-playin td:first-child { box-shadow: inset 3px 0 0 var(--c
 .rank-team-row:last-child { border-bottom: none; }
 .rank-team-row:hover { background: var(--bg-hover); }
 .rank-pos {
-  width: 34px;
+  min-width: 40px;
+  text-align: center;
   font-size: 17.5px;
   font-weight: 800;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   flex-shrink: 0;
 }
 .rank-roster-line {
@@ -1732,6 +1784,24 @@ table.ms-tbl tbody td {
 table.ms-tbl tbody td:first-child {
   text-align: left;
   border-left: none;
+}
+table.ms-tbl thead th.rank-col,
+table.ms-tbl tbody td.rank-col {
+  width: 40px;
+  min-width: 40px;
+  padding: 6px 6px;
+  text-align: center;
+  border-left: none;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+table.ms-tbl thead th.player-col,
+table.ms-tbl tbody td.player-col {
+  text-align: left;
+}
+table.ms-tbl thead th.player-col {
+  font-size: 15px;
+  font-weight: 800;
 }
 table.ms-tbl tbody tr { background: var(--bg-row-even); }
 table.ms-tbl tbody tr:nth-child(odd) { background: var(--bg-row-odd); }

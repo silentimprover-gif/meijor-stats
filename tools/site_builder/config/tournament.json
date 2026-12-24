@@ -6,7 +6,7 @@
     "site_brand_en": "MEIJOR STATS",
     "subtitle": "第三方非官方 CS2 赛事数据与战术统计站",
     "dates": "2026.12.22 – 2026.12.30",
-    "location": "浙江余姚（线下）",
+    "location": "线上赛 (Online)",
     "prize_pool": "RMB 200,000",
     "map_pool": [
       "de_mirage",
@@ -254,18 +254,6 @@
   "demo_links": {},
   "steamid_overrides": {},
   "silhouette_asset": "assets/avatars/silhouette_female.jpg",
-  "silhouette_steamids": [
-    "76561198970396712",
-    "76561198808372790",
-    "76561199165837697",
-    "76561199878899502",
-    "76561198418592079",
-    "76561198816199109",
-    "76561199261281750",
-    "76561198827255590",
-    "76561199039451434",
-    "76561199678675152",
-    "76561198764163920"
-  ],
+  "silhouette_steamids": [],
   "avatar_overrides": {}
 }

@@ -7,7 +7,7 @@
  * 5. Teammates：4 名现役同队队友大头像卡片
  * 6. Form in filter：通栏逐场 Rating 趋势大图（含 1.00 基准线与交互点击跳转单场战报）
  */
-import { esc, ratingBadge, diffHtml } from '../store.js';
+import { esc, ratingBadge, diffHtml, rankHtml } from '../store.js';
 import { teamChip, roleBadge, playerAvatar } from '../components/badges.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -565,12 +565,13 @@ export function renderPlayerDetail(root, db, playerId) {
           <div class="card-h"><h3>直接对枪账 · Head-to-Head Duels</h3><span class="card-h-sub">按交手总次数排序</span></div>
           <div class="card-b flush tbl-wrap">
             <table class="dt">
-              <thead><tr><th>Opponent</th><th>Team</th><th class="num">击杀对方</th><th class="num">被对方击杀</th><th class="num">净胜</th><th class="num">对比</th></tr></thead>
+              <thead><tr><th class="rank-cell">#</th><th>Opponent</th><th>Team</th><th class="num">击杀对方</th><th class="num">被对方击杀</th><th class="num">净胜</th><th class="num">对比</th></tr></thead>
               <tbody>
-                ${h2hRows.map(r => {
+                ${h2hRows.map((r, i) => {
                   const ot = db.teamById.get(r.opp.team_id);
                   return `
                     <tr>
+                      <td class="rank-cell">${rankHtml(i + 1)}</td>
                       <td><a href="#/player/${encodeURIComponent(r.opp.id)}" class="player-inline">${playerAvatar(r.opp, 'xs', ot?.color)}<strong>${esc(r.opp.name)}</strong></a></td>
                       <td>${teamChip(ot, { size: 'sm' })}</td>
                       <td class="num mono txt-good">${r.myK}</td>
@@ -579,7 +580,7 @@ export function renderPlayerDetail(root, db, playerId) {
                       <td class="num"><a href="#/players/compare/${encodeURIComponent(p.id)}/${encodeURIComponent(r.opp.id)}" class="inline-link">双人对比 →</a></td>
                     </tr>
                   `;
-                }).join('') || '<tr><td colspan="6" class="txt-muted" style="text-align:center;padding:18px">暂无直接对位记录</td></tr>'}
+                }).join('') || '<tr><td colspan="7" class="txt-muted" style="text-align:center;padding:18px">暂无直接对位记录</td></tr>'}
               </tbody>
             </table>
           </div>
@@ -756,8 +757,9 @@ export function renderPlayerDetail(root, db, playerId) {
         <div class="card-h"><h3>武器击杀分布 · Top Weapons</h3><span class="card-h-sub">总击杀 ${p.kills} · 爆头率 ${p.hs_pct.toFixed(1)}% · AWP ${p.awp_kills} 杀</span></div>
         <div class="card-b">
           <div class="grid-2" style="gap:10px 22px">
-            ${(p.weapons || []).map(w => `
+            ${(p.weapons || []).map((w, i) => `
               <div class="bar-row" style="margin-bottom:0">
+                <span class="bar-rank">${rankHtml(i + 1, { suffix: '.' })}</span>
                 <span class="bar-lbl">${esc(w.weapon)}</span>
                 <div class="bar-track"><div class="bar-fill" style="width:${(w.kills / maxWpn * 100).toFixed(1)}%"></div></div>
                 <span class="bar-val mono">${w.kills} 杀</span>
@@ -776,7 +778,10 @@ export function renderPlayerDetail(root, db, playerId) {
           <a href="#/players" class="btn">← 选手图鉴</a>
           <a href="#/stats/players" class="btn">选手数据榜</a>
         </div>
-        <span class="txt-muted mono" style="font-size:12.5px">SteamID64: ${esc(p.steamid || '—')}</span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <span class="tag-pill" title="全赛事 MEI Rating 总排名">赛事总榜 ${rankHtml(db.players.slice().sort((a, b) => (b.rating - a.rating) || (b.adr - a.adr)).findIndex(x => x.id === p.id) + 1, { prefix: '#' })} / ${db.players.length}</span>
+          <span class="txt-muted mono" style="font-size:12.5px">SteamID64: ${esc(p.steamid || '—')}</span>
+        </div>
       </div>
 
       <nav class="subnav" id="plProfileSubnav">

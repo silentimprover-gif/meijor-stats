@@ -1,7 +1,7 @@
 /**
  * players.js — HLTV「选手」大板块（60人选手图鉴名录 / 战队排名榜 / 双人雷达对比）
  */
-import { esc, ratingBadge } from '../store.js';
+import { esc, ratingBadge, rankHtml } from '../store.js';
 import { teamChip, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderTeams } from './teams.js';
 import { renderCompare } from './compare.js';
@@ -117,12 +117,13 @@ export function renderPlayersHub(root, db, sub = 'directory', arg1 = '', arg2 = 
       .sort((a, b) => (b[sk] - a[sk]) || (b.rating - a.rating));
 
     countEl.textContent = `共匹配 ${list.length} 名选手 · 点击名片查看 6 维雷达与完整战绩`;
-    gridEl.innerHTML = list.map(p => {
+    gridEl.innerHTML = list.map((p, i) => {
       const tm = db.teamById.get(p.team_id);
       return `
         <a href="#/player/${encodeURIComponent(p.id)}" class="pdir-card">
           <div class="pdir-top">
             <div style="display:flex;align-items:center;gap:8px;min-width:0">
+              <span class="pdir-rank">${rankHtml(i + 1, { prefix: '#' })}</span>
               ${playerAvatar(p, 'md', tm?.color || '#5ca6eb')}
               <div style="min-width:0">
                 <div style="font-weight:800;font-size:14.5px;color:var(--text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</div>

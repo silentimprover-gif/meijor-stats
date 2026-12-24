@@ -1,7 +1,7 @@
 /**
  * news.js — HLTV「新闻」大板块（全部 / 战报速递 / 数据专栏 / 赛程前瞻 + 新闻正文详情页）
  */
-import { loadMatch, esc, ratingBadge } from '../store.js';
+import { loadMatch, esc, ratingBadge, rankHtml } from '../store.js';
 import { teamChip, teamMonogram, playerAvatar } from '../components/badges.js';
 
 function renderNewsSubnav(active, counts) {
@@ -110,7 +110,7 @@ export function renderNews(root, db, activeCat = 'all') {
               const tm = db.teamById.get(p.team_id);
               return `
                 <a href="#/player/${encodeURIComponent(p.id)}" class="mini-rank-row">
-                  <span class="mini-rank-pos">${i + 1}.</span>
+                  <span class="mini-rank-pos">${rankHtml(i + 1, { suffix: '.' })}</span>
                   ${playerAvatar(p, 'xs', tm?.color)}
                   <span class="team-name" style="flex:1;font-size:13px">${esc(p.name)}</span>
                   ${ratingBadge(p.rating)}

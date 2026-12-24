@@ -1,7 +1,7 @@
 /**
  * events.js — HLTV「赛事活动」大板块（完整 6 大子版块：总览 / 对阵树 / 参赛战队 / 42场赛程 / 奖金分配 / 赛事数据）
  */
-import { esc, ratingBadge, diffHtml, pctStr } from '../store.js';
+import { esc, ratingBadge, diffHtml, pctStr, rankHtml } from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderPlayoffBracketSvg } from '../components/bracketSvg.js';
 
@@ -14,7 +14,7 @@ function renderEventBanner(db) {
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span class="pill-live">进行中 · LIVE</span>
-            <span class="mono" style="font-size:12.5px;color:#9eb2c6">CS2 线下邀请赛 · 第三方统计专题</span>
+            <span class="mono" style="font-size:12.5px;color:#9eb2c6">CS2 线上邀请赛 · 第三方统计专题</span>
           </div>
           <h1 class="ehb-title" style="margin-top:4px">${esc(t.name)}（Douyu Yuyao Mei Jor）</h1>
           <div class="ehb-sub">60 位女主播 · 12 支正赛战队 · 小组赛 BO1 → 附加赛 BO3 → 八强点菜单败 → 总决赛 BO5</div>
@@ -24,7 +24,7 @@ function renderEventBanner(db) {
 
       <div class="ehb-facts">
         <div><div class="ehb-fact-lbl">比赛日期</div><div class="ehb-fact-val mono">${esc(t.dates)}</div></div>
-        <div><div class="ehb-fact-lbl">举办地点</div><div class="ehb-fact-val">${esc(t.location)}</div></div>
+        <div><div class="ehb-fact-lbl">办赛形式</div><div class="ehb-fact-val">${esc(t.location)}</div></div>
         <div><div class="ehb-fact-lbl">总奖金池</div><div class="ehb-fact-val mono" style="color:#facc15">${esc(t.prize_pool)}</div></div>
         <div><div class="ehb-fact-lbl">参赛规模</div><div class="ehb-fact-val">12 战队 / ${s.total_players} 选手</div></div>
         <div><div class="ehb-fact-lbl">录像收录进度</div><div class="ehb-fact-val mono">${s.parsed_matches} / ${s.total_scheduled} 场 (${s.total_rounds} R)</div></div>
@@ -55,11 +55,11 @@ function renderStandTable(grp, rows) {
       <div class="card-h"><h3>${grp} 组积分榜</h3><span class="card-h-sub">前2直晋八强 · 3-6进附加赛</span></div>
       <div class="card-b flush tbl-wrap">
         <table class="dt">
-          <thead><tr><th class="num">#</th><th>Team</th><th class="num">W-L</th><th class="num">回合</th><th class="num">净胜</th><th class="num">Pts</th></tr></thead>
+          <thead><tr><th class="rank-cell">#</th><th>Team</th><th class="num">W-L</th><th class="num">回合</th><th class="num">净胜</th><th class="num">Pts</th></tr></thead>
           <tbody>
             ${rows.map(r => `
               <tr class="zone-${r.zone}">
-                <td class="num txt-muted">${r.rank}</td>
+                <td class="rank-cell">${rankHtml(r.rank)}</td>
                 <td>${teamChip({ id: r.team_id, name: r.name, tag: r.tag, color: r.color }, { size: 'sm' })}</td>
                 <td class="num">${r.wins}-${r.losses}</td>
                 <td class="num mono txt-sec">${r.rf}:${r.ra}</td>
@@ -205,10 +205,11 @@ export function renderEvents(root, db, sub = 'overview') {
         <div class="card-h"><h2>总奖金池：RMB 200,000</h2><span class="card-h-sub">${esc(pb.note || '')}</span></div>
         <div class="card-b flush tbl-wrap">
           <table class="dt">
-            <thead><tr><th>战队名次</th><th class="num">单队奖金 (CNY)</th><th class="num">名额</th><th class="num">小计 (CNY)</th></tr></thead>
+            <thead><tr><th class="rank-cell">#</th><th>战队名次</th><th class="num">单队奖金 (CNY)</th><th class="num">名额</th><th class="num">小计 (CNY)</th></tr></thead>
             <tbody>
-              ${pb.team.map(r => `
+              ${pb.team.map((r, i) => `
                 <tr>
+                  <td class="rank-cell">${rankHtml(i + 1)}</td>
                   <td><strong>${esc(r.rank)}</strong></td>
                   <td class="num mono" style="color:var(--t-color);font-weight:700">¥${r.amount.toLocaleString()} ${r.unit ? `(${esc(r.unit)})` : ''}</td>
                   <td class="num">${r.count} 队</td>
@@ -225,9 +226,9 @@ export function renderEvents(root, db, sub = 'overview') {
           <div class="card-h"><h3>选手 MVP 个人奖金（¥10,000）</h3><span class="card-h-sub">按场均评分排名</span></div>
           <div class="card-b flush">
             <table class="dt">
-              <thead><tr><th>奖项</th><th class="num">奖金 (CNY)</th></tr></thead>
+              <thead><tr><th class="rank-cell">#</th><th>奖项</th><th class="num">奖金 (CNY)</th></tr></thead>
               <tbody>
-                ${pb.mvp.map(r => `<tr><td><strong>${esc(r.rank)}</strong></td><td class="num mono txt-good">¥${r.amount.toLocaleString()}</td></tr>`).join('')}
+                ${pb.mvp.map((r, i) => `<tr><td class="rank-cell">${rankHtml(i + 1)}</td><td><strong>${esc(r.rank)}</strong></td><td class="num mono txt-good">¥${r.amount.toLocaleString()}</td></tr>`).join('')}
               </tbody>
             </table>
           </div>
@@ -236,9 +237,9 @@ export function renderEvents(root, db, sub = 'overview') {
           <div class="card-h"><h3>教练席奖金（¥34,000）</h3><span class="card-h-sub">按战队名次对应</span></div>
           <div class="card-b flush">
             <table class="dt">
-              <thead><tr><th>奖项</th><th class="num">奖金 (CNY)</th></tr></thead>
+              <thead><tr><th class="rank-cell">#</th><th>奖项</th><th class="num">奖金 (CNY)</th></tr></thead>
               <tbody>
-                ${pb.coach.map(r => `<tr><td><strong>${esc(r.rank)}</strong></td><td class="num mono" style="color:var(--accent-link)">¥${r.amount.toLocaleString()} ${r.unit ? `(${esc(r.unit)})` : ''}</td></tr>`).join('')}
+                ${pb.coach.map((r, i) => `<tr><td class="rank-cell">${rankHtml(i + 1)}</td><td><strong>${esc(r.rank)}</strong></td><td class="num mono" style="color:var(--accent-link)">¥${r.amount.toLocaleString()} ${r.unit ? `(${esc(r.unit)})` : ''}</td></tr>`).join('')}
               </tbody>
             </table>
           </div>
@@ -254,11 +255,11 @@ export function renderEvents(root, db, sub = 'overview') {
           <div class="card-h"><h3>赛事 MVP 竞争榜 (TOP 10)</h3><a href="#/stats/players" class="inline-link" style="font-size:12.5px">完整60人榜 →</a></div>
           <div class="card-b flush tbl-wrap">
             <table class="dt">
-              <thead><tr><th class="num">#</th><th>Player</th><th>Team</th><th class="num">ADR</th><th class="num">KAST</th><th class="num">Rating</th></tr></thead>
+              <thead><tr><th class="rank-cell">#</th><th>Player</th><th>Team</th><th class="num">ADR</th><th class="num">KAST</th><th class="num">Rating</th></tr></thead>
               <tbody>
                 ${mvpTop10.map((p, i) => `
                   <tr>
-                    <td class="num txt-muted">${i + 1}</td>
+                    <td class="rank-cell">${rankHtml(i + 1)}</td>
                     <td><a href="#/player/${encodeURIComponent(p.id)}" class="player-inline">${playerAvatar(p, 'xs', teamById.get(p.team_id)?.color)}<strong>${esc(p.name)}</strong></a></td>
                     <td>${teamChip(teamById.get(p.team_id), { size: 'sm' })}</td>
                     <td class="num">${p.adr.toFixed(1)}</td>
@@ -276,11 +277,11 @@ export function renderEvents(root, db, sub = 'overview') {
             <div class="card-h"><h3>队均 Rating TOP 6</h3><a href="#/stats/teams" class="inline-link" style="font-size:12.5px">全部12队 →</a></div>
             <div class="card-b flush tbl-wrap">
               <table class="dt">
-                <thead><tr><th class="num">#</th><th>Team</th><th class="num">T% / CT%</th><th class="num">回防率</th><th class="num">队均Rating</th></tr></thead>
+                <thead><tr><th class="rank-cell">#</th><th>Team</th><th class="num">T% / CT%</th><th class="num">回防率</th><th class="num">队均Rating</th></tr></thead>
                 <tbody>
                   ${teamTop.map((tm, i) => `
                     <tr>
-                      <td class="num txt-muted">${i + 1}</td>
+                      <td class="rank-cell">${rankHtml(i + 1)}</td>
                       <td>${teamChip(tm, { size: 'sm' })}</td>
                       <td class="num mono"><span class="txt-t">${pctStr(tm.t_win_pct)}</span> / <span class="txt-ct">${pctStr(tm.ct_win_pct)}</span></td>
                       <td class="num">${pctStr(tm.tactics.retake.pct)}</td>
