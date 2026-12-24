@@ -21,11 +21,14 @@ CF_CFG_PATH = os.path.expandvars(r"%APPDATA%\xdg.config\cloudflare\config\defaul
 def _build_env() -> dict[str, str]:
     env = os.environ.copy()
     extra_paths = [
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\nodejs"),
         r"C:\Program Files\nodejs",
         os.path.expandvars(r"%APPDATA%\npm"),
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\Git\cmd"),
         r"C:\Program Files\Git\cmd",
     ]
-    env["Path"] = ";".join(extra_paths) + ";" + env.get("Path", "")
+    path_key = next((k for k in env if k.lower() == "path"), "PATH")
+    env[path_key] = ";".join(extra_paths) + ";" + env.get(path_key, "")
     # Honor Windows proxy if running locally (e.g. Clash 7897)
     if not env.get("HTTPS_PROXY"):
         try:
@@ -57,8 +60,9 @@ def main() -> None:
     args = ap.parse_args()
 
     env = _build_env()
-    cf_cmd = shutil.which("cloudflare.cmd", path=env["Path"]) or shutil.which("cf.cmd", path=env["Path"])
-    npx_cmd = shutil.which("npx.cmd", path=env["Path"])
+    search_path = env.get("PATH") or env.get("Path") or ""
+    cf_cmd = shutil.which("cloudflare.cmd", path=search_path) or shutil.which("cf.cmd", path=search_path)
+    npx_cmd = shutil.which("npx.cmd", path=search_path)
     if not cf_cmd or not npx_cmd:
         print("[ERR] 未检测到 cloudflare CLI 或 npx，请先运行：npm install --global cf")
         sys.exit(1)
