@@ -201,7 +201,11 @@ export function renderOverview(root, db) {
             <div class="card-b" style="font-size:13px;display:flex;flex-direction:column;gap:5px">
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">赛事</span><strong>鱼姚妹JOR S3</strong></div>
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">日期</span><span class="mono">12/22–12/30</span></div>
+<<<<<<< Updated upstream
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">形式</span><span>线上赛</span></div>
+=======
+              <div style="display:flex;justify-content:space-between"><span class="txt-muted">形式</span><span>线上赛 (Online)</span></div>
+>>>>>>> Stashed changes
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">奖金</span><span class="mono">¥200,000</span></div>
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">已解析</span><span class="mono">${s.parsed_matches}/${s.total_scheduled} 场</span></div>
               <div style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-light)">
