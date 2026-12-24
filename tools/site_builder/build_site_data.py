@@ -1149,18 +1149,17 @@ def main():
             if len(bucket) <= 1:
                 return bucket
             ids = {t["id"] for t in bucket}
-            sub_groups = defaultdict(list)
-            for t in bucket:
-                m_h2h = sum(t["h2h"].get(o, 0) for o in ids if o != t["id"])
-                m_rd = sum(t["h2h_rd"].get(o, 0) for o in ids if o != t["id"])
-                m_rf = sum(t["h2h_rf"].get(o, 0) for o in ids if o != t["id"])
-                sub_groups[(m_h2h, m_rd, m_rf)].append(t)
-            # If mini-league split the bucket into smaller sub-buckets, recurse on each remaining sub-tie
-            if len(sub_groups) > 1:
-                out = []
-                for k in sorted(sub_groups.keys(), reverse=True):
-                    out.extend(resolve_tie(sub_groups[k]))
-                return out
+            # Try splitting strictly one criterion at a time (H2H -> Mini-RD -> Mini-RF), recursing immediately on any split
+            for field in ("h2h", "h2h_rd", "h2h_rf"):
+                sub_groups = defaultdict(list)
+                for t in bucket:
+                    val = sum(t[field].get(o, 0) for o in ids if o != t["id"])
+                    sub_groups[val].append(t)
+                if len(sub_groups) > 1:
+                    out = []
+                    for k in sorted(sub_groups.keys(), reverse=True):
+                        out.extend(resolve_tie(sub_groups[k]))
+                    return out
             # Mini-league could not break tie further -> fallback to overall RD / RF / avg_rating / slot
             return sorted(bucket, key=lambda t: (-t["rd"], -t["rf"], -t["avg_rating"], t["slot"]))
 

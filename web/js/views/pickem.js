@@ -96,22 +96,21 @@ export function renderPickem(root, db) {
     const resolveTie = (bucket) => {
       if (bucket.length <= 1) return bucket;
       const ids = new Set(bucket.map(x => x.team.id));
-      const subMap = new Map();
-      for (const x of bucket) {
-        let mh = 0, mrd = 0, mrf = 0;
-        for (const o of ids) {
-          if (o === x.team.id) continue;
-          mh += (x.h2h[o] || 0);
-          mrd += (x.h2h_rd[o] || 0);
-          mrf += (x.h2h_rf[o] || 0);
+      for (const field of ['h2h', 'h2h_rd', 'h2h_rf']) {
+        const subMap = new Map();
+        for (const x of bucket) {
+          let val = 0;
+          for (const o of ids) {
+            if (o !== x.team.id) val += (x[field][o] || 0);
+          }
+          if (!subMap.has(val)) subMap.set(val, []);
+          subMap.get(val).push(x);
         }
-        const key = `${mh}|${mrd}|${mrf}`;
-        if (!subMap.has(key)) subMap.set(key, { mh, mrd, mrf, items: [] });
-        subMap.get(key).items.push(x);
-      }
-      if (subMap.size > 1) {
-        const ordered = Array.from(subMap.values()).sort((a, b) => (b.mh - a.mh) || (b.mrd - a.mrd) || (b.mrf - a.mrf));
-        return ordered.flatMap(g => resolveTie(g.items));
+        if (subMap.size > 1) {
+          return Array.from(subMap.keys())
+            .sort((a, b) => b - a)
+            .flatMap(v => resolveTie(subMap.get(v)));
+        }
       }
       return bucket.slice().sort((a, b) =>
         (b.rd - a.rd) || (b.rf - a.rf) || ((b.team.avg_rating || 0) - (a.team.avg_rating || 0)) || a.team.slot.localeCompare(b.team.slot)
