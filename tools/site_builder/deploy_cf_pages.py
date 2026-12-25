@@ -80,11 +80,14 @@ def main() -> None:
     info = json.loads(who.stdout)
     accounts = info.get("accounts") or []
     if not accounts:
-        # First whoami after OAuth refresh can occasionally return empty accounts; retry once cleanly
-        who = subprocess.run([cf_cmd, "auth", "whoami"], capture_output=True, text=True, env=env, encoding="utf-8", errors="ignore")
-        if who.returncode == 0 and '"authenticated": true' in who.stdout:
-            info = json.loads(who.stdout)
-            accounts = info.get("accounts") or []
+        # Fallback: query `cloudflare accounts list` directly (whoami occasionally omits accounts)
+        acc_res = subprocess.run([cf_cmd, "accounts", "list"], capture_output=True, text=True, env=env, encoding="utf-8", errors="ignore")
+        if acc_res.returncode == 0 and "[" in acc_res.stdout:
+            try:
+                arr_txt = acc_res.stdout[acc_res.stdout.index("["):]
+                accounts = json.loads(arr_txt) or []
+            except Exception:
+                accounts = []
     if not accounts:
         print("[ERR] 未查到可用 Cloudflare 账号。")
         sys.exit(1)
