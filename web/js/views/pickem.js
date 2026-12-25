@@ -93,7 +93,7 @@ export function renderPickem(root, db) {
       }
     }
 
-    const resolveTie = (bucket) => {
+    const resolveH2HTie = (bucket) => {
       if (bucket.length <= 1) return bucket;
       const ids = new Set(bucket.map(x => x.team.id));
       for (const field of ['h2h', 'h2h_rd', 'h2h_rf']) {
@@ -109,25 +109,26 @@ export function renderPickem(root, db) {
         if (subMap.size > 1) {
           return Array.from(subMap.keys())
             .sort((a, b) => b - a)
-            .flatMap(v => resolveTie(subMap.get(v)));
+            .flatMap(v => resolveH2HTie(subMap.get(v)));
         }
       }
       return bucket.slice().sort((a, b) =>
-        (b.rd - a.rd) || (b.rf - a.rf) || ((b.team.avg_rating || 0) - (a.team.avg_rating || 0)) || a.team.slot.localeCompare(b.team.slot)
+        (b.rf - a.rf) || ((b.team.avg_rating || 0) - (a.team.avg_rating || 0)) || a.team.slot.localeCompare(b.team.slot)
       );
     };
 
     const out = {};
     for (const grp of ['A', 'B']) {
       const list = Object.values(map).filter(x => x.team.group === grp);
-      const ptsMap = new Map();
+      const bucketMap = new Map();
       list.forEach(x => {
-        if (!ptsMap.has(x.pts)) ptsMap.set(x.pts, []);
-        ptsMap.get(x.pts).push(x);
+        const k = `${x.pts}|${x.rd}`;
+        if (!bucketMap.has(k)) bucketMap.set(k, { pts: x.pts, rd: x.rd, items: [] });
+        bucketMap.get(k).items.push(x);
       });
-      const ranked = Array.from(ptsMap.keys())
-        .sort((a, b) => b - a)
-        .flatMap(p => resolveTie(ptsMap.get(p)));
+      const ranked = Array.from(bucketMap.values())
+        .sort((a, b) => (b.pts - a.pts) || (b.rd - a.rd))
+        .flatMap(g => resolveH2HTie(g.items));
       out[grp] = ranked.map((x, idx) => ({ ...x, rank: idx + 1, zone: idx < 2 ? 'direct' : 'playin' }));
     }
     return out;

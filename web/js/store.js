@@ -94,8 +94,8 @@ export function sortTeamsOfficial(teams, { singleGroup = false } = {}) {
         || (b.avg_rating - a.avg_rating);
     }
     return (b.pts - a.pts)
-      || ((a.group_rank ?? 99) - (b.group_rank ?? 99))
       || (b.rd - a.rd)
+      || ((a.group_rank ?? 99) - (b.group_rank ?? 99))
       || (b.avg_rating - a.avg_rating);
   });
 }

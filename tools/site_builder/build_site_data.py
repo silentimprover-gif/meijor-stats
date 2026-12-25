@@ -1142,14 +1142,13 @@ def main():
             "h2h_rf": tg["h2h_rf"],
         })
 
-    # Rank Group A and Group B standings with recursive mini-league tiebreaker:
-    #   Pts -> Mini-league H2H -> Mini-league RD -> Mini-league RF -> Overall RD -> Overall RF -> Avg Rating -> Slot
+    # Rank Group A and Group B standings:
+    #   Pts -> Overall RD (净胜分) -> H2H among teams tied on BOTH Pts & RD (h2h -> h2h_rd -> h2h_rf) -> Overall RF -> Avg Rating -> Slot
     def rank_group_teams(g_list: list) -> list:
-        def resolve_tie(bucket: list) -> list:
+        def resolve_h2h_tie(bucket: list) -> list:
             if len(bucket) <= 1:
                 return bucket
             ids = {t["id"] for t in bucket}
-            # Try splitting strictly one criterion at a time (H2H -> Mini-RD -> Mini-RF), recursing immediately on any split
             for field in ("h2h", "h2h_rd", "h2h_rf"):
                 sub_groups = defaultdict(list)
                 for t in bucket:
@@ -1158,17 +1157,16 @@ def main():
                 if len(sub_groups) > 1:
                     out = []
                     for k in sorted(sub_groups.keys(), reverse=True):
-                        out.extend(resolve_tie(sub_groups[k]))
+                        out.extend(resolve_h2h_tie(sub_groups[k]))
                     return out
-            # Mini-league could not break tie further -> fallback to overall RD / RF / avg_rating / slot
-            return sorted(bucket, key=lambda t: (-t["rd"], -t["rf"], -t["avg_rating"], t["slot"]))
+            return sorted(bucket, key=lambda t: (-t["rf"], -t["avg_rating"], t["slot"]))
 
-        pts_buckets = defaultdict(list)
+        pts_rd_buckets = defaultdict(list)
         for t in g_list:
-            pts_buckets[t["pts"]].append(t)
+            pts_rd_buckets[(t["pts"], t["rd"])].append(t)
         ranked = []
-        for pts_val in sorted(pts_buckets.keys(), reverse=True):
-            ranked.extend(resolve_tie(pts_buckets[pts_val]))
+        for key in sorted(pts_rd_buckets.keys(), reverse=True):
+            ranked.extend(resolve_h2h_tie(pts_rd_buckets[key]))
         return ranked
 
     standings = {}

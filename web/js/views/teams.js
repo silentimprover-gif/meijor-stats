@@ -56,7 +56,7 @@ export function renderTeams(root, db) {
         <div class="box">
           <div class="card-h">
             <h2>鱼姚妹JOR S3 战队实时排名 · Team Ranking</h2>
-            <span class="card-h-sub">按积分 → 同分胜负关系(H2H) → 小循环净胜 → 总净胜回合排序</span>
+            <span class="card-h-sub">按积分 → 净胜分（净胜回合差）→ 同分同净胜相互胜负关系(H2H)排序</span>
           </div>
           <div>
             ${ranked.map((t, i) => `

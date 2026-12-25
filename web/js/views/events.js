@@ -147,7 +147,7 @@ export function renderEvents(root, db, sub = 'overview') {
         <div class="card-h"><h3>晋级与「点菜」抽签规则速查</h3></div>
         <div class="card-b prose">
           <ul>
-            <li><strong>小组赛（12/22–24）</strong>：A/B 组各 6 队单循环 BO1，胜 3 分负 0 分；同分依次比较同分队相互胜负关系（H2H）、净胜回合差与总胜回合。</li>
+            <li><strong>小组赛（12/22–24）</strong>：A/B 组各 6 队单循环 BO1，胜 3 分负 0 分；同分先按净胜分（净胜回合差）排序，若净胜分仍相同再按相互胜负关系（H2H）排先后。</li>
             <li><strong>附加晋级赛（12/25–26）</strong>：每组第 3–6 名跨组两两进行 BO3（A3vB6、B3vA6、A4vB5、B4vA5），决出 4 支晋级八强的战队。</li>
             <li><strong>八强 Roll 点“点菜”机制（12/27–30）</strong>：小组前 2（先 A1/B1 Roll 点，再 A2/B2 Roll 点）依次挑选附加赛胜队作为八强对手；半区锁定为 <strong>上半区（A1、B2）</strong> 与 <strong>下半区（B1、A2）</strong>，八强/半决赛/季军赛 BO3，总决赛 BO5。</li>
           </ul>
