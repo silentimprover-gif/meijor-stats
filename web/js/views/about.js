@@ -39,11 +39,11 @@ MEI Rating 3.0 = Σ (Weight_i × Sub_i)
         <div class="card-h"><h2>非官方声明、知识产权与合规说明</h2><span class="tag-pill direct">合规架构</span></div>
         <div class="card-b prose">
           <h3>1. 非官方与非商业定位</h3>
-          <p><strong>${esc(t.site_brand)}（${esc(t.site_brand_en)}）</strong>为 CS2 玩家爱好者独立维护的<strong>第三方、非官方、非商业化</strong>赛事数据统计站。本站与斗鱼直播、亿星传媒（YIXING）及「鱼姚妹JOR」赛事主办方、任何战队或俱乐部均<strong>无隶属、合作、赞助或官方授权关系</strong>。</p>
+          <p><strong>${esc(t.site_brand || '妹JOR 数据台')}（${esc(t.site_brand_en || 'MEIJOR STATS')}）</strong>为 CS2 玩家爱好者独立维护的<strong>第三方、非官方、非商业化</strong>赛事数据统计站。本站与斗鱼直播、亿星传媒（YIXING）及赛事主办方、任何战队或俱乐部均<strong>无隶属、合作、赞助或官方授权关系</strong>。</p>
 
           <h3>2. 版权与肖像权零搬运原则</h3>
           <ul>
-            <li><strong>数据自源</strong>：本站全部记分板、回合时间轴、对位矩阵与战术数据均基于公开比赛录像（<code>.dem</code>）自主解析生成，不爬取第三方网站数据库或独创榜单。</li>
+            <li><strong>数据来源说明</strong>：2026 鱼姚妹JOR S3 全部记分板、回合时间轴、对位矩阵与三轨战术数据均基于公开比赛录像（<code>.dem</code>）自主解析生成；2026 妹力对决 S2 历史存档仅收录客观比分、BP 选图、逐回合结果与基础数据统计。</li>
             <li><strong>零搬运第三方美术/定妆照</strong>：本站不存储、不镜像、不二次改编赛事主办方或第三方站点的官方海报、吉祥物、战队队标及棚拍定妆照；左右两侧 CT / T 战术视觉图与 7 张地图横幅均为本站独立生成的原创素材，站内战队采用纯文字名称呈现，选手头像采用比赛账号 Steam 游戏头像。</li>
             <li><strong>客观中性原则</strong>：本站仅展示可复核的客观赛场指标与正向/中性维度统计，不对任何选手或战队作出主观负面定性，不设匿名评论区。</li>
             <li><strong>严禁涉赌与商业竞猜</strong>：本站不含任何博彩外链、赔率信息或付费/兑现竞猜；作业模拟页仅为纯免费本地浏览器前端推演。</li>

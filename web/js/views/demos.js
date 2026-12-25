@@ -2,18 +2,44 @@
  * demos.js — 独立 HLTV 风格 Demo 下载中心 (#/demos)
  * 直接通过本地服务 /demos/<filename> 提供 D:\cs地图\demo\妹2 原始 .zip 录像下载，零磁盘冗余。
  */
-import { esc, resolveDemoAction } from '../store.js';
+import { esc, resolveDemoAction, renderSeasonFilterBar, bindSeasonFilterBar, setActiveSeasonId } from '../store.js';
 import { teamChip } from '../components/badges.js';
 
 export function renderDemosPage(root, db) {
   const tourn = db.overview.tournament;
-  const completed = db.overview.schedule.filter(x => x.status === 'completed').slice().reverse();
+  const allCompleted = db.overview.schedule.filter(x => x.status === 'completed').slice().reverse();
+  const completed = allCompleted.filter(x => Boolean(x.dem_name));
   const maps = db.overview.maps;
   const totalMb = completed.reduce((acc, m) => acc + (Number(m.source_size_mb) || 0), 0);
 
+  if (!completed.length) {
+    root.innerHTML = `
+      ${renderSeasonFilterBar(db)}
+      <nav class="subnav" aria-label="赛果与录像子版块">
+        <a href="#/results"><span>全部完赛赛果</span><span class="subnav-cnt">${allCompleted.length}</span></a>
+        <a href="#/results/featured"><span>加时与胶着精选</span></a>
+        <a href="#/demos" class="is-active"><span>Demo 下载中心</span><span class="subnav-cnt">0</span></a>
+      </nav>
+      <div class="box">
+        <div class="card-h"><h2>Demo 下载中心 · ${esc(tourn.name)}</h2></div>
+        <div class="card-b" style="font-size:14px;line-height:1.7">
+          <p style="margin:0 0 10px">本届历史赛事数据来源于公开赛果记录，暂未收录 GOTV <code>.dem</code> 录像包。2026 鱼姚妹JOR S3 已收录全部 30 场小组赛原始 Demo。</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn primary" id="dmGoS3Btn">切换到 2026 妹JOR S3 下载 Demo →</button>
+            <a href="#/results" class="btn">查看本届全部完赛赛果</a>
+          </div>
+        </div>
+      </div>
+    `;
+    bindSeasonFilterBar(root);
+    root.querySelector('#dmGoS3Btn')?.addEventListener('click', () => setActiveSeasonId('2026-s3'));
+    return;
+  }
+
   root.innerHTML = `
+    ${renderSeasonFilterBar(db)}
     <nav class="subnav" aria-label="赛果与录像子版块">
-      <a href="#/results"><span>全部完赛赛果</span><span class="subnav-cnt">${completed.length}</span></a>
+      <a href="#/results"><span>全部完赛赛果</span><span class="subnav-cnt">${allCompleted.length}</span></a>
       <a href="#/results/featured"><span>加时与胶着精选</span></a>
       <a href="#/demos" class="is-active"><span>Demo 下载中心</span><span class="subnav-cnt">${completed.length}</span></a>
     </nav>
@@ -32,8 +58,8 @@ export function renderDemosPage(root, db) {
           <div class="side-filter-grp">
             <div class="side-filter-lbl">按战队筛选</div>
             <select id="dmTeamSel" style="width:100%">
-              <option value="all">全部 12 支战队</option>
-              ${db.teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.captain)})</option>`).join('')}
+              <option value="all">全部 ${db.teams.length} 支战队</option>
+              ${db.teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)}${t.captain ? ` (${esc(t.captain)})` : ''}</option>`).join('')}
             </select>
           </div>
           <div class="side-filter-grp">
@@ -69,6 +95,7 @@ export function renderDemosPage(root, db) {
     </div>
   `;
 
+  bindSeasonFilterBar(root);
   let selMap = 'all';
   const teamSel = root.querySelector('#dmTeamSel');
   const queryEl = root.querySelector('#dmQuery');

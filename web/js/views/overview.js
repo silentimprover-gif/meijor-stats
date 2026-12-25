@@ -5,7 +5,10 @@
  * 右栏(202px): 即将开赛 Matches 竖条
  * 最右(192px): 最新赛果 Results 竖条 + 单项榜
  */
-import { esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial } from '../store.js';
+import {
+  esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
+  renderSeasonFilterBar, bindSeasonFilterBar, setActiveSeasonId,
+} from '../store.js';
 import { teamChip, teamMonogram, playerAvatar } from '../components/badges.js';
 
 function buildHeroSvg() {
@@ -90,12 +93,12 @@ function buildAutoNews(db) {
   return { todayItems, pastItems };
 }
 
-function renderMiniStandings(grp, rows) {
+function renderMiniStandings(grp, rows, subText = '前2直晋 · 3-6附加') {
   return `
     <div class="box">
       <div class="card-h">
         <h3>${grp} 组积分榜</h3>
-        <span class="card-h-sub">前2直晋 · 3-6附加</span>
+        <span class="card-h-sub">${esc(subText)}</span>
       </div>
       <div class="card-b flush">
         <table class="dt">
@@ -127,35 +130,82 @@ function renderMiniStandings(grp, rows) {
 
 export function renderOverview(root, db) {
   const { overview, teams, teamById } = db;
+  const t = overview.tournament;
   const s = overview.summary;
+  const isS2 = db.seasonId === '2026-s2';
+  const isAll = db.seasonId === '2026-all';
   const top1 = overview.highlights.top_rating[0];
   const top1Team = top1 ? teamById.get(top1.team_id) : null;
 
-  // Power ranking list for left rail (#1..#12, respecting official group H2H rank)
-  const rankedTeams = sortTeamsOfficial(teams);
+  // Power ranking list for left rail (respects S2 final event_rank or S3 official group H2H rank)
+  const rankedTeams = sortTeamsOfficial(teams).slice(0, isAll ? 12 : teams.length);
 
   const upcoming = overview.schedule.filter(x => x.status === 'upcoming').slice(0, 10);
   const completed = overview.schedule.filter(x => x.status === 'completed').slice().reverse();
+  const playoffDone = completed.filter(x => x.stage === 'playoffs');
   const allNews = overview.news || [];
   const headline = allNews.find(n => n.featured) || allNews[0] || null;
-  const todayDate = headline?.date || allNews[0]?.date || '2026-12-24';
+  const todayDate = headline?.date || allNews[0]?.date || '';
   const todayItems = allNews.filter(n => n.date === todayDate).slice(0, 4);
   const pastItems = allNews.filter(n => n.date !== todayDate).slice(0, 7);
 
   // Featured hero links to the pinned headline article (fallback to top match)
   const heroMatch = completed.slice().sort((a, b) => ((b.score_a + b.score_b) - (a.score_a + a.score_b)))[0];
   const heroHref = headline ? `#/news/article/${encodeURIComponent(headline.id)}` : (heroMatch ? `#/match/${encodeURIComponent(heroMatch.match_id)}` : '#/matches');
-  const topA = overview.standings.A[0];
-  const topB = overview.standings.B[0];
+  const topA = (overview.standings?.A || [])[0];
+  const topB = (overview.standings?.B || [])[0];
 
+  const hasClutch = (overview.highlights.top_clutch || []).some(p => (p.clutches_won || 0) > 0);
+  const hasUtil = (overview.highlights.top_utility || []).some(p => (p.ud_per_round || 0) > 0);
   const catTabs = [
     { key: 'top_rating', label: 'Rating', val: p => p.rating.toFixed(2) },
     { key: 'top_adr', label: 'ADR', val: p => p.adr.toFixed(1) },
-    { key: 'top_clutch', label: '残局', val: p => `${p.clutches_won}` },
-    { key: 'top_utility', label: '道具', val: p => p.ud_per_round.toFixed(1) },
+    hasClutch
+      ? { key: 'top_clutch', label: '残局', val: p => `${p.clutches_won}` }
+      : { key: 'top_kast', label: 'KAST', val: p => `${p.kast.toFixed(0)}%` },
+    hasUtil
+      ? { key: 'top_utility', label: '道具', val: p => p.ud_per_round.toFixed(1) }
+      : { key: 'top_impact', label: 'Impact', val: p => p.impact.toFixed(2) },
   ];
 
+  const standingsSub = isS2 ? '第1直进胜半 · 2-3胜首轮' : '前2直晋 · 3-6附加';
+  const heroStatusTag = isS2 ? 'S2 ARCHIVE' : (isAll ? '2026 ANNUAL' : 'LIVE TELEMETRY');
+  const heroLine2 = isAll
+    ? `覆盖 2026 妹力对决 S2 (6月 · 22场) + 鱼姚妹JOR S3 (12月 · ${s.parsed_matches - 22}场) · ${s.total_players} 位去重选手`
+    : (isS2
+      ? `总冠军：${esc(t.champion_name || '頔頔大大')} (6-0全胜) · 亚军：尼孩妹jor冠军 · 季军：豪色闪光`
+      : `A组领跑：${esc(topA?.name || '—')} (${topA?.pts ?? 0}分) · B组领跑：${esc(topB?.name || '—')} (${topB?.pts ?? 0}分)`);
+
+  const yearSeasonsCards = isAll ? `
+    <div class="box">
+      <div class="card-h">
+        <h3>2026 年度收录赛事</h3>
+        <span class="card-h-sub">点击切入单届完整赛程、对阵树与赛果</span>
+      </div>
+      <div class="card-b">
+        <div class="grid-2">
+          ${(db.manifest?.seasons || []).filter(se => se.id !== '2026-all').map(se => `
+            <button type="button" class="ev-dir-card" data-ov-switch="${esc(se.id)}">
+              <div class="ev-dir-top">
+                <span class="ev-dir-title">${esc(se.label)}</span>
+                <span class="sf-badge ${se.status === 'live' ? 'is-live' : 'is-done'}">${esc(se.status_label)}</span>
+              </div>
+              <div class="ev-dir-meta">
+                <span class="mono">${esc(se.dates)}</span>
+                <span>${se.matches}/${se.total_scheduled} 场 · ${se.rounds}R</span>
+                <span>${esc(se.prize_pool)}</span>
+                ${se.champion ? `<span class="txt-good">🏆 冠军：${esc(se.champion)}</span>` : ''}
+              </div>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    </div>
+  ` : '';
+
   root.innerHTML = `
+    ${renderSeasonFilterBar(db, { note: '支持按年份与届次一键切换全站数据' })}
+
     <div class="hltv-4col">
       <!-- ==================== 第 1 栏（左窄栏 172px）：MVP + 战队榜 + 赛事信息 ==================== -->
       <aside class="col-stack">
@@ -179,16 +229,16 @@ export function renderOverview(root, db) {
 
         <div>
           <div class="col-heading">
-            <span>RANKING</span>
+            <span>${isS2 ? 'FINAL RANKING' : 'RANKING'}</span>
             <a href="#/players/teams">完整榜单</a>
           </div>
           <div class="box">
-            ${rankedTeams.map((t, i) => `
-              <a href="#/team/${encodeURIComponent(t.id)}" class="mini-rank-row">
-                <span class="mini-rank-pos">${rankHtml(i + 1, { suffix: '.' })}</span>
-                ${teamMonogram(t, 'sm')}
-                <span class="team-name" style="flex:1;font-size:13px">${esc(t.name)}</span>
-                <span class="mono txt-muted" style="font-size:12px">${t.wins}-${t.losses}</span>
+            ${rankedTeams.map((tm, i) => `
+              <a href="#/team/${encodeURIComponent(tm.id)}" class="mini-rank-row">
+                <span class="mini-rank-pos">${rankHtml(tm.event_rank || (i + 1), { suffix: '.' })}</span>
+                ${teamMonogram(tm, 'sm')}
+                <span class="team-name" style="flex:1;font-size:13px">${esc(tm.name)}</span>
+                <span class="mono txt-muted" style="font-size:12px">${tm.wins}-${tm.losses}</span>
               </a>
             `).join('')}
           </div>
@@ -198,11 +248,12 @@ export function renderOverview(root, db) {
           <div class="col-heading"><span>EVENT INFO</span><a href="#/events">专题页</a></div>
           <div class="box">
             <div class="card-b" style="font-size:13px;display:flex;flex-direction:column;gap:5px">
-              <div style="display:flex;justify-content:space-between"><span class="txt-muted">赛事</span><strong>鱼姚妹JOR S3</strong></div>
-              <div style="display:flex;justify-content:space-between"><span class="txt-muted">日期</span><span class="mono">12/22–12/30</span></div>
-              <div style="display:flex;justify-content:space-between"><span class="txt-muted">形式</span><span>线上赛 (Online)</span></div>
-              <div style="display:flex;justify-content:space-between"><span class="txt-muted">奖金</span><span class="mono">¥200,000</span></div>
-              <div style="display:flex;justify-content:space-between"><span class="txt-muted">已解析</span><span class="mono">${s.parsed_matches}/${s.total_scheduled} 场</span></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">赛事</span><strong style="text-align:right">${esc(db.season?.short || t.name)}</strong></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">日期</span><span class="mono" style="font-size:12px">${esc(t.dates)}</span></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">形式</span><span>${esc(t.location)}</span></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">奖金</span><span class="mono">${esc(t.prize_pool)}</span></div>
+              ${t.champion_name ? `<div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">冠军</span><strong class="txt-good">🏆 ${esc(t.champion_name)}</strong></div>` : ''}
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">已收录</span><span class="mono">${s.parsed_matches}/${s.total_scheduled} 场</span></div>
               <div style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-light)">
                 <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px">
                   <span class="txt-t">T ${s.t_win_pct}%</span>
@@ -223,19 +274,21 @@ export function renderOverview(root, db) {
         <a href="${heroHref}" class="hltv-hero-card">
           ${buildHeroSvg()}
           <div class="hltv-hero-topmeta">
-            <div class="mono" style="color:#73b0e8;font-weight:700">MEIJOR S3 · LIVE TELEMETRY · ${s.parsed_matches}/${s.total_scheduled} 场 · ${s.total_rounds} 回合</div>
-            <div class="mono" style="color:rgba(255,255,255,0.62);margin-top:2px">A组领跑：${esc(topA?.name || '—')} (${topA?.pts ?? 0}分) · B组领跑：${esc(topB?.name || '—')} (${topB?.pts ?? 0}分)</div>
+            <div class="mono" style="color:#73b0e8;font-weight:700">${esc(db.season?.short || 'MEIJOR')} · ${heroStatusTag} · ${s.parsed_matches}/${s.total_scheduled} 场 · ${s.total_rounds} 回合</div>
+            <div class="mono" style="color:rgba(255,255,255,0.68);margin-top:2px">${heroLine2}</div>
           </div>
           <div class="hltv-hero-overlay">
-            <span class="hltv-hero-kicker">${esc(headline?.kicker || `鱼姚妹JOR S3 · ${headline?.category_label || '赛事头条'}`)}</span>
-            <h1 class="hltv-hero-title">${esc(headline?.title || '鱼姚妹JOR S3 小组赛激战正酣')}</h1>
-            <div class="hltv-hero-sub">${esc(headline?.hero_sub || headline?.summary || `已解析 ${s.parsed_matches} 场 / ${s.total_rounds} 回合 Demo · 点击查看最新头条 →`)}</div>
+            <span class="hltv-hero-kicker">${esc(headline?.kicker || `${t.name} · ${headline?.category_label || '赛事头条'}`)}</span>
+            <h1 class="hltv-hero-title">${esc(headline?.title || `${t.name} 赛事数据总览`)}</h1>
+            <div class="hltv-hero-sub">${esc(headline?.hero_sub || headline?.summary || `已收录 ${s.parsed_matches} 场 / ${s.total_rounds} 回合 · 点击查看详情 →`)}</div>
           </div>
         </a>
 
+        ${yearSeasonsCards}
+
         <div class="box">
           <div class="news-date-hdr" style="display:flex;justify-content:space-between;align-items:center">
-            <span>今日焦点 · TODAY (${esc(todayDate.slice(5))})</span>
+            <span>焦点速递 · FEATURED (${esc(todayDate ? todayDate.slice(5) : '最新')})</span>
             <a href="#/news" class="inline-link" style="font-size:12px;font-weight:600;text-transform:none">全部新闻 →</a>
           </div>
           ${todayItems.map(n => `
@@ -245,20 +298,24 @@ export function renderOverview(root, db) {
               <span class="news-meta mono">${esc((n.tags || [])[0] || '')}</span>
             </a>
           `).join('')}
-          <div class="news-date-hdr">往期赛况速递 · RECENT NEWS</div>
-          ${pastItems.map(n => `
-            <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
-              <span class="news-tag ${n.category === 'announcement' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
-              <span class="news-text">${esc(n.title)}</span>
-              <span class="news-meta">${esc((n.tags || [])[0] || '')}</span>
-            </a>
-          `).join('')}
+          ${pastItems.length ? `
+            <div class="news-date-hdr">往期赛况速递 · RECENT NEWS</div>
+            ${pastItems.map(n => `
+              <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
+                <span class="news-tag ${n.category === 'announcement' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
+                <span class="news-text">${esc(n.title)}</span>
+                <span class="news-meta">${esc((n.tags || [])[0] || '')}</span>
+              </a>
+            `).join('')}
+          ` : ''}
         </div>
 
-        <div class="grid-2">
-          ${renderMiniStandings('A', overview.standings.A)}
-          ${renderMiniStandings('B', overview.standings.B)}
-        </div>
+        ${(overview.standings?.A?.length || overview.standings?.B?.length) ? `
+          <div class="grid-2">
+            ${renderMiniStandings(isAll ? 'S3 A' : 'A', overview.standings.A || [], standingsSub)}
+            ${renderMiniStandings(isAll ? 'S3 B' : 'B', overview.standings.B || [], standingsSub)}
+          </div>
+        ` : ''}
 
         <div class="box">
           <div class="card-h">
@@ -288,15 +345,15 @@ export function renderOverview(root, db) {
         </div>
       </section>
 
-      <!-- ==================== 第 3 栏（202px）：HLTV 经典 MATCHES 赛程竖条 ==================== -->
+      <!-- ==================== 第 3 栏（202px）：MATCHES 赛程竖条（完赛届次展示淘汰赛精选） ==================== -->
       <aside class="col-stack">
         <div>
           <div class="col-heading">
-            <span>MATCHES</span>
-            <a href="#/matches">全部 42 场</a>
+            <span>${upcoming.length ? 'MATCHES' : 'PLAYOFFS'}</span>
+            <a href="${upcoming.length ? '#/matches' : '#/events/brackets'}">${upcoming.length ? `全部 ${s.total_scheduled} 场` : '对阵树 →'}</a>
           </div>
           <div class="box">
-            ${upcoming.map(m => {
+            ${upcoming.length ? upcoming.map(m => {
               const ta = m.home_id ? teamById.get(m.home_id) : null;
               const tb = m.away_id ? teamById.get(m.away_id) : null;
               const isMarquee = ta && tb && (ta.pts + tb.pts >= 9);
@@ -316,7 +373,27 @@ export function renderOverview(root, db) {
                   </div>
                 </a>
               `;
-            }).join('') || '<div class="card-b txt-muted">全部赛程已完赛</div>'}
+            }).join('') : (playoffDone.slice(0, 10).map(m => {
+              const ta = teamById.get(m.home_id);
+              const tb = teamById.get(m.away_id);
+              const aWin = m.winner_id === m.home_id;
+              return `
+                <a href="#/match/${encodeURIComponent(m.match_id)}" class="ticker-box">
+                  <div class="ticker-line">
+                    <span class="ticker-team">${teamMonogram(ta, 'sm')}<span class="tname ${aWin ? 'winner-txt' : 'loser-txt'}">${esc(ta?.name || m.home_label)}</span></span>
+                    <span class="ticker-right mono ${aWin ? 'txt-good' : 'txt-muted'}">${m.score_a}</span>
+                  </div>
+                  <div class="ticker-line">
+                    <span class="ticker-team">${teamMonogram(tb, 'sm')}<span class="tname ${!aWin ? 'winner-txt' : 'loser-txt'}">${esc(tb?.name || m.away_label)}</span></span>
+                    <span class="ticker-right mono ${!aWin ? 'txt-good' : 'txt-muted'}">${m.score_b}</span>
+                  </div>
+                  <div class="ticker-foot">
+                    <span>${esc(m.round)}</span>
+                    <span>${esc(m.bo)}</span>
+                  </div>
+                </a>
+              `;
+            }).join('') || '<div class="card-b txt-muted">全部赛程已完赛</div>')}
           </div>
         </div>
       </aside>
@@ -370,6 +447,11 @@ export function renderOverview(root, db) {
       </aside>
     </div>
   `;
+
+  bindSeasonFilterBar(root);
+  root.querySelectorAll('[data-ov-switch]').forEach(btn => {
+    btn.addEventListener('click', () => setActiveSeasonId(btn.dataset.ovSwitch));
+  });
 
   const catListEl = root.querySelector('#ovCatList');
   const drawCat = key => {

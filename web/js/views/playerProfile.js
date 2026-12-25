@@ -7,7 +7,7 @@
  * 5. Teammates：4 名现役同队队友大头像卡片
  * 6. Form in filter：通栏逐场 Rating 趋势大图（含 1.00 基准线与交互点击跳转单场战报）
  */
-import { esc, ratingBadge, diffHtml, rankHtml } from '../store.js';
+import { esc, ratingBadge, diffHtml, rankHtml, renderSeasonFilterBar, bindSeasonFilterBar } from '../store.js';
 import { teamChip, roleBadge, playerAvatar } from '../components/badges.js';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
@@ -313,7 +313,17 @@ function renderFormChartSvg(history, teamById) {
 export function renderPlayerDetail(root, db, playerId) {
   const p = db.playerById.get(playerId);
   if (!p) {
-    root.innerHTML = '<div class="box"><div class="card-b">未找到该选手档案。<a href="#/players" class="inline-link">返回选手名录</a></div></div>';
+    root.innerHTML = `
+      ${renderSeasonFilterBar(db, { note: '切换届次可查看同一选手在不同赛事的表现' })}
+      <div class="box">
+        <div class="card-h"><h2>未在当前届次找到该选手</h2></div>
+        <div class="card-b" style="font-size:14px;line-height:1.7">
+          <p style="margin:0 0 8px">该选手未参加 <strong>${esc(db.overview.tournament.name)}</strong>，可通过上方年份/届次筛选器切换回其他届次查看，或浏览本届选手名录。</p>
+          <a href="#/players" class="btn primary">返回本届选手名录 →</a>
+        </div>
+      </div>
+    `;
+    bindSeasonFilterBar(root);
     return;
   }
 
@@ -640,14 +650,16 @@ export function renderPlayerDetail(root, db, playerId) {
           <div class="pp-hero-topbar">
             <span class="mono txt-sec">${p.matches} maps · ${p.rounds} rounds</span>
             <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
-              <label class="pp-avg-toggle" title="在下方 6 维刻度槽中标出全赛事 60 人均值刻度线">
+              <label class="pp-avg-toggle" title="在下方 6 维刻度槽中标出全赛事 ${db.players.length} 人均值刻度线">
                 <span>Show player average</span>
                 <input type="checkbox" id="ppShowAvgChk" ${showAvg ? 'checked' : ''} />
               </label>
-              <label class="pp-avg-toggle" title="切换显示经济修正后的 eDPR / eKAST / eMULTI-KILL / eADR / eKPR（Rating 3.0 底层计算口径）">
-                <span>Eco-adjust stats</span>
-                <input type="checkbox" id="ppEcoAdjChk" ${ecoAdjust ? 'checked' : ''} />
-              </label>
+              ${p.eco ? `
+                <label class="pp-avg-toggle" title="切换显示经济修正后的 eDPR / eKAST / eMULTI-KILL / eADR / eKPR（Rating 3.0 底层计算口径）">
+                  <span>Eco-adjust stats</span>
+                  <input type="checkbox" id="ppEcoAdjChk" ${ecoAdjust ? 'checked' : ''} />
+                </label>
+              ` : ''}
             </div>
           </div>
 
@@ -682,7 +694,7 @@ export function renderPlayerDetail(root, db, playerId) {
       <div class="pp-sim-box">
         <div class="pp-sim-left">
           <div class="pp-sim-seg" id="ppSimFilter">
-            <button type="button" class="${simFilter === 'all' ? 'is-active' : ''}" data-filter="all">全赛事 60 人</button>
+            <button type="button" class="${simFilter === 'all' ? 'is-active' : ''}" data-filter="all">全赛事 ${db.players.length} 人</button>
             <button type="button" class="${simFilter === 'role' ? 'is-active' : ''}" data-filter="role">同角色 (${esc(p.role?.label || '')})</button>
           </div>
 
@@ -769,7 +781,7 @@ export function renderPlayerDetail(root, db, playerId) {
       </div>
       <div class="box" style="margin-bottom:12px">
         <div class="card-h">
-          <h3>鱼姚妹JOR S3 逐场 MEI Rating 3.0 走势曲线</h3>
+          <h3>${esc(db.overview.tournament.name)} 逐场 MEI Rating 3.0 走势曲线</h3>
           <span class="card-h-sub">共 ${p.history.length} 场 · K-D ${p.kills}-${p.deaths} (${p.diff >= 0 ? '+' : ''}${p.diff})</span>
         </div>
         <div class="card-b" style="background:var(--bg-box-alt);padding:12px 10px">
@@ -798,6 +810,7 @@ export function renderPlayerDetail(root, db, playerId) {
 
   const draw = () => {
     root.innerHTML = `
+      ${renderSeasonFilterBar(db, { note: '切换届次可对比同一选手在 S2 / S3 / 2026 全年数据' })}
       <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
         <div style="display:flex;gap:6px">
           <a href="#/players" class="btn">← 选手图鉴</a>
@@ -818,6 +831,8 @@ export function renderPlayerDetail(root, db, playerId) {
 
       <div id="plProfileBody">${renderTabBody()}</div>
     `;
+
+    bindSeasonFilterBar(root);
 
     root.querySelectorAll('#plProfileSubnav button').forEach(btn => {
       btn.addEventListener('click', () => {

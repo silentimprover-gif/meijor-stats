@@ -1,7 +1,10 @@
 /**
  * teams.js — 经典 HLTV Ranking 战队排名视图 + 全维战术统计表 + 战队详情档案页
  */
-import { esc, ratingBadge, diffHtml, pctStr, rankHtml, sortTeamsOfficial } from '../store.js';
+import {
+  esc, ratingBadge, diffHtml, pctStr, rankHtml, sortTeamsOfficial,
+  renderSeasonFilterBar, bindSeasonFilterBar,
+} from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 
 export function renderTeams(root, db) {
@@ -17,11 +20,11 @@ export function renderTeams(root, db) {
         <button type="button" class="tab-btn" data-v="table">全维战术数据表</button>
       </div>
       <div class="tabs" id="tmGrpTabs">
-        <button type="button" class="tab-btn is-active" data-grp="all">全部 12 队</button>
+        <button type="button" class="tab-btn is-active" data-grp="all">全部 ${db.teams.length} 队</button>
         <button type="button" class="tab-btn" data-grp="A">A 组</button>
         <button type="button" class="tab-btn" data-grp="B">B 组</button>
       </div>
-      <span class="txt-muted" style="font-size:13px;margin-left:auto">点击战队查看阵容、地图池与三轨战术画像</span>
+      <span class="txt-muted" style="font-size:13px;margin-left:auto">点击战队查看阵容、地图池与攻防战术画像</span>
     </div>
     <div id="tmBodyWrap"></div>
   `;
@@ -52,32 +55,33 @@ export function renderTeams(root, db) {
 
     if (viewMode === 'ranking') {
       const ranked = sortTeamsOfficial(base, { singleGroup: grpFilter !== 'all' });
+      const isS2 = db.seasonId === '2026-s2';
       root.querySelector('#tmBodyWrap').innerHTML = `
         <div class="box">
           <div class="card-h">
-            <h2>鱼姚妹JOR S3 战队实时排名 · Team Ranking</h2>
-            <span class="card-h-sub">按积分 → 净胜分（净胜回合差）→ 同分同净胜相互胜负关系(H2H)排序</span>
+            <h2>${esc(db.overview.tournament.name)} 战队排名 · Team Ranking</h2>
+            <span class="card-h-sub">${isS2 ? '按 S2 最终淘汰赛名次排序（全胜冠军：頔頔大大）' : '按积分 → 净胜分（净胜回合差）→ 同分同净胜相互胜负关系(H2H)排序'}</span>
           </div>
           <div>
             ${ranked.map((t, i) => `
               <a href="#/team/${encodeURIComponent(t.id)}" class="rank-team-row">
                 <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
-                  <span class="rank-pos">${rankHtml(i + 1, { prefix: '#' })}</span>
+                  <span class="rank-pos">${rankHtml((grpFilter === 'all' && t.event_rank) ? t.event_rank : (i + 1), { prefix: '#' })}</span>
                   ${teamMonogram(t, 'lg')}
                   <div style="min-width:0">
                     <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
                       <strong style="font-size:15.5px;color:var(--text-strong)">${esc(t.name)}</strong>
                       <span class="tag-pill ${t.zone === 'direct' ? 'direct' : 'playin'}">${esc(t.group)}#${t.group_rank}</span>
-                      <span class="txt-muted" style="font-size:12.5px">领队：${esc(t.captain)} · 教练：${esc(t.coach || '—')}</span>
+                      <span class="txt-muted" style="font-size:12.5px">领队：${esc(t.captain || '—')} · 教练：${esc(t.coach || '—')}</span>
                     </div>
                     <div class="rank-roster-line" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px">
-                      ${t.roster.map(p => `<span class="player-inline" style="gap:4px">${playerAvatar(p, 'xs', t.color)}<span>${esc(p.name)}</span></span>`).join('')}
+                      ${(t.roster || []).map(p => `<span class="player-inline" style="gap:4px">${playerAvatar(p, 'xs', t.color)}<span>${esc(p.name)}</span></span>`).join('')}
                     </div>
                   </div>
                 </div>
                 <div style="display:flex;align-items:center;gap:16px;flex-shrink:0">
                   <div style="text-align:right">
-                    <div class="mono" style="font-weight:800;font-size:14.5px">${t.pts} 分 <span class="txt-muted" style="font-weight:500">(${t.wins}-${t.losses})</span></div>
+                    <div class="mono" style="font-weight:800;font-size:14.5px">${t.event_rank === 1 ? '🏆 冠军' : `${t.pts} 分`} <span class="txt-muted" style="font-weight:500">(${t.wins}-${t.losses})</span></div>
                     <div class="mono" style="font-size:12.5px">净胜 ${diffHtml(t.rd)}</div>
                   </div>
                   ${ratingBadge(t.avg_rating)}
@@ -362,11 +366,15 @@ export function renderTeamDetail(root, db, teamId) {
     }
 
     const winPct = team.played > 0 ? Math.round((team.wins / team.played) * 100) : 0;
+    const statusBadgeText = team.event_rank
+      ? `${team.event_rank === 1 ? '🏆 总冠军 · ' : ''}最终名次 #${team.event_rank} · ${team.group}组 #${team.group_rank}`
+      : `${team.group}组第 ${team.group_rank} 名 · ${team.zone === 'direct' ? '直晋八强区' : '附加赛区'}`;
 
     root.innerHTML = `
+      ${renderSeasonFilterBar(db)}
       <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
         <a href="#/players/teams" class="btn">← 返回战队排名</a>
-        <span class="tag-pill ${team.zone === 'direct' ? 'direct' : 'playin'}">${esc(team.group)}组第 ${team.group_rank} 名 · ${team.zone === 'direct' ? '直晋八强区' : '附加赛区'}</span>
+        <span class="tag-pill ${team.zone === 'direct' || team.event_rank <= 2 ? 'direct' : 'playin'}">${esc(statusBadgeText)}</span>
       </div>
 
       <!-- 1. HLTV 经典战队顶部 5 人横排选手展示墙 (bodyshot-team) -->
@@ -390,7 +398,7 @@ export function renderTeamDetail(root, db, teamId) {
             <div>
               <h1 style="margin:0;font-size:24px;font-weight:900;color:var(--text-strong)">${esc(team.name)}</h1>
               <div class="txt-sec" style="font-size:13.5px;margin-top:2px">
-                鱼姚妹JOR S3 · 签位 ${esc(team.slot)} · 领队：${esc(team.captain)} · 教练：${esc(team.coach || '—')}
+                ${esc(tourn.name)} · 签位 ${esc(team.slot || '—')} · 领队：${esc(team.captain || '—')} · 教练：${esc(team.coach || '—')}
               </div>
             </div>
             <div style="display:flex;gap:8px;align-items:center">
@@ -400,7 +408,7 @@ export function renderTeamDetail(root, db, teamId) {
           </div>
 
           <div class="team-info-bar">
-            <div class="tib-item"><div class="tib-lbl">Event Ranking</div><div class="tib-val">${rankHtml(eventRank, { prefix: '#' })}</div></div>
+            <div class="tib-item"><div class="tib-lbl">Event Ranking</div><div class="tib-val">${rankHtml(team.event_rank || eventRank, { prefix: '#' })}</div></div>
             <div class="tib-item"><div class="tib-lbl">Group Standings</div><div class="tib-val">${esc(team.group)}#${team.group_rank} (${team.pts}分)</div></div>
             <div class="tib-item"><div class="tib-lbl">Win Rate</div><div class="tib-val">${winPct}% <span class="txt-muted" style="font-size:12.5px">(${team.wins}-${team.losses})</span></div></div>
             <div class="tib-item"><div class="tib-lbl">Round Diff</div><div class="tib-val">${diffHtml(team.rd)} <span class="txt-muted" style="font-size:12.5px">(${team.rf}:${team.ra})</span></div></div>
@@ -413,13 +421,15 @@ export function renderTeamDetail(root, db, teamId) {
       <nav class="subnav" id="tmDetailSubnav">
         <button type="button" class="${activeTab === 'overview' ? 'is-active' : ''}" data-tab="overview">总览 (Overview)</button>
         <button type="button" class="${activeTab === 'matches' ? 'is-active' : ''}" data-tab="matches">赛程与赛果 <span class="subnav-cnt">${upcomingMatches.length + completedMatches.length}</span></button>
-        <button type="button" class="${activeTab === 'maps' ? 'is-active' : ''}" data-tab="maps">地图池 (7)</button>
-        <button type="button" class="${activeTab === 'tactics' ? 'is-active' : ''}" data-tab="tactics">三轨战术</button>
-        <button type="button" class="${activeTab === 'roster' ? 'is-active' : ''}" data-tab="roster">阵容数据 (5)</button>
+        <button type="button" class="${activeTab === 'maps' ? 'is-active' : ''}" data-tab="maps">地图池 (${(tourn.map_pool || []).length})</button>
+        <button type="button" class="${activeTab === 'tactics' ? 'is-active' : ''}" data-tab="tactics">攻防战术</button>
+        <button type="button" class="${activeTab === 'roster' ? 'is-active' : ''}" data-tab="roster">阵容数据 (${fullRoster.length})</button>
       </nav>
 
       <div>${tabHtml}</div>
     `;
+
+    bindSeasonFilterBar(root);
 
     root.querySelectorAll('#tmDetailSubnav button').forEach(btn => {
       btn.addEventListener('click', () => {

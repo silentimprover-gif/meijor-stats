@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>妹JOR 数据台 · MEIJOR STATS — 鱼姚妹JOR CS2 第三方数据统计站</title>
-  <meta name="description" content="鱼姚妹JOR S3 第三方非官方 CS2 赛事数据与战术统计站：完整涵盖新闻、比赛、赛果、赛事活动、选手与统计数据六大板块。" />
-  <link rel="stylesheet" href="css/tokens.css?v=sync3" />
-  <link rel="stylesheet" href="css/app.css?v=sync3" />
+  <meta name="description" content="妹JOR 数据台（MEIJOR STATS）第三方非官方 CS2 赛事数据与战术统计站：完整收录 2026 鱼姚妹JOR S3 与妹力对决 S2，支持按年份与届次筛选数据。" />
+  <link rel="stylesheet" href="css/tokens.css?v=s2v1" />
+  <link rel="stylesheet" href="css/app.css?v=s2v1" />
 </head>
 <body>
   <header class="topbar">
@@ -71,8 +71,17 @@
     <div class="event-strip" id="eventStrip">
       <div class="event-strip-inner">
         <div class="event-strip-left">
-          <a href="#/events" class="pill-live">鱼姚妹JOR S3</a>
-          <span id="stripMeta">2026.12.22 – 12.30 · 线上赛 (Online) · 数据源自本地 Demo 自主解析</span>
+          <div class="strip-filter-group" title="按年份和赛事届次切换全站统计数据">
+            <select id="yearFilterSel" class="strip-select" aria-label="筛选年份">
+              <option value="all">全部年份</option>
+              <option value="2026">2026 年</option>
+            </select>
+            <select id="seasonFilterSel" class="strip-select strip-select-season" aria-label="选择赛事届次">
+              <option value="2026-s3">2026 · 鱼姚妹JOR S3 (12月)</option>
+            </select>
+          </div>
+          <a href="#/events" class="pill-live" id="stripPill">鱼姚妹JOR S3</a>
+          <span id="stripMeta">2026.12.22 – 12.30 · 线上赛 (Online)</span>
         </div>
         <div id="stripUpdated" class="mono"></div>
       </div>
@@ -106,6 +115,6 @@
     </footer>
   </div>
 
-  <script type="module" src="js/main.js?v=sync3"></script>
+  <script type="module" src="js/main.js?v=s2v1"></script>
 </body>
 </html>

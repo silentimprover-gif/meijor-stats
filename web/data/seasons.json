@@ -1,0 +1,66 @@
+{
+  "default_season": "2026-s3",
+  "years": [
+    {
+      "id": "all",
+      "label": "全部年份"
+    },
+    {
+      "id": "2026",
+      "label": "2026 年"
+    }
+  ],
+  "seasons": [
+    {
+      "id": "2026-s3",
+      "year": "2026",
+      "label": "2026 · 鱼姚妹JOR S3 (12月)",
+      "short": "2026 S3",
+      "dates": "2026.12.22 – 2026.12.30",
+      "prize_pool": "RMB 200,000",
+      "status": "live",
+      "status_label": "进行中",
+      "data_prefix": "data",
+      "matches": 30,
+      "total_scheduled": 42,
+      "rounds": 674,
+      "teams": 12,
+      "players": 60,
+      "champion": ""
+    },
+    {
+      "id": "2026-s2",
+      "year": "2026",
+      "label": "2026 · 妹力对决 S2 (6月)",
+      "short": "2026 S2",
+      "dates": "2026-06-22 ~ 2026-06-27",
+      "prize_pool": "¥100,000",
+      "status": "completed",
+      "status_label": "已完赛",
+      "data_prefix": "data/seasons/2026-s2",
+      "matches": 22,
+      "total_scheduled": 22,
+      "rounds": 759,
+      "teams": 8,
+      "players": 40,
+      "champion": "頔頔大大"
+    },
+    {
+      "id": "2026-all",
+      "year": "2026",
+      "label": "2026 全年汇总 (S2 + S3)",
+      "short": "2026 全年",
+      "dates": "2026-06-22 ~ 2026-12-30",
+      "prize_pool": "¥300,000",
+      "status": "archive",
+      "status_label": "年度合并",
+      "data_prefix": "data/seasons/2026-all",
+      "matches": 52,
+      "total_scheduled": 64,
+      "rounds": 1433,
+      "teams": 20,
+      "players": 69,
+      "champion": ""
+    }
+  ]
+}

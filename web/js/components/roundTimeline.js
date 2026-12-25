@@ -74,6 +74,33 @@ export function renderRoundDetail(rd, teamById) {
   const { title } = reasonIcon(rd.reason, rd.winner_side);
   const ok = rd.opening_kill;
   const cw = rd.clutch_win;
+  const hasTelemetry = Boolean(rd.t_equip || rd.ct_equip || rd.duration_sec);
+
+  if (!hasTelemetry) {
+    return `
+      <div class="ri-head">
+        <div>
+          <strong>第 ${rd.round} 回合</strong>
+          <span class="tag-pill" style="margin-left:6px">${rd.half === 1 ? '上半场' : (rd.half === 2 ? '下半场' : '加时')}</span>
+          ${rd.round === 1 || rd.round === 13 ? '<span class="tag-pill bo" style="margin-left:4px">手枪局</span>' : ''}
+        </div>
+        <div>
+          胜方：<strong class="${rd.winner_side === 'CT' ? 'txt-ct' : 'txt-t'}">${esc(wTeam?.name || rd.winner_team_id)} (${rd.winner_side})</strong>
+          <span class="txt-muted" style="margin-left:6px">${esc(title)}</span>
+        </div>
+      </div>
+      <div class="ri-grid">
+        <div class="ri-side t">
+          <strong class="txt-t">T 进攻方 · ${esc(tTeam?.name || rd.t_team_id)}</strong>
+          <div class="txt-muted" style="margin-top:2px">${rd.winner_side === 'T' ? `本回合取胜（${esc(title)}）` : '本回合落败'}</div>
+        </div>
+        <div class="ri-side ct">
+          <strong class="txt-ct">CT 防守方 · ${esc(ctTeam?.name || rd.ct_team_id)}</strong>
+          <div class="txt-muted" style="margin-top:2px">${rd.winner_side === 'CT' ? `本回合取胜（${esc(title)}）` : '本回合落败'}</div>
+        </div>
+      </div>
+    `;
+  }
 
   return `
     <div class="ri-head">

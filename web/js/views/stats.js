@@ -2,7 +2,10 @@
  * stats.js — HLTV「统计数据」大板块（完整 7 大子版块）+ 选手个人深度档案页
  * 子版块：数据总览 / 选手数据榜 / 战队数据榜 / 单项排行榜 / 地图统计 / 三轨战术统计 / 算法与合规
  */
-import { esc, ratingBadge, diffHtml, pctStr, swingHtml, rankHtml, sortTeamsOfficial } from '../store.js';
+import {
+  esc, ratingBadge, diffHtml, pctStr, swingHtml, rankHtml, sortTeamsOfficial,
+  renderSeasonFilterBar, bindSeasonFilterBar,
+} from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg, renderSparklineSvg } from '../components/radarChart.js';
 import { renderAbout } from './about.js';
@@ -51,11 +54,12 @@ function renderMiniLbBox(title, rows, valFn, db, moreHref = '#/stats/players') {
 }
 
 function renderStatsOverviewTab(mount, db) {
-  const { overview, teams, teamById } = db;
+  const { overview, teams } = db;
   const h = overview.highlights;
   const topTeams = teams.slice().sort((a, b) => (b.avg_rating - a.avg_rating) || (b.rd - a.rd)).slice(0, 5);
   const weapons = overview.weapons || [];
   const maxW = Math.max(1, ...weapons.map(w => w.kills));
+  const hasClutch = (h.top_clutch || []).some(p => (p.clutches_won || 0) > 0);
 
   mount.innerHTML = `
     <div class="grid-2" style="margin-bottom:10px">
@@ -64,7 +68,7 @@ function renderStatsOverviewTab(mount, db) {
       <div class="box">
         <div class="card-h">
           <h3>TOP TEAMS · 队均 Rating</h3>
-          <a href="#/stats/teams" class="inline-link" style="font-size:12.5px">全部 12 队 →</a>
+          <a href="#/stats/teams" class="inline-link" style="font-size:12.5px">全部 ${teams.length} 队 →</a>
         </div>
         <div>
           ${topTeams.map((tm, i) => `
@@ -80,21 +84,23 @@ function renderStatsOverviewTab(mount, db) {
       </div>
 
       ${renderMiniLbBox('FIREPOWER · 场均伤害 ADR', h.top_adr, p => p.adr.toFixed(1), db, '#/stats/leaderboards')}
-      ${renderMiniLbBox('CLUTCH KINGS · 残局获胜数', h.top_clutch, p => `${p.clutches_won} 次`, db, '#/stats/leaderboards')}
+      ${hasClutch
+        ? renderMiniLbBox('CLUTCH KINGS · 残局获胜数', h.top_clutch, p => `${p.clutches_won} 次`, db, '#/stats/leaderboards')
+        : renderMiniLbBox('CONSISTENCY · 最稳回合参与 KAST%', h.top_kast, p => `${p.kast.toFixed(1)}%`, db, '#/stats/leaderboards')}
     </div>
 
     <div class="grid-2">
       <div class="box">
         <div class="card-h"><h3>全赛事武器击杀分布 (TOP 10)</h3><span class="card-h-sub">基于全部 ${overview.summary.total_rounds} 回合</span></div>
         <div class="card-b">
-          ${weapons.slice(0, 10).map((w, i) => `
+          ${weapons.length ? weapons.slice(0, 10).map((w, i) => `
             <div class="bar-row">
               <span class="bar-rank">${rankHtml(i + 1, { suffix: '.' })}</span>
               <span class="bar-lbl">${esc(w.weapon)}</span>
               <div class="bar-track"><div class="bar-fill" style="width:${(w.kills / maxW * 100).toFixed(1)}%"></div></div>
               <span class="bar-val mono">${w.kills} 杀</span>
             </div>
-          `).join('')}
+          `).join('') : '<div class="txt-muted" style="font-size:13px;padding:12px 0">本历史届次来源于公开赛果统计，不含原始 Demo 级逐武器击杀明细。</div>'}
         </div>
       </div>
 
@@ -112,7 +118,7 @@ function renderStatsOverviewTab(mount, db) {
                 <div class="split-ct" style="width:${mp.ct_pct}%"></div>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-top:3px">
-                <span class="txt-t">T 进攻 ${mp.t_pct}% · A包 ${mp.plant_a} / B包 ${mp.plant_b}</span>
+                <span class="txt-t">T 进攻 ${mp.t_pct}%${(mp.plant_a || mp.plant_b) ? ` · 下包 ${mp.plant_a + mp.plant_b}` : ''}</span>
                 <span class="txt-ct">CT 防守 ${mp.ct_pct}%</span>
               </div>
             </div>
@@ -145,8 +151,8 @@ function renderStatsPlayersTab(mount, db) {
           <div class="side-filter-grp">
             <div class="side-filter-lbl">按战队筛选</div>
             <select id="stTeamSel" style="width:100%">
-              <option value="all">全部 12 支战队</option>
-              ${db.teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)} (${esc(t.captain)})</option>`).join('')}
+              <option value="all">全部 ${db.teams.length} 支战队</option>
+              ${db.teams.map(t => `<option value="${esc(t.id)}">${esc(t.name)}${t.captain ? ` (${esc(t.captain)})` : ''}</option>`).join('')}
             </select>
           </div>
           <div class="side-filter-grp">
@@ -234,7 +240,8 @@ function renderStatsPlayersTab(mount, db) {
       };
     }
     if (sideMode === 'T' || sideMode === 'CT') {
-      const sd = p.sides[sideMode];
+      const sd = p.sides?.[sideMode];
+      if (!sd || !(sd.rounds > 0)) return null;
       return {
         ...p, rounds: sd.rounds, kills: sd.kills, deaths: sd.deaths,
         diff: sd.kills - sd.deaths, kd: sd.kd, adr: sd.adr, kast: sd.kast,
@@ -365,6 +372,9 @@ function renderStatsTeamsTab(mount, db) {
   let sortKey = 'avg_rating';
   let sortDir = -1;
 
+  const cntA = db.teams.filter(t => t.group === 'A').length;
+  const cntB = db.teams.filter(t => t.group === 'B').length;
+
   mount.innerHTML = `
     <div class="hltv-stats-layout">
       <aside class="col-stack">
@@ -373,9 +383,9 @@ function renderStatsTeamsTab(mount, db) {
           <div class="side-filter-grp">
             <div class="side-filter-lbl">分组筛选</div>
             <div class="side-filter-list" id="stTmGrp">
-              <button type="button" class="side-opt is-active" data-grp="all"><span>全部 12 支战队</span><span>12</span></button>
-              <button type="button" class="side-opt" data-grp="A"><span>仅 A 组</span><span>6</span></button>
-              <button type="button" class="side-opt" data-grp="B"><span>仅 B 组</span><span>6</span></button>
+              <button type="button" class="side-opt is-active" data-grp="all"><span>全部 ${db.teams.length} 支战队</span><span>${db.teams.length}</span></button>
+              <button type="button" class="side-opt" data-grp="A"><span>仅 A 组</span><span>${cntA}</span></button>
+              <button type="button" class="side-opt" data-grp="B"><span>仅 B 组</span><span>${cntB}</span></button>
             </div>
           </div>
         </div>
@@ -465,19 +475,20 @@ function renderStatsTeamsTab(mount, db) {
 
 function renderLeaderboardsTab(mount, db) {
   const h = db.overview.highlights;
-  const boards = [
-    ['MEI Rating · 综合评分王', h.top_rating, p => p.rating.toFixed(2)],
-    ['ADR · 场均伤害王', h.top_adr, p => p.adr.toFixed(1)],
-    ['KAST% · 最稳回合贡献', h.top_kast, p => `${p.kast.toFixed(1)}%`],
-    ['Impact · 关键影响力', h.top_impact, p => p.impact.toFixed(2)],
-    ['HS% · 爆头精准榜', h.top_hs, p => `${p.hs_pct.toFixed(1)}%`],
-    ['Opening Kills · 首杀先锋', h.top_opening, p => `${p.opening_kills} (${p.fk_diff >= 0 ? '+' : ''}${p.fk_diff})`],
-    ['Clutches · 残局大师', h.top_clutch, p => `${p.clutches_won} 胜`],
-    ['Flash Assists · 闪光助攻王', h.top_flash, p => `${p.flash_assists} 次`],
-    ['Utility Damage · 道具大师', h.top_utility, p => `${p.ud_per_round.toFixed(1)} /r`],
-    ['AWP Kills · 狙击之王', h.top_awp, p => `${p.awp_kills} 杀`],
-    ['Multi-Kills · 3K+ 收割榜', h.top_multikill, p => `${p.mk3_plus} 次`],
+  const allBoards = [
+    ['MEI Rating · 综合评分王', h.top_rating, p => p.rating.toFixed(2), p => p.rating > 0],
+    ['ADR · 场均伤害王', h.top_adr, p => p.adr.toFixed(1), p => p.adr > 0],
+    ['KAST% · 最稳回合贡献', h.top_kast, p => `${p.kast.toFixed(1)}%`, p => p.kast > 0],
+    ['Impact · 关键影响力', h.top_impact, p => p.impact.toFixed(2), p => p.impact > 0],
+    ['HS% · 爆头精准榜', h.top_hs, p => `${p.hs_pct.toFixed(1)}%`, p => p.hs_pct > 0],
+    ['Opening Kills · 首杀先锋', h.top_opening, p => `${p.opening_kills} (${p.fk_diff >= 0 ? '+' : ''}${p.fk_diff})`, p => p.opening_kills > 0],
+    ['Clutches · 残局大师', h.top_clutch, p => `${p.clutches_won} 胜`, p => p.clutches_won > 0],
+    ['Flash Assists · 闪光助攻王', h.top_flash, p => `${p.flash_assists} 次`, p => p.flash_assists > 0],
+    ['Utility Damage · 道具大师', h.top_utility, p => `${p.ud_per_round.toFixed(1)} /r`, p => p.ud_per_round > 0],
+    ['AWP Kills · 狙击之王', h.top_awp, p => `${p.awp_kills} 杀`, p => p.awp_kills > 0],
+    ['Multi-Kills · 3K+ 收割榜', h.top_multikill, p => `${p.mk3_plus} 次`, p => p.mk3_plus > 0],
   ];
+  const boards = allBoards.filter(([, rows, , check]) => (rows || []).some(check));
   mount.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
       <h1 style="margin:0;font-size:17px;font-weight:800;color:var(--text-strong)">单项数据排行榜 · Leaderboards</h1>
@@ -608,7 +619,7 @@ function renderTacticsTab(mount, db) {
     </div>
 
     <div class="box">
-      <div class="card-h"><h3>12 支战队三轨战术执行力对比表</h3><span class="card-h-sub">点击战队查看单队详细战术画像</span></div>
+      <div class="card-h"><h3>${db.teams.length} 支战队攻防与三轨战术对比表</h3><span class="card-h-sub">点击战队查看单队详细战术画像</span></div>
       <div class="card-b flush tbl-wrap">
         <table class="dt">
           <thead>
@@ -659,7 +670,8 @@ export function renderStatsHub(root, db, sub = 'overview') {
   const valid = ['overview', 'players', 'teams', 'leaderboards', 'maps', 'tactics', 'about'];
   const active = valid.includes(sub) ? sub : 'overview';
 
-  root.innerHTML = `${renderStatsSubnav(active)}<div id="statsHubMount"></div>`;
+  root.innerHTML = `${renderSeasonFilterBar(db)}${renderStatsSubnav(active)}<div id="statsHubMount"></div>`;
+  bindSeasonFilterBar(root);
   const mount = root.querySelector('#statsHubMount');
 
   if (active === 'overview') renderStatsOverviewTab(mount, db);

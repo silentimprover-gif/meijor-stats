@@ -3,7 +3,10 @@
  * 图三：左侧 Maps（1-7 步 Ban/Pick Veto + 地图视觉条）+ 右侧 Information & Rewatch（含真实 Demo 下载）
  * 图四：Match stats 经典 5 列（K-D | Swing | ADR | KAST | MEI Rating）+ Side (Both/T/CT) + Detailed stats 切换
  */
-import { loadMatch, esc, ratingBadge, diffHtml, swingHtml, resolveDemoAction, rankHtml } from '../store.js';
+import {
+  loadMatch, loadCore, inferMatchSeasonId, esc, ratingBadge, diffHtml,
+  swingHtml, resolveDemoAction, rankHtml, sortTeamsOfficial,
+} from '../store.js';
 import { teamChip, playerAvatar } from '../components/badges.js';
 import { renderRoundTimeline, bindRoundTimeline } from '../components/roundTimeline.js';
 import { renderHighlightsSection, bindHighlightsSection } from '../components/highlightPlayer.js';
@@ -188,27 +191,32 @@ function renderTacticalSummary(match, teamA, teamB) {
   const ta = match.tactics[match.team_a_id];
   const tb = match.tactics[match.team_b_id];
   const fmt = (w, r) => r > 0 ? `${w}/${r} (${Math.round(w / r * 100)}%)` : '—';
+  const hasThreeTrack = (ta.t_def_r + ta.t_set_r + ta.t_frc_r + tb.t_def_r + tb.t_set_r + tb.t_frc_r) > 0;
 
   const metrics = [
     ['手枪局胜率', fmt(ta.pistol_w, ta.pistol_r), fmt(tb.pistol_w, tb.pistol_r)],
     ['T 方总胜率', fmt(ta.t_w, ta.t_r), fmt(tb.t_w, tb.t_r)],
     ['CT 方总胜率', fmt(ta.ct_w, ta.ct_r), fmt(tb.ct_w, tb.ct_r)],
-    ['T 默认开局', fmt(ta.t_def_w, ta.t_def_r), fmt(tb.t_def_w, tb.t_def_r)],
-    ['T 既定战术', fmt(ta.t_set_w, ta.t_set_r), fmt(tb.t_set_w, tb.t_set_r)],
-    ['T 半起 / Eco', fmt(ta.t_frc_w, ta.t_frc_r), fmt(tb.t_frc_w, tb.t_frc_r)],
-    ['CT 默认防守', fmt(ta.ct_def_w, ta.ct_def_r), fmt(tb.ct_def_w, tb.ct_def_r)],
-    ['CT 既定反推/赌点', fmt(ta.ct_set_w, ta.ct_set_r), fmt(tb.ct_set_w, tb.ct_set_r)],
-    ['CT 半起 / 强起', fmt(ta.ct_frc_w, ta.ct_frc_r), fmt(tb.ct_frc_w, tb.ct_frc_r)],
-    ['A / B 守包', `${ta.plant_a_w}/${ta.plant_a} · ${ta.plant_b_w}/${ta.plant_b}`, `${tb.plant_a_w}/${tb.plant_a} · ${tb.plant_b_w}/${tb.plant_b}`],
+    ...(hasThreeTrack ? [
+      ['T 默认开局', fmt(ta.t_def_w, ta.t_def_r), fmt(tb.t_def_w, tb.t_def_r)],
+      ['T 既定战术', fmt(ta.t_set_w, ta.t_set_r), fmt(tb.t_set_w, tb.t_set_r)],
+      ['T 半起 / Eco', fmt(ta.t_frc_w, ta.t_frc_r), fmt(tb.t_frc_w, tb.t_frc_r)],
+      ['CT 默认防守', fmt(ta.ct_def_w, ta.ct_def_r), fmt(tb.ct_def_w, tb.ct_def_r)],
+      ['CT 既定反推/赌点', fmt(ta.ct_set_w, ta.ct_set_r), fmt(tb.ct_set_w, tb.ct_set_r)],
+      ['CT 半起 / 强起', fmt(ta.ct_frc_w, ta.ct_frc_r), fmt(tb.ct_frc_w, tb.ct_frc_r)],
+      ['A / B 守包', `${ta.plant_a_w}/${ta.plant_a} · ${ta.plant_b_w}/${ta.plant_b}`, `${tb.plant_a_w}/${tb.plant_a} · ${tb.plant_b_w}/${tb.plant_b}`],
+    ] : [
+      ['下包守包胜率', fmt(ta.plant_a_w, ta.plant_a), fmt(tb.plant_a_w, tb.plant_a)],
+    ]),
     ['CT 回防成功率', fmt(ta.retake_w, ta.retake_att), fmt(tb.retake_w, tb.retake_att)],
-    ['道具总伤 T/CT', `${ta.t_ud} / ${ta.ct_ud}`, `${tb.t_ud} / ${tb.ct_ud}`],
+    ...(hasThreeTrack ? [['道具总伤 T/CT', `${ta.t_ud} / ${ta.ct_ud}`, `${tb.t_ud} / ${tb.ct_ud}`]] : []),
   ];
 
   return `
     <div class="box">
       <div class="card-h">
         <h3>战术分析</h3>
-        <span class="card-h-sub">16s/22s 阵型与道具自动分类</span>
+        <span class="card-h-sub">${hasThreeTrack ? '16s/22s 阵型与道具自动分类' : '公开赛事回合攻防与回防统计'}</span>
       </div>
       <div class="card-b flush tbl-wrap">
         <table class="dt">
@@ -238,11 +246,9 @@ const ICO_STAR = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" st
 const ICO_CROWN = `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M3 18h18v2H3v-2zm0-2L2 7l5.5 4L12 4l4.5 7L22 7l-1 9H3z"/></svg>`;
 
 function computeTeamOverallRanks(teams) {
-  const sorted = (teams || []).slice().sort((a, b) =>
-    (b.pts - a.pts) || (b.rd - a.rd) || (b.avg_rating - a.avg_rating)
-  );
+  const sorted = sortTeamsOfficial(teams);
   const rankMap = new Map();
-  sorted.forEach((t, idx) => rankMap.set(t.id, idx + 1));
+  sorted.forEach((t, idx) => rankMap.set(t.id, t.event_rank || (idx + 1)));
   return rankMap;
 }
 
@@ -345,6 +351,11 @@ function renderFig1Potm(match, mvpFull, mvpTeam, db) {
     ? `<img src="${esc(mvpFull.avatar)}" alt="${esc(mvpFull.name)}" />`
     : `<span class="hltv-f1-fallback" style="font-size:64px">${esc((mvpFull.name || '?').slice(0, 1).toUpperCase())}</span>`;
 
+  const mapCount = Array.isArray(match.maps_detail) && match.maps_detail.length ? match.maps_detail.length : 1;
+  const mapCountLabel = mapCount > 1
+    ? `(${mapCount} maps · ${esc(match.map_name_zh || match.map_name)} · ${match.total_rounds} R)`
+    : `(1 map · ${esc(match.map_name)} · ${match.total_rounds} R)`;
+
   return `
     <div class="hltv-f1-section">
       <div class="hltv-f1-sec-head">
@@ -360,7 +371,7 @@ function renderFig1Potm(match, mvpFull, mvpTeam, db) {
             <a href="#/player/${encodeURIComponent(mvpFull.id)}" class="hltv-potm-player-link">${esc(mvpFull.name)}</a>
             <span class="txt-muted" style="font-size:13.5px;font-weight:600;margin-left:6px">${esc(mvpTeam?.name || '')}</span>
           </div>
-          <span class="txt-muted mono" style="font-size:13px">(1 map · ${esc(match.map_name)} · ${match.total_rounds} R)</span>
+          <span class="txt-muted mono" style="font-size:13px">${mapCountLabel}</span>
         </div>
 
         <div class="hltv-potm-body">
@@ -389,17 +400,32 @@ function renderFig1Potm(match, mvpFull, mvpTeam, db) {
   `;
 }
 
+function formatHalfScores(hs) {
+  const parts = [];
+  if (hs?.['1']) parts.push(`${hs['1'].a}:${hs['1'].b}`);
+  if (hs?.['2']) parts.push(`${hs['2'].a}:${hs['2'].b}`);
+  if (hs?.['3']) parts.push(`OT ${hs['3'].a}:${hs['3'].b}`);
+  return parts.join('; ');
+}
+
 export async function renderMatchDetail(root, db, matchId) {
   root.innerHTML = '<div class="loading-box">正在加载单场战报与回合数据…</div>';
   const match = await loadMatch(matchId);
-  const { teamById } = db;
-  const tourn = db.overview.tournament;
+  const ownerSid = match.season_id || inferMatchSeasonId(matchId);
+  const matchDb = db.seasonId === ownerSid ? db : await loadCore(ownerSid);
+  const { teamById } = matchDb;
+  const tourn = matchDb.overview.tournament;
   const teamA = teamById.get(match.team_a_id);
   const teamB = teamById.get(match.team_b_id);
   const aWin = match.winner_id === match.team_a_id;
   const rowsA = match.players[match.team_a_id] || [];
   const rowsB = match.players[match.team_b_id] || [];
   const allRows = [...rowsA, ...rowsB];
+
+  const mapsDetail = Array.isArray(match.maps_detail) && match.maps_detail.length ? match.maps_detail : null;
+  const isMultiMap = Boolean(mapsDetail && mapsDetail.length > 1);
+  const hasSideSplit = allRows.some(r => (r.sides?.T?.rounds || 0) > 0 || (r.sides?.CT?.rounds || 0) > 0);
+  const hasDemo = Boolean(match.dem_name);
 
   const mvpFull = allRows.find(r => r.id === match.mvp?.id) || allRows[0];
   const mvpTeam = mvpFull ? teamById.get(mvpFull.team_id) : null;
@@ -408,22 +434,58 @@ export async function renderMatchDetail(root, db, matchId) {
   const topSwing = allRows.slice().sort((a, b) => (b.swing || 0) - (a.swing || 0))[0];
   const topFk = allRows.slice().sort((a, b) => b.opening_kills - a.opening_kills || b.fk_diff - a.fk_diff)[0];
 
-  const hsParts = [];
-  if (match.half_scores['1']) hsParts.push(`${match.half_scores['1'].a}:${match.half_scores['1'].b}`);
-  if (match.half_scores['2']) hsParts.push(`${match.half_scores['2'].a}:${match.half_scores['2'].b}`);
-  if (match.half_scores['3']) hsParts.push(`OT ${match.half_scores['3'].a}:${match.half_scores['3'].b}`);
+  const hsSummary = isMultiMap
+    ? mapsDetail.map(md => `${md.map_name} ${md.score_a}:${md.score_b}`).join(' · ')
+    : formatHalfScores(match.half_scores);
 
-  const mapSlug = String(match.map || '').replace('de_', '');
-  const demoAct = resolveDemoAction(match, tourn);
-  const overallRanks = computeTeamOverallRanks(db.teams);
+  const demoAct = hasDemo ? resolveDemoAction(match, tourn) : null;
+  const overallRanks = computeTeamOverallRanks(matchDb.teams);
+
+  const mapStripCardsHtml = (isMultiMap ? mapsDetail : [{
+    map_no: 1,
+    map: match.map,
+    map_name: match.map_name,
+    map_name_zh: match.map_name_zh,
+    bp_act: '',
+    score_a: match.score_a,
+    score_b: match.score_b,
+    winner_id: match.winner_id,
+    half_scores: match.half_scores,
+  }]).map((md, idx) => {
+    const slug = String(md.map || '').replace('de_', '');
+    const mWinA = md.winner_id ? md.winner_id === match.team_a_id : (md.score_a > md.score_b);
+    const pickA = md.bp_act === 't1_pick' ? '<span class="map-pick-tag">PICK</span>' : '';
+    const pickB = md.bp_act === 't2_pick' ? '<span class="map-pick-tag">PICK</span>' : '';
+    const decider = md.bp_act === 'decider' ? ' · 决胜图' : '';
+    const mHs = formatHalfScores(md.half_scores);
+    return `
+      <div class="map-strip-card" data-map-card="${idx}">
+        <div class="map-strip-banner map-${esc(slug)}"><span>${isMultiMap ? `Map ${idx + 1} · ` : ''}${esc(md.map_name)}${decider}</span></div>
+        <div class="map-strip-body">
+          <div class="map-strip-side">
+            <strong class="${mWinA ? 'txt-strong' : 'txt-muted'}">${esc(teamA?.name)}${pickA}</strong>
+            <span class="mono ${mWinA ? 'txt-good' : 'txt-bad'}" style="font-size:16.5px;font-weight:800">${md.score_a}</span>
+          </div>
+          <div class="map-strip-center">
+            <button type="button" class="map-stats-pill js-jump-map" data-map-idx="${idx}">STATS</button>
+            <div class="mono txt-sec" style="font-size:12.5px;margin-top:3px">(${esc(mHs)})</div>
+          </div>
+          <div class="map-strip-side right">
+            <strong class="${!mWinA ? 'txt-strong' : 'txt-muted'}">${esc(teamB?.name)}${pickB}</strong>
+            <span class="mono ${!mWinA ? 'txt-good' : 'txt-bad'}" style="font-size:16.5px;font-weight:800">${md.score_b}</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
 
   root.innerHTML = `
     <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
       <div style="display:flex;gap:6px">
         <a href="#/results" class="btn">← 返回赛果</a>
-        <a href="#/demos" class="btn">Demo 下载中心</a>
+        ${hasDemo ? '<a href="#/demos" class="btn">Demo 下载中心</a>' : '<a href="#/events/brackets" class="btn">查看淘汰赛对阵树</a>'}
       </div>
-      <span class="txt-muted mono" style="font-size:12.5px">Demo: ${esc(match.dem_name)} · ${match.total_rounds} 回合</span>
+      <span class="txt-muted mono" style="font-size:12.5px">${hasDemo ? `Demo: ${esc(match.dem_name)}` : esc(match.data_source || '公开赛事记录')} · ${match.total_rounds} 回合</span>
     </div>
 
     <!-- 1. 顶栏大比分 Match Box（图三顶部风格） -->
@@ -450,7 +512,7 @@ export async function renderMatchDetail(root, db, matchId) {
             <span class="txt-muted">:</span>
             <span class="${!aWin ? 'txt-good' : 'txt-bad'}">${match.score_b}</span>
           </div>
-          <div class="hero-halves mono">(${esc(hsParts.join('; '))})</div>
+          <div class="hero-halves mono">(${esc(hsSummary)})</div>
           <div class="txt-muted" style="font-size:12px;margin-top:2px">Match over · ${esc(match.bo)}${match.ruling_badge ? ` · <span class="txt-t" style="font-weight:700">${esc(match.ruling_badge)}</span>` : ''}</div>
           ${match.raw_score_a != null ? `<div class="txt-muted mono" style="font-size:11px;margin-top:2px">原录像局分 ${match.raw_score_a}:${match.raw_score_b}</div>` : ''}
         </div>
@@ -473,7 +535,7 @@ export async function renderMatchDetail(root, db, matchId) {
       </div>
     ` : ''}
 
-    <!-- 2. 完全对齐图三：左 Maps (Ban/Pick Veto + 地图视觉比分条) + 右 Information & Rewatch (Demo Download) -->
+    <!-- 2. 左 Maps (Ban/Pick Veto + 地图视觉比分条) + 右 Information & Rewatch -->
     <div class="match-upper-grid">
       <div class="col-stack">
         <div>
@@ -481,24 +543,7 @@ export async function renderMatchDetail(root, db, matchId) {
           <div class="veto-box">
             ${renderVetoLines(match, teamA, teamB, tourn)}
           </div>
-
-          <div class="map-strip-card">
-            <div class="map-strip-banner map-${esc(mapSlug)}"><span>${esc(match.map_name)}</span></div>
-            <div class="map-strip-body">
-              <div class="map-strip-side">
-                <strong class="${aWin ? 'txt-strong' : 'txt-muted'}">${esc(teamA?.name)}</strong>
-                <span class="mono ${aWin ? 'txt-good' : 'txt-bad'}" style="font-size:16.5px;font-weight:800">${match.score_a}</span>
-              </div>
-              <div class="map-strip-center">
-                <a href="#mdStatsAnchor" class="map-stats-pill" id="jumpStatsBtn">STATS</a>
-                <div class="mono txt-sec" style="font-size:12.5px;margin-top:3px">(${esc(hsParts.join('; '))})</div>
-              </div>
-              <div class="map-strip-side right">
-                <strong class="${!aWin ? 'txt-strong' : 'txt-muted'}">${esc(teamB?.name)}</strong>
-                <span class="mono ${!aWin ? 'txt-good' : 'txt-bad'}" style="font-size:16.5px;font-weight:800">${match.score_b}</span>
-              </div>
-            </div>
-          </div>
+          ${mapStripCardsHtml}
         </div>
       </div>
 
@@ -509,23 +554,32 @@ export async function renderMatchDetail(root, db, matchId) {
             <div class="card-b" style="font-size:13.5px;line-height:1.75">
               <div><strong>${match.bo === 'BO1' ? 'Best of 1' : (match.bo === 'BO5' ? 'Best of 5' : 'Best of 3')} (Online)</strong></div>
               <div class="txt-sec">* ${esc(match.stage_label)} · ${esc(match.round_label)} · ${esc(tourn.name)}（${esc(tourn.location)}）</div>
-              <div class="txt-sec">* 完赛地图：${esc(match.map_name)} (${esc(match.map_name_zh)}) · 有效回合 ${match.total_rounds} R</div>
+              <div class="txt-sec">* 完赛地图：${isMultiMap ? esc(hsSummary) : `${esc(match.map_name)} (${esc(match.map_name_zh)})`} · 有效回合 ${match.total_rounds} R</div>
             </div>
           </div>
         </div>
 
         <div>
-          <div class="col-heading"><span>REWATCH · 录像与 Demo 下载</span><a href="#/demos">全部 Demo →</a></div>
-          <div class="rewatch-list">
-            <a href="${esc(demoAct.url)}" ${demoAct.kind === 'local' ? 'download' : (demoAct.kind === 'external' || demoAct.kind === 'share' ? 'target="_blank" rel="noopener noreferrer"' : '')} class="rewatch-row primary-dl">
-              <span>${esc(demoAct.label)}</span>
-              <span class="mono txt-sec" style="font-size:12.5px">${match.source_size_mb ? `${match.source_size_mb} MB · .zip` : esc(match.dem_name || '')}</span>
-            </a>
-            <a href="#/demos" class="rewatch-row">
-              <span>📁 前往 Demo 下载中心（含 CS2 回放命令指南）</span>
-              <span class="mono txt-muted" style="font-size:12.5px">${esc(match.dem_name)}</span>
-            </a>
-          </div>
+          <div class="col-heading"><span>${hasDemo ? 'REWATCH · 录像与 Demo 下载' : 'DATA SOURCE · 数据来源说明'}</span>${hasDemo ? '<a href="#/demos">全部 Demo →</a>' : '<a href="#/events">赛事专题 →</a>'}</div>
+          ${hasDemo ? `
+            <div class="rewatch-list">
+              <a href="${esc(demoAct.url)}" ${demoAct.kind === 'local' ? 'download' : (demoAct.kind === 'external' || demoAct.kind === 'share' ? 'target="_blank" rel="noopener noreferrer"' : '')} class="rewatch-row primary-dl">
+                <span>${esc(demoAct.label)}</span>
+                <span class="mono txt-sec" style="font-size:12.5px">${match.source_size_mb ? `${match.source_size_mb} MB · .zip` : esc(match.dem_name || '')}</span>
+              </a>
+              <a href="#/demos" class="rewatch-row">
+                <span>📁 前往 Demo 下载中心（含 CS2 回放命令指南）</span>
+                <span class="mono txt-muted" style="font-size:12.5px">${esc(match.dem_name)}</span>
+              </a>
+            </div>
+          ` : `
+            <div class="box">
+              <div class="card-b" style="font-size:13px;line-height:1.65;color:var(--text-secondary)">
+                <div><strong>${esc(match.data_source || '5EPlay 公开赛事记录')}</strong></div>
+                <div class="txt-muted" style="margin-top:3px">历史届次数据采集自公开赛果、逐图 BP、逐回合记录与 5v5 对位击杀数据，暂未收录原始 GOTV Demo。</div>
+              </div>
+            </div>
+          `}
         </div>
 
         <div>
@@ -545,47 +599,58 @@ export async function renderMatchDetail(root, db, matchId) {
               ${topKills ? `<div class="hl-mini-cell"><span class="txt-muted">最高击杀</span><strong>${esc(topKills.name)} (${topKills.kills})</strong></div>` : ''}
               ${topSwing ? `<div class="hl-mini-cell"><span class="txt-muted">最高 Swing</span><strong>${esc(topSwing.name)} (${topSwing.swing >= 0 ? '+' : ''}${topSwing.swing.toFixed(2)}%)</strong></div>` : ''}
               ${topAdr ? `<div class="hl-mini-cell"><span class="txt-muted">最高 ADR</span><strong>${esc(topAdr.name)} (${topAdr.adr.toFixed(1)})</strong></div>` : ''}
-              ${topFk ? `<div class="hl-mini-cell"><span class="txt-muted">最多首杀</span><strong>${esc(topFk.name)} (${topFk.opening_kills})</strong></div>` : ''}
+              ${topFk && topFk.opening_kills > 0
+                ? `<div class="hl-mini-cell"><span class="txt-muted">最多首杀</span><strong>${esc(topFk.name)} (${topFk.opening_kills})</strong></div>`
+                : `<div class="hl-mini-cell"><span class="txt-muted">总有效回合</span><strong>${match.total_rounds} R</strong></div>`}
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- 2.5 本场 3K / 4K / 5K 精彩视频集锦（支持 B站 BV 号 / MP4 直链原位播放 + CS2 视角定位） -->
+    <!-- 2.5 本场 3K / 4K / 5K 精彩视频集锦 -->
     ${renderHighlightsSection(match, teamById)}
 
     <!-- 3. HLTV 双行胜负图标 Round History -->
     <div class="box" style="margin-bottom:10px">
       <div class="card-h">
-        <h3>Round History · 逐回合历史图 <span class="card-h-sub">悬停或点击任意回合查看经济、首杀与三轨战术</span></h3>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h3>Round History · 逐回合历史图</h3>
+          ${isMultiMap ? `
+            <div class="tabs" id="mdRhMapTabs">
+              ${mapsDetail.map((md, i) => `<button type="button" class="tab-btn ${i === 0 ? 'is-active' : ''}" data-rh-map="${i}">Map ${i + 1}: ${esc(md.map_name)} (${md.score_a}:${md.score_b})</button>`).join('')}
+            </div>
+          ` : '<span class="card-h-sub">悬停或点击任意回合查看详情</span>'}
+        </div>
         <div style="font-size:12.5px;display:flex;gap:10px">
           <span class="txt-ct">■ CT 胜</span>
           <span class="txt-t">■ T 胜</span>
         </div>
       </div>
-      <div class="card-b flush" id="mdTimelineBox">
-        ${renderRoundTimeline(match, teamById)}
-      </div>
+      <div class="card-b flush" id="mdTimelineBox"></div>
     </div>
 
-    <!-- 4. 完全对齐图四：Match stats (Side: Both/Terrorist/Counter-Terrorist + Detailed stats + K-D | Swing | ADR | KAST | MEI Rating) -->
+    <!-- 4. Match stats (支持 BO3 单图/全场切换 + Side + Detailed stats) -->
     <div id="mdStatsAnchor" class="hltv-ms-top">
       <h2 class="hltv-ms-title">Match stats</h2>
       <div class="hltv-ms-controls">
-        <span class="txt-muted" style="font-size:13.5px">Side</span>
-        <div class="side-seg" id="mdSideSeg">
-          <button type="button" class="side-seg-btn is-active" data-side="Both">Both</button>
-          <button type="button" class="side-seg-btn" data-side="T">Terrorist</button>
-          <button type="button" class="side-seg-btn" data-side="CT">Counter-Terrorist</button>
-        </div>
+        ${hasSideSplit ? `
+          <span class="txt-muted" style="font-size:13.5px">Side</span>
+          <div class="side-seg" id="mdSideSeg">
+            <button type="button" class="side-seg-btn is-active" data-side="Both">Both</button>
+            <button type="button" class="side-seg-btn" data-side="T">Terrorist</button>
+            <button type="button" class="side-seg-btn" data-side="CT">Counter-Terrorist</button>
+          </div>
+        ` : '<span class="txt-muted" style="font-size:12.5px">历史公开数据按整图汇总统计</span>'}
       </div>
     </div>
 
     <div class="hltv-ms-subbar">
-      <div class="hltv-ms-maps">
-        <span class="hltv-ms-map-tab is-active">All maps</span>
-        <span class="hltv-ms-map-tab">${esc(match.map_name)}</span>
+      <div class="hltv-ms-maps" id="mdMapTabs">
+        <button type="button" class="hltv-ms-map-tab is-active" data-ms-map="all">All maps</button>
+        ${isMultiMap
+          ? mapsDetail.map((md, i) => `<button type="button" class="hltv-ms-map-tab" data-ms-map="${i}">Map ${i + 1}: ${esc(md.map_name)}</button>`).join('')
+          : `<button type="button" class="hltv-ms-map-tab" data-ms-map="0">${esc(match.map_name)}</button>`}
       </div>
       <button type="button" class="hltv-ms-map-tab" id="mdDetailToggle" style="color:var(--accent-link)">Detailed stats (展开全部细节) ▾</button>
     </div>
@@ -594,11 +659,11 @@ export async function renderMatchDetail(root, db, matchId) {
 
     <!-- 5. 5v5 对位击杀矩阵 & 战术分析 -->
     <div class="grid-2" style="margin-top:10px">
-      ${renderKillMatrix(teamA, teamB, rowsA, rowsB, match.kill_matrix)}
+      <div id="mdKmWrap"></div>
       ${renderTacticalSummary(match, teamA, teamB)}
     </div>
 
-    <!-- 6. 图一样式：赛果页面底部 Lineups（双队独立大头像陈列）+ Player of the match（MVP 七柱均值对比图） -->
+    <!-- 6. 赛果页面底部 Lineups + Player of the match -->
     <div class="hltv-f1-section">
       <div class="hltv-f1-sec-head">
         <span class="hltv-f1-sec-title">Lineups</span>
@@ -608,42 +673,97 @@ export async function renderMatchDetail(root, db, matchId) {
       ${renderFig1LineupCard(teamB, rowsB, match.coaches?.[match.team_b_id], overallRanks.get(teamB?.id))}
     </div>
 
-    ${renderFig1Potm(match, mvpFull, mvpTeam, db)}
+    ${renderFig1Potm(match, mvpFull, mvpTeam, matchDb)}
   `;
 
-  bindRoundTimeline(root.querySelector('#mdTimelineBox'), match, teamById);
   bindHighlightsSection(root.querySelector('#mdHighlightsBox'), match, teamById);
 
-  const jumpBtn = root.querySelector('#jumpStatsBtn');
-  jumpBtn?.addEventListener('click', e => {
-    e.preventDefault();
-    root.querySelector('#mdStatsAnchor')?.scrollIntoView({ behavior: 'smooth' });
-  });
+  const timelineBox = root.querySelector('#mdTimelineBox');
+  const boardsWrap = root.querySelector('#mdBoardsWrap');
+  const kmWrap = root.querySelector('#mdKmWrap');
+  const detailBtn = root.querySelector('#mdDetailToggle');
 
   let sideMode = 'Both';
   let detailed = false;
-  const boardsWrap = root.querySelector('#mdBoardsWrap');
-  const detailBtn = root.querySelector('#mdDetailToggle');
+  let activeMapScope = 'all'; // 'all' or numeric index 0..n-1
+  let activeRhMapIdx = 0;
 
-  const drawBoards = () => {
-    boardsWrap.innerHTML =
-      renderFig4Scoreboard(teamA, rowsA, match.coaches?.[match.team_a_id], sideMode, detailed) +
-      renderFig4Scoreboard(teamB, rowsB, match.coaches?.[match.team_b_id], sideMode, detailed);
+  const drawTimeline = idx => {
+    activeRhMapIdx = idx;
+    const srcRounds = isMultiMap ? (mapsDetail[idx]?.rounds || []) : (match.rounds || []);
+    const pseudoMatch = { team_a_id: match.team_a_id, team_b_id: match.team_b_id, rounds: srcRounds };
+    timelineBox.innerHTML = renderRoundTimeline(pseudoMatch, teamById);
+    bindRoundTimeline(timelineBox, pseudoMatch, teamById);
+    root.querySelectorAll('#mdRhMapTabs .tab-btn').forEach(b => {
+      b.classList.toggle('is-active', Number(b.dataset.rhMap) === idx);
+    });
   };
-  drawBoards();
+
+  const drawBoardsAndKm = () => {
+    let curA = rowsA;
+    let curB = rowsB;
+    let curKm = match.kill_matrix;
+    if (activeMapScope !== 'all' && mapsDetail && mapsDetail[activeMapScope]) {
+      const md = mapsDetail[activeMapScope];
+      curA = md.players?.[match.team_a_id] || rowsA;
+      curB = md.players?.[match.team_b_id] || rowsB;
+      curKm = md.kill_matrix || match.kill_matrix;
+    }
+    const effSide = hasSideSplit ? sideMode : 'Both';
+    boardsWrap.innerHTML =
+      renderFig4Scoreboard(teamA, curA, match.coaches?.[match.team_a_id], effSide, detailed) +
+      renderFig4Scoreboard(teamB, curB, match.coaches?.[match.team_b_id], effSide, detailed);
+    kmWrap.innerHTML = renderKillMatrix(teamA, teamB, curA, curB, curKm);
+  };
+
+  const selectMapScope = scope => {
+    activeMapScope = scope;
+    root.querySelectorAll('#mdMapTabs .hltv-ms-map-tab').forEach(b => {
+      b.classList.toggle('is-active', String(b.dataset.msMap) === String(scope));
+    });
+    root.querySelectorAll('[data-map-card]').forEach(c => {
+      c.classList.toggle('is-selected', scope !== 'all' && Number(c.dataset.mapCard) === Number(scope));
+    });
+    if (isMultiMap && scope !== 'all') {
+      drawTimeline(Number(scope));
+    }
+    drawBoardsAndKm();
+  };
+
+  drawTimeline(0);
+  drawBoardsAndKm();
+
+  root.querySelectorAll('#mdRhMapTabs .tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => drawTimeline(Number(btn.dataset.rhMap)));
+  });
+
+  root.querySelectorAll('#mdMapTabs .hltv-ms-map-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const v = btn.dataset.msMap;
+      selectMapScope(v === 'all' ? 'all' : Number(v));
+    });
+  });
+
+  root.querySelectorAll('.js-jump-map').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.mapIdx);
+      if (isMultiMap) selectMapScope(idx);
+      root.querySelector('#mdStatsAnchor')?.scrollIntoView({ behavior: 'smooth' });
+    });
+  });
 
   root.querySelectorAll('#mdSideSeg .side-seg-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       root.querySelectorAll('#mdSideSeg .side-seg-btn').forEach(b => b.classList.remove('is-active'));
       btn.classList.add('is-active');
       sideMode = btn.dataset.side;
-      drawBoards();
+      drawBoardsAndKm();
     });
   });
 
   detailBtn?.addEventListener('click', () => {
     detailed = !detailed;
     detailBtn.textContent = detailed ? 'Compact stats (返回图四精简列) ▴' : 'Detailed stats (展开全部细节) ▾';
-    drawBoards();
+    drawBoardsAndKm();
   });
 }

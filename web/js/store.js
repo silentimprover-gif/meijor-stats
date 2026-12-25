@@ -1,13 +1,43 @@
 /**
- * store.js — 轻量数据加载、内存缓存与共享格式化工具
+ * store.js — 多赛季/年份数据加载、内存缓存与共享格式化工具
  */
 
-const cache = {
-  overview: null,
-  teams: null,
-  players: null,
-  matches: new Map(),
+const SEASON_STORAGE_KEY = 'meijor_active_season_v1';
+const YEAR_STORAGE_KEY = 'meijor_active_year_v1';
+
+const FALLBACK_MANIFEST = {
+  default_season: '2026-s3',
+  years: [
+    { id: 'all', label: '全部年份' },
+    { id: '2026', label: '2026 年' },
+  ],
+  seasons: [
+    {
+      id: '2026-s3',
+      year: '2026',
+      label: '2026 · 鱼姚妹JOR S3 (12月)',
+      short: '2026 S3',
+      dates: '2026.12.22 – 2026.12.30',
+      prize_pool: 'RMB 200,000',
+      status: 'live',
+      status_label: '进行中',
+      data_prefix: 'data',
+    },
+  ],
 };
+
+let manifestPromise = null;
+let manifestCache = null;
+const seasonCache = new Map();
+const matchCache = new Map();
+
+let activeYearId = 'all';
+let activeSeasonId = null;
+
+try {
+  activeYearId = localStorage.getItem(YEAR_STORAGE_KEY) || 'all';
+  activeSeasonId = localStorage.getItem(SEASON_STORAGE_KEY) || null;
+} catch { /* ignore */ }
 
 async function fetchJson(url) {
   const res = await fetch(url, { cache: 'no-cache' });
@@ -15,29 +45,192 @@ async function fetchJson(url) {
   return res.json();
 }
 
-export async function loadCore() {
-  if (!cache.overview || !cache.teams || !cache.players) {
-    const [ov, tm, pl] = await Promise.all([
-      fetchJson('data/overview.json'),
-      fetchJson('data/teams.json'),
-      fetchJson('data/players.json'),
-    ]);
-    cache.overview = ov;
-    cache.teams = tm.teams;
-    cache.players = pl.players;
-    cache.teamById = new Map(tm.teams.map(t => [t.id, t]));
-    cache.playerById = new Map(pl.players.map(p => [p.id, p]));
+export async function loadSeasons() {
+  if (manifestCache) return manifestCache;
+  if (!manifestPromise) {
+    manifestPromise = fetchJson('data/seasons.json')
+      .then(data => {
+        manifestCache = data;
+        return data;
+      })
+      .catch(() => {
+        manifestCache = FALLBACK_MANIFEST;
+        return FALLBACK_MANIFEST;
+      });
   }
-  return cache;
+  const mf = await manifestPromise;
+
+  // Allow URL hash query override (?season=... or ?year=...)
+  try {
+    const rawHash = location.hash || '';
+    const qIdx = rawHash.indexOf('?');
+    if (qIdx >= 0) {
+      const sp = new URLSearchParams(rawHash.slice(qIdx + 1));
+      const qs = sp.get('season');
+      const qy = sp.get('year');
+      if (qy && mf.years.some(y => y.id === qy)) activeYearId = qy;
+      if (qs && mf.seasons.some(s => s.id === qs)) activeSeasonId = qs;
+    }
+  } catch { /* ignore */ }
+
+  if (!activeSeasonId || !mf.seasons.some(s => s.id === activeSeasonId)) {
+    activeSeasonId = mf.default_season || mf.seasons[0]?.id || '2026-s3';
+  }
+  if (!mf.years.some(y => y.id === activeYearId)) {
+    activeYearId = 'all';
+  }
+  return mf;
+}
+
+export function getManifest() {
+  return manifestCache || FALLBACK_MANIFEST;
+}
+
+export function getActiveYearId() {
+  return activeYearId;
+}
+
+export function getActiveSeasonId() {
+  const mf = getManifest();
+  if (activeSeasonId && mf.seasons.some(s => s.id === activeSeasonId)) return activeSeasonId;
+  return mf.default_season || mf.seasons[0]?.id || '2026-s3';
+}
+
+export function getSeasonsForYear(yearId = activeYearId) {
+  const mf = getManifest();
+  if (!yearId || yearId === 'all') return mf.seasons;
+  return mf.seasons.filter(s => String(s.year) === String(yearId));
+}
+
+export function setActiveSeasonId(sid, { silent = false } = {}) {
+  const mf = getManifest();
+  const target = mf.seasons.find(s => s.id === sid);
+  if (!target) return;
+  const changed = activeSeasonId !== sid;
+  activeSeasonId = sid;
+  if (activeYearId !== 'all' && String(target.year) !== String(activeYearId)) {
+    activeYearId = String(target.year);
+  }
+  try {
+    localStorage.setItem(SEASON_STORAGE_KEY, activeSeasonId);
+    localStorage.setItem(YEAR_STORAGE_KEY, activeYearId);
+  } catch { /* ignore */ }
+  if (changed && !silent) {
+    window.dispatchEvent(new CustomEvent('meijor:seasonchange', {
+      detail: { seasonId: activeSeasonId, yearId: activeYearId },
+    }));
+  }
+}
+
+export function setActiveYearId(yearId, { silent = false } = {}) {
+  const mf = getManifest();
+  if (!mf.years.some(y => y.id === yearId)) return;
+  const prevYear = activeYearId;
+  const prevSeason = activeSeasonId;
+  activeYearId = yearId;
+  const candidates = getSeasonsForYear(yearId);
+  if (candidates.length && !candidates.some(s => s.id === activeSeasonId)) {
+    activeSeasonId = candidates[0].id;
+  }
+  try {
+    localStorage.setItem(YEAR_STORAGE_KEY, activeYearId);
+    localStorage.setItem(SEASON_STORAGE_KEY, activeSeasonId);
+  } catch { /* ignore */ }
+  if ((prevYear !== activeYearId || prevSeason !== activeSeasonId) && !silent) {
+    window.dispatchEvent(new CustomEvent('meijor:seasonchange', {
+      detail: { seasonId: activeSeasonId, yearId: activeYearId },
+    }));
+  }
+}
+
+export async function loadCore(seasonIdOverride = null) {
+  const mf = await loadSeasons();
+  const sid = seasonIdOverride || getActiveSeasonId();
+  const season = mf.seasons.find(s => s.id === sid) || mf.seasons[0];
+  const key = season.id;
+
+  if (!seasonCache.has(key)) {
+    const prefix = season.data_prefix || 'data';
+    const [ov, tm, pl] = await Promise.all([
+      fetchJson(`${prefix}/overview.json`),
+      fetchJson(`${prefix}/teams.json`),
+      fetchJson(`${prefix}/players.json`),
+    ]);
+    seasonCache.set(key, {
+      seasonId: key,
+      season,
+      manifest: mf,
+      overview: ov,
+      teams: tm.teams,
+      players: pl.players,
+      teamById: new Map(tm.teams.map(t => [t.id, t])),
+      playerById: new Map(pl.players.map(p => [p.id, p])),
+    });
+  }
+  return seasonCache.get(key);
+}
+
+export function inferMatchSeasonId(matchId) {
+  if (String(matchId || '').startsWith('s2_')) return '2026-s2';
+  return '2026-s3';
 }
 
 export async function loadMatch(matchId) {
-  await loadCore();
-  if (!cache.matches.has(matchId)) {
-    const data = await fetchJson(`data/matches/${encodeURIComponent(matchId)}.json`);
-    cache.matches.set(matchId, data);
+  const mf = await loadSeasons();
+  if (!matchCache.has(matchId)) {
+    const ownerSid = inferMatchSeasonId(matchId);
+    const ownerSeason = mf.seasons.find(s => s.id === ownerSid);
+    const prefix = ownerSeason?.data_prefix || 'data';
+    const data = await fetchJson(`${prefix}/matches/${encodeURIComponent(matchId)}.json`);
+    matchCache.set(matchId, data);
   }
-  return cache.matches.get(matchId);
+  return matchCache.get(matchId);
+}
+
+export function renderSeasonFilterBar(db, { note = '' } = {}) {
+  const mf = db.manifest || getManifest();
+  const curYear = getActiveYearId();
+  const curSeason = db.seasonId || getActiveSeasonId();
+  const visibleSeasons = getSeasonsForYear(curYear);
+
+  return `
+    <div class="season-filter-bar" role="region" aria-label="按年份与赛事届次筛选">
+      <div class="sf-group">
+        <span class="sf-lbl">年份</span>
+        <div class="sf-pills">
+          ${mf.years.map(y => `
+            <button type="button" class="sf-pill ${curYear === y.id ? 'is-active' : ''}" data-set-year="${esc(y.id)}">${esc(y.label)}</button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="sf-divider"></div>
+      <div class="sf-group" style="flex:1;min-width:0">
+        <span class="sf-lbl">赛事</span>
+        <div class="sf-pills">
+          ${visibleSeasons.map(s => {
+            const bCls = s.status === 'live' ? 'is-live' : (s.status === 'archive' ? 'is-all' : 'is-done');
+            return `
+              <button type="button" class="sf-pill ${curSeason === s.id ? 'is-active' : ''}" data-set-season="${esc(s.id)}" title="${esc(s.dates)} · ${s.matches || 0} 场 / ${s.rounds || 0} 回合">
+                <span class="sf-badge ${bCls}">${esc(s.status_label || '')}</span>
+                <span>${esc(s.label)}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+      ${note ? `<span class="sf-note txt-muted">${esc(note)}</span>` : ''}
+    </div>
+  `;
+}
+
+export function bindSeasonFilterBar(container) {
+  if (!container) return;
+  container.querySelectorAll('[data-set-year]').forEach(btn => {
+    btn.addEventListener('click', () => setActiveYearId(btn.dataset.setYear));
+  });
+  container.querySelectorAll('[data-set-season]').forEach(btn => {
+    btn.addEventListener('click', () => setActiveSeasonId(btn.dataset.setSeason));
+  });
 }
 
 export function esc(s) {
@@ -92,6 +285,11 @@ export function sortTeamsOfficial(teams, { singleGroup = false } = {}) {
         || (b.pts - a.pts)
         || (b.rd - a.rd)
         || (b.avg_rating - a.avg_rating);
+    }
+    if (a.event_rank != null || b.event_rank != null) {
+      return ((a.event_rank ?? 99) - (b.event_rank ?? 99))
+        || (b.wins - a.wins)
+        || (b.rd - a.rd);
     }
     return (b.pts - a.pts)
       || (b.rd - a.rd)

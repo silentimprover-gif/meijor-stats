@@ -1,7 +1,10 @@
 /**
  * news.js — HLTV「新闻」大板块（全部 / 战报速递 / 数据专栏 / 赛程前瞻 + 新闻正文详情页）
  */
-import { loadMatch, esc, ratingBadge, rankHtml } from '../store.js';
+import {
+  loadMatch, loadCore, inferMatchSeasonId, esc, ratingBadge, rankHtml,
+  renderSeasonFilterBar, bindSeasonFilterBar,
+} from '../store.js';
 import { teamChip, teamMonogram, playerAvatar } from '../components/badges.js';
 
 function renderNewsSubnav(active, counts) {
@@ -46,6 +49,7 @@ export function renderNews(root, db, activeCat = 'all') {
   const recentDone = db.overview.schedule.filter(m => m.status === 'completed').slice().reverse().slice(0, 6);
 
   root.innerHTML = `
+    ${renderSeasonFilterBar(db)}
     ${renderNewsSubnav(validCat, counts)}
 
     <div style="display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px;align-items:start" class="news-grid-resp">
@@ -124,6 +128,7 @@ export function renderNews(root, db, activeCat = 'all') {
       </aside>
     </div>
   `;
+  bindSeasonFilterBar(root);
 }
 
 export async function renderNewsArticle(root, db, articleId) {
@@ -146,8 +151,10 @@ export async function renderNewsArticle(root, db, articleId) {
   if (art.match_id) {
     try {
       const m = await loadMatch(art.match_id);
-      const ta = db.teamById.get(m.team_a_id);
-      const tb = db.teamById.get(m.team_b_id);
+      const mOwner = m.season_id || inferMatchSeasonId(art.match_id);
+      const mDb = db.seasonId === mOwner ? db : await loadCore(mOwner);
+      const ta = mDb.teamById.get(m.team_a_id);
+      const tb = mDb.teamById.get(m.team_b_id);
       const aWin = m.winner_id === m.team_a_id;
       const topA = (m.players[m.team_a_id] || [])[0];
       const topB = (m.players[m.team_b_id] || [])[0];

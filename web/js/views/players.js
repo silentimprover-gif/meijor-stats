@@ -1,7 +1,7 @@
 /**
  * players.js — HLTV「选手」大板块（60人选手图鉴名录 / 战队排名榜 / 双人雷达对比）
  */
-import { esc, ratingBadge, rankHtml } from '../store.js';
+import { esc, ratingBadge, rankHtml, renderSeasonFilterBar, bindSeasonFilterBar } from '../store.js';
 import { teamChip, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderTeams } from './teams.js';
 import { renderCompare } from './compare.js';
@@ -28,18 +28,20 @@ export function renderPlayersHub(root, db, sub = 'directory', arg1 = '', arg2 = 
   const active = ['directory', 'teams', 'compare'].includes(sub) ? sub : 'directory';
 
   if (active === 'teams') {
-    root.innerHTML = `${renderPlayersSubnav('teams', db)}<div id="plTeamsMount"></div>`;
+    root.innerHTML = `${renderSeasonFilterBar(db)}${renderPlayersSubnav('teams', db)}<div id="plTeamsMount"></div>`;
+    bindSeasonFilterBar(root);
     renderTeams(root.querySelector('#plTeamsMount'), db);
     return;
   }
 
   if (active === 'compare') {
-    root.innerHTML = `${renderPlayersSubnav('compare', db)}<div id="plCmpMount"></div>`;
+    root.innerHTML = `${renderSeasonFilterBar(db)}${renderPlayersSubnav('compare', db)}<div id="plCmpMount"></div>`;
+    bindSeasonFilterBar(root);
     renderCompare(root.querySelector('#plCmpMount'), db, arg1, arg2);
     return;
   }
 
-  // Default: 60-player directory with role/team/search/sort filters
+  // Default: player directory with role/team/search/sort filters
   const roleCodes = [
     { code: 'all', label: '全部角色' },
     { code: 'AWP', label: '主狙手 (AWP)' },
@@ -50,6 +52,7 @@ export function renderPlayersHub(root, db, sub = 'directory', arg1 = '', arg2 = 
   ];
 
   root.innerHTML = `
+    ${renderSeasonFilterBar(db)}
     ${renderPlayersSubnav('directory', db)}
 
     <div class="hltv-stats-layout">
@@ -68,8 +71,8 @@ export function renderPlayersHub(root, db, sub = 'directory', arg1 = '', arg2 = 
           <div class="side-filter-grp">
             <div class="side-filter-lbl">按所属战队</div>
             <select id="pdTeamSel" style="width:100%">
-              <option value="all">全部 12 支战队</option>
-              ${db.teams.map(t => `<option value="${esc(t.id)}">${esc(t.group)}组 · ${esc(t.name)} (${esc(t.captain)})</option>`).join('')}
+              <option value="all">全部 ${db.teams.length} 支战队</option>
+              ${db.teams.map(t => `<option value="${esc(t.id)}">${esc(t.group)}组 · ${esc(t.name)}${t.captain ? ` (${esc(t.captain)})` : ''}</option>`).join('')}
             </select>
           </div>
           <div class="side-filter-grp">
@@ -92,13 +95,15 @@ export function renderPlayersHub(root, db, sub = 'directory', arg1 = '', arg2 = 
 
       <section class="col-stack">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-          <h1 style="margin:0;font-size:17px;font-weight:800;color:var(--text-strong)">选手图鉴与名录 · 60 Active Players</h1>
+          <h1 style="margin:0;font-size:17px;font-weight:800;color:var(--text-strong)">选手图鉴与名录 · ${db.players.length} Players</h1>
           <span id="pdCount" class="txt-muted" style="font-size:13px"></span>
         </div>
         <div class="pdir-grid" id="pdGrid"></div>
       </section>
     </div>
   `;
+
+  bindSeasonFilterBar(root);
 
   let roleFilter = 'all';
   const teamSel = root.querySelector('#pdTeamSel');

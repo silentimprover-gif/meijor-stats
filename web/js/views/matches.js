@@ -1,7 +1,9 @@
 /**
  * matches.js — HLTV「比赛」大板块（全部待赛 / 精选焦点战 / 纯免费作业模拟）
  */
-import { esc, ratingBadge, diffHtml } from '../store.js';
+import {
+  esc, ratingBadge, diffHtml, renderSeasonFilterBar, bindSeasonFilterBar, setActiveSeasonId,
+} from '../store.js';
 import { teamChip, teamMonogram } from '../components/badges.js';
 import { renderPickem } from './pickem.js';
 
@@ -39,13 +41,35 @@ export function renderMatches(root, db, sub = 'upcoming') {
   const active = ['upcoming', 'featured', 'pickem'].includes(sub) ? sub : 'upcoming';
 
   if (active === 'pickem') {
-    root.innerHTML = `${renderMatchesSubnav('pickem', counts)}<div id="pkMount"></div>`;
+    if (db.seasonId === '2026-s2' || db.seasonId === '2026-all') {
+      root.innerHTML = `
+        ${renderSeasonFilterBar(db)}
+        ${renderMatchesSubnav('pickem', counts)}
+        <div class="box">
+          <div class="card-h"><h2>作业模拟 (Pick'Em) 仅适用于进行中的 2026 妹JOR S3</h2></div>
+          <div class="card-b" style="font-size:14px;line-height:1.7">
+            <p style="margin:0 0 10px">当前处于 <strong>${esc(overview.tournament.name)}</strong> 视图。${db.seasonId === '2026-s2' ? '妹力对决 S2 已全部完赛（总冠军：🏆 頔頔大大）。' : '请切换回单届 2026 S3 进行附加赛与八强作业推演。'}</p>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" class="btn primary" id="pkGoS3Btn">切回 2026 妹JOR S3 作业模拟 →</button>
+              <a href="#/events/brackets" class="btn">查看本届淘汰赛对阵树</a>
+              <a href="#/results" class="btn">查看全部完赛赛果</a>
+            </div>
+          </div>
+        </div>
+      `;
+      bindSeasonFilterBar(root);
+      root.querySelector('#pkGoS3Btn')?.addEventListener('click', () => setActiveSeasonId('2026-s3'));
+      return;
+    }
+    root.innerHTML = `${renderSeasonFilterBar(db)}${renderMatchesSubnav('pickem', counts)}<div id="pkMount"></div>`;
+    bindSeasonFilterBar(root);
     renderPickem(root.querySelector('#pkMount'), db);
     return;
   }
 
   if (active === 'featured') {
     root.innerHTML = `
+      ${renderSeasonFilterBar(db)}
       ${renderMatchesSubnav('featured', counts)}
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
         <h1 style="margin:0;font-size:17px;font-weight:800;color:var(--text-strong)">精选焦点战 · Featured Matches</h1>
@@ -85,9 +109,10 @@ export function renderMatches(root, db, sub = 'upcoming') {
               <div style="font-size:12.5px;color:var(--accent-link);text-align:right;border-top:1px solid var(--border-light);padding-top:4px">进入赛前对阵前瞻页 →</div>
             </a>
           `;
-        }).join('') || '<div class="box"><div class="card-b txt-muted">当前无待开赛的焦点对决</div></div>'}
+        }).join('') || `<div class="box" style="grid-column:1/-1"><div class="card-b txt-muted">当前届次（${esc(overview.tournament.name)}）无待开赛场次。<a href="#/results" class="inline-link" style="margin-left:6px">查看完赛赛果 →</a></div></div>`}
       </div>
     `;
+    bindSeasonFilterBar(root);
     return;
   }
 
@@ -95,6 +120,7 @@ export function renderMatches(root, db, sub = 'upcoming') {
   const dates = [...new Set(upcomingAll.map(x => x.date))];
 
   root.innerHTML = `
+    ${renderSeasonFilterBar(db)}
     ${renderMatchesSubnav('upcoming', counts)}
 
     <div class="hltv-stats-layout">
@@ -120,8 +146,8 @@ export function renderMatches(root, db, sub = 'upcoming') {
           <div class="side-filter-grp">
             <div class="side-filter-lbl">按战队</div>
             <select id="msTeamSel" style="width:100%">
-              <option value="all">全部 12 支战队</option>
-              ${teams.map(t => `<option value="${esc(t.id)}">${esc(t.group)}组 · ${esc(t.name)} (${esc(t.captain)})</option>`).join('')}
+              <option value="all">全部 ${teams.length} 支战队</option>
+              ${teams.map(t => `<option value="${esc(t.id)}">${esc(t.group)}组 · ${esc(t.name)}${t.captain ? ` (${esc(t.captain)})` : ''}</option>`).join('')}
             </select>
           </div>
           <div class="side-filter-grp">
@@ -144,6 +170,8 @@ export function renderMatches(root, db, sub = 'upcoming') {
     </div>
   `;
 
+  bindSeasonFilterBar(root);
+
   let stage = 'all';
   const dateSel = root.querySelector('#msDateSel');
   const teamSel = root.querySelector('#msTeamSel');
@@ -165,7 +193,17 @@ export function renderMatches(root, db, sub = 'upcoming') {
     countEl.textContent = `共 ${rows.length} 场待赛（均为北京时间，首场后顺延）`;
 
     if (!rows.length) {
-      listWrap.innerHTML = '<div class="box"><div class="card-b txt-muted">无符合条件的待赛场次</div></div>';
+      listWrap.innerHTML = upcomingAll.length === 0
+        ? `<div class="box"><div class="card-b" style="font-size:14px;line-height:1.7">
+            <div style="margin-bottom:8px"><strong>${esc(overview.tournament.name)}</strong> 全部赛程均已完赛。</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <a href="#/results" class="btn primary">查看本届全部完赛赛果 →</a>
+              <a href="#/events/brackets" class="btn">查看淘汰赛对阵树</a>
+              <button type="button" class="btn" id="msGoS3Btn">切换到 2026 妹JOR S3 待赛赛程</button>
+            </div>
+          </div></div>`
+        : '<div class="box"><div class="card-b txt-muted">无符合条件的待赛场次</div></div>';
+      listWrap.querySelector('#msGoS3Btn')?.addEventListener('click', () => setActiveSeasonId('2026-s3'));
       return;
     }
 

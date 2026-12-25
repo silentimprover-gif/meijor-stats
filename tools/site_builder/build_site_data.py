@@ -1567,6 +1567,15 @@ def main():
         f"  总耗时: {time.time() - t_start:.1f}s"
     )
 
+    # 若本地存在历史赛事快照（如 2026 S2），自动同步重建多届与全年汇总数据
+    s2_raw = os.path.join(BASE_DIR, "external", "5eplay_s2_raw.json")
+    if os.path.exists(s2_raw):
+        try:
+            import build_s2_data
+            build_s2_data.main()
+        except Exception as exc:
+            print(f"[WARN] 自动同步 S2 / 全年汇总数据失败: {exc}")
+
 
 if __name__ == "__main__":
     main()

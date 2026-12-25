@@ -1,7 +1,11 @@
 /**
- * main.js — HLTV 六大板块 + 全子版块 Hash 路由、日/夜主题切换与全局搜索
+ * main.js — HLTV 六大板块 + 全子版块 Hash 路由、年份/届次切换器、日/夜主题与全局搜索
  */
-import { loadCore, esc, ratingBadge } from './store.js';
+import {
+  loadCore, loadSeasons, getActiveYearId, getActiveSeasonId,
+  getSeasonsForYear, setActiveYearId, setActiveSeasonId,
+  esc, ratingBadge,
+} from './store.js';
 import { teamMonogram, playerAvatar } from './components/badges.js';
 import { renderOverview } from './views/overview.js';
 import { renderNews, renderNewsArticle } from './views/news.js';
@@ -35,6 +39,54 @@ function initThemeToggle() {
   });
 }
 
+function syncSeasonSelectors(db) {
+  const yearSel = document.getElementById('yearFilterSel');
+  const seasonSel = document.getElementById('seasonFilterSel');
+  if (!yearSel || !seasonSel || !db?.manifest) return;
+
+  const mf = db.manifest;
+  const curYear = getActiveYearId();
+  const curSeason = db.seasonId || getActiveSeasonId();
+  const visibleSeasons = getSeasonsForYear(curYear);
+
+  yearSel.innerHTML = mf.years
+    .map(y => `<option value="${esc(y.id)}" ${y.id === curYear ? 'selected' : ''}>${esc(y.label)}</option>`)
+    .join('');
+
+  seasonSel.innerHTML = visibleSeasons
+    .map(s => `<option value="${esc(s.id)}" ${s.id === curSeason ? 'selected' : ''}>${esc(s.label)}</option>`)
+    .join('');
+}
+
+function initSeasonSelectors() {
+  const yearSel = document.getElementById('yearFilterSel');
+  const seasonSel = document.getElementById('seasonFilterSel');
+  yearSel?.addEventListener('change', () => setActiveYearId(yearSel.value));
+  seasonSel?.addEventListener('change', () => setActiveSeasonId(seasonSel.value));
+
+  window.addEventListener('meijor:seasonchange', async () => {
+    const parts = parseRoute();
+    const head = parts[0] || '';
+    const sub = parts[1] ? decodeURIComponent(parts[1]) : '';
+    const db = await loadCore();
+
+    // 若当前停留在单场/单队/未开赛/文章页且新届次无该 ID，平滑跳回对应列表页
+    if (head === 'match' && sub) {
+      const hasMatch = (db.overview.schedule || []).some(m => m.match_id === sub);
+      if (!hasMatch) { location.hash = '#/results'; return; }
+    } else if (head === 'upcoming') {
+      const hasUp = (db.overview.schedule || []).some(m => String(m.no) === sub && m.status === 'upcoming');
+      if (!hasUp) { location.hash = '#/matches'; return; }
+    } else if (head === 'team' && sub) {
+      if (!db.teamById.has(sub)) { location.hash = '#/players/teams'; return; }
+    } else if (head === 'news' && sub === 'article') {
+      const artId = parts[2] ? decodeURIComponent(parts[2]) : '';
+      if (!(db.overview.news || []).some(n => n.id === artId)) { location.hash = '#/news'; return; }
+    }
+    renderCurrentRoute();
+  });
+}
+
 function setActiveNav(key) {
   navLinks.forEach(a => a.classList.toggle('is-active', a.dataset.route === key));
 }
@@ -53,8 +105,10 @@ async function renderCurrentRoute() {
   const arg2 = parts[3] ? decodeURIComponent(parts[3]) : '';
 
   try {
+    await loadSeasons();
     const db = await loadCore();
     updateTopStrip(db);
+    syncSeasonSelectors(db);
 
     if (!head) {
       setActiveNav('');
@@ -129,15 +183,21 @@ async function renderCurrentRoute() {
 
 function updateTopStrip(db) {
   const s = db.overview.summary;
+  const t = db.overview.tournament;
+  const pillEl = document.getElementById('stripPill');
   const metaEl = document.getElementById('stripMeta');
   const updEl = document.getElementById('stripUpdated');
   const ctEl = document.getElementById('wingCtStat');
   const tEl = document.getElementById('wingTStat');
+  if (pillEl) {
+    pillEl.textContent = db.season?.short || t.name;
+    pillEl.className = `pill-live ${db.season?.status === 'completed' ? 'is-done' : (db.season?.status === 'archive' ? 'is-all' : '')}`;
+  }
   if (metaEl) {
-    metaEl.textContent = `${db.overview.tournament.dates} · ${db.overview.tournament.location} · 已解析 ${s.parsed_matches}/${s.total_scheduled} 场 (${s.total_rounds} 回合) · 攻防 T ${s.t_win_pct}% / CT ${s.ct_win_pct}%`;
+    metaEl.textContent = `${t.dates} · ${s.parsed_matches}/${s.total_scheduled} 场 (${s.total_rounds} R) · T ${s.t_win_pct}% / CT ${s.ct_win_pct}%`;
   }
   if (updEl) {
-    updEl.textContent = `构建时间 ${db.overview.generated_at}`;
+    updEl.textContent = `构建 ${db.overview.generated_at}`;
   }
   if (ctEl && s.ct_win_pct != null) ctEl.textContent = `胜率 ${s.ct_win_pct}%`;
   if (tEl && s.t_win_pct != null) tEl.textContent = `胜率 ${s.t_win_pct}%`;
@@ -207,6 +267,7 @@ function initGlobalSearch() {
 }
 
 initThemeToggle();
+initSeasonSelectors();
 window.addEventListener('hashchange', renderCurrentRoute);
 initGlobalSearch();
 renderCurrentRoute();
