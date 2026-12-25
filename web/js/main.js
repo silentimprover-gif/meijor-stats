@@ -410,7 +410,7 @@ function initWingGallery() {
     [queuedL, queuedR] = pickDistinctPair(curL, curR);
     preload(WING_GALLERY[queuedL]);
     preload(WING_GALLERY[queuedR]);
-  }, 10000);
+  }, 5000);
 }
 
 initThemeToggle();
