@@ -34,8 +34,40 @@ function renderVetoLines(match, teamA, teamB, tourn) {
     }).join('');
   }
 
-  // Fallback structured 7-map BO1 veto layout (clearly marking unrecorded ban order vs confirmed played map)
+  // Fallback structured 7-map veto layout (supports both BO1 and multi-map BO3/BO5 when official veto order is not yet published)
   const pool = tourn.map_pool || [];
+  const mdList = Array.isArray(match.maps_detail) && match.maps_detail.length ? match.maps_detail : null;
+  if (mdList && match.bo && match.bo !== 'BO1') {
+    const playedSet = new Set(mdList.map(md => md.map));
+    const bannedMaps = pool.filter(c => !playedSet.has(c));
+    const lines = [
+      ...bannedMaps.map((c, idx) => ({
+        step: idx + 1,
+        badge: 'BAN',
+        bCls: 'is-ban',
+        text: `禁用 ${tourn.map_labels[c] || c}（${tourn.map_labels_zh?.[c] || ''} · 顺序待官方同步）`,
+        picked: false,
+      })),
+      ...mdList.map((md, idx) => {
+        const isDecider = idx === 2 || md.bp_act === 'decider';
+        return {
+          step: bannedMaps.length + idx + 1,
+          badge: isDecider ? 'LEFT' : 'PICK',
+          bCls: isDecider ? 'is-left' : 'is-pick',
+          text: `图${idx + 1} ${isDecider ? '决胜图' : '选图'} ${md.map_name}（${md.map_name_zh || ''}）`,
+          picked: true,
+        };
+      }),
+    ];
+    return lines.map(l => `
+      <div class="veto-line ${l.picked ? 'is-picked' : ''}">
+        <span class="veto-step-num">${l.step}.</span>
+        <span class="veto-badge ${l.bCls}">${l.badge}</span>
+        <span>${esc(l.text)}</span>
+      </div>
+    `).join('') + `<div class="txt-muted" style="font-size:12px;margin-top:6px;padding-top:5px;border-top:1px solid var(--border-light)">提示：官方赛程页暂未公布本场精确 Ban 顺序，以上 3 张实打地图与 4 张未出场地图已自动识别，待官方发布后可补齐精确 1–7 步顺序。</div>`;
+  }
+
   const otherMaps = pool.filter(c => c !== match.map).map(c => tourn.map_labels[c] || c);
   const nameA = teamA?.name || 'Team A';
   const nameB = teamB?.name || 'Team B';
