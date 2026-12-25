@@ -10,8 +10,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="assets/brand/favicon-32.png?v=mjtv1" />
   <link rel="shortcut icon" href="favicon.ico?v=mjtv1" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/brand/apple-touch-icon.png?v=mjtv1" />
-  <link rel="stylesheet" href="css/tokens.css?v=mjtv1" />
-  <link rel="stylesheet" href="css/app.css?v=mjtv1" />
+  <link rel="stylesheet" href="css/tokens.css?v=wing3" />
+  <link rel="stylesheet" href="css/app.css?v=wing3" />
 </head>
 <body>
   <header class="topbar">
@@ -56,9 +56,10 @@
     </div>
   </header>
 
-  <!-- HLTV 左右通栏贴边大图位：以原创 CT（左）与 T（右）战术海报替代原版广告位 -->
-  <a href="#/stats/tactics" class="side-wing side-wing-left" aria-label="CT 防守方战术统计">
-    <img src="assets/wings/wing-ct.jpg" alt="CT Counter-Terrorist Tactical Banner" decoding="async" />
+  <!-- 左右通栏贴边图库位：每 10 秒随机平滑轮换左右双图 -->
+  <a href="#/stats/tactics" class="side-wing side-wing-left" id="sideWingLeft" aria-label="CT 防守方战术统计">
+    <img class="wing-img is-active" src="assets/wings/gallery-03.jpg" alt="Left Side Showcase Banner" decoding="async" />
+    <img class="wing-img" src="assets/wings/gallery-01.jpg" alt="Left Side Showcase Banner" decoding="async" />
     <div class="wing-vignette"></div>
     <div class="wing-label wing-label-ct">
       <span class="wing-code">CT</span>
@@ -67,8 +68,9 @@
     </div>
   </a>
 
-  <a href="#/stats/tactics" class="side-wing side-wing-right" aria-label="T 进攻方战术统计">
-    <img src="assets/wings/wing-t.jpg?v=wing2" alt="T Terrorist Tactical Banner" decoding="async" />
+  <a href="#/stats/tactics" class="side-wing side-wing-right" id="sideWingRight" aria-label="T 进攻方战术统计">
+    <img class="wing-img is-active" src="assets/wings/gallery-06.jpg" alt="Right Side Showcase Banner" decoding="async" />
+    <img class="wing-img" src="assets/wings/gallery-02.jpg" alt="Right Side Showcase Banner" decoding="async" />
     <div class="wing-vignette"></div>
     <div class="wing-label wing-label-t">
       <span class="wing-code">T</span>
@@ -125,6 +127,6 @@
     </footer>
   </div>
 
-  <script type="module" src="js/main.js?v=mjtv1"></script>
+  <script type="module" src="js/main.js?v=wing3"></script>
 </body>
 </html>

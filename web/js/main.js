@@ -266,7 +266,86 @@ function initGlobalSearch() {
   dd.addEventListener('click', () => { dd.hidden = true; input.value = ''; });
 }
 
+const WING_GALLERY = [
+  'assets/wings/gallery-01.jpg',
+  'assets/wings/gallery-02.jpg',
+  'assets/wings/gallery-03.jpg',
+  'assets/wings/gallery-04.jpg',
+  'assets/wings/gallery-05.jpg',
+  'assets/wings/gallery-06.jpg',
+];
+
+function initWingGallery() {
+  const leftEl = document.getElementById('sideWingLeft');
+  const rightEl = document.getElementById('sideWingRight');
+  if (!leftEl || !rightEl || WING_GALLERY.length < 2) return;
+
+  // Preload all gallery images for instant zero-flicker crossfade
+  WING_GALLERY.forEach(src => {
+    const pre = new Image();
+    pre.src = src;
+  });
+
+  const swapWing = (wingEl, src) => {
+    const imgs = wingEl.querySelectorAll('img.wing-img');
+    if (imgs.length < 2) return;
+    const activeIdx = imgs[0].classList.contains('is-active') ? 0 : 1;
+    const nextIdx = activeIdx === 0 ? 1 : 0;
+    const nextImg = imgs[nextIdx];
+    const prevImg = imgs[activeIdx];
+
+    const reveal = () => {
+      nextImg.classList.add('is-active');
+      prevImg.classList.remove('is-active');
+    };
+
+    if (nextImg.getAttribute('src') === src && nextImg.complete) {
+      reveal();
+      return;
+    }
+    nextImg.onload = () => {
+      nextImg.onload = null;
+      reveal();
+    };
+    nextImg.setAttribute('src', src);
+    if (nextImg.complete) {
+      nextImg.onload = null;
+      reveal();
+    }
+  };
+
+  const pickDistinctPair = (prevL, prevR) => {
+    const n = WING_GALLERY.length;
+    const leftPool = [];
+    for (let i = 0; i < n; i++) {
+      if (i !== prevL) leftPool.push(i);
+    }
+    const nextL = leftPool[Math.floor(Math.random() * leftPool.length)];
+    const rightPool = [];
+    for (let i = 0; i < n; i++) {
+      if (i !== nextL && i !== prevR) rightPool.push(i);
+    }
+    const fallbackRight = rightPool.length ? rightPool : Array.from({ length: n }, (_, i) => i).filter(i => i !== nextL);
+    const nextR = fallbackRight[Math.floor(Math.random() * fallbackRight.length)];
+    return [nextL, nextR];
+  };
+
+  let [curL, curR] = pickDistinctPair(-1, -1);
+  swapWing(leftEl, WING_GALLERY[curL]);
+  swapWing(rightEl, WING_GALLERY[curR]);
+
+  window.setInterval(() => {
+    if (document.hidden) return;
+    const [nextL, nextR] = pickDistinctPair(curL, curR);
+    curL = nextL;
+    curR = nextR;
+    swapWing(leftEl, WING_GALLERY[curL]);
+    swapWing(rightEl, WING_GALLERY[curR]);
+  }, 10000);
+}
+
 initThemeToggle();
+initWingGallery();
 initSeasonSelectors();
 window.addEventListener('hashchange', renderCurrentRoute);
 initGlobalSearch();
