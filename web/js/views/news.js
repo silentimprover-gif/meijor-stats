@@ -91,16 +91,17 @@ export function renderNews(root, db, activeCat = 'all') {
             ${recentDone.map(m => {
               const ta = db.teamById.get(m.home_id);
               const tb = db.teamById.get(m.away_id);
-              const aWin = m.winner_id === m.home_id;
+              const aWin = Boolean(m.winner_id) && m.winner_id === m.home_id;
+              const bWin = Boolean(m.winner_id) && m.winner_id === m.away_id;
               return `
                 <a href="#/match/${encodeURIComponent(m.match_id)}" class="ticker-box">
                   <div class="ticker-line">
-                    <span class="ticker-team">${teamMonogram(ta, 'sm')}<span class="tname ${aWin ? 'winner-txt' : 'loser-txt'}">${esc(ta?.name)}</span></span>
-                    <span class="ticker-right mono ${aWin ? 'txt-good' : 'txt-muted'}">${m.score_a}</span>
+                    <span class="ticker-team">${teamMonogram(ta, 'sm')}<span class="tname ${bWin ? 'loser-txt' : 'winner-txt'}">${esc(ta?.name)}</span></span>
+                    <span class="ticker-right mono ${aWin ? 'txt-good' : (bWin ? 'txt-muted' : 'txt-strong')}">${m.score_a}</span>
                   </div>
                   <div class="ticker-line">
-                    <span class="ticker-team">${teamMonogram(tb, 'sm')}<span class="tname ${!aWin ? 'winner-txt' : 'loser-txt'}">${esc(tb?.name)}</span></span>
-                    <span class="ticker-right mono ${!aWin ? 'txt-good' : 'txt-muted'}">${m.score_b}</span>
+                    <span class="ticker-team">${teamMonogram(tb, 'sm')}<span class="tname ${aWin ? 'loser-txt' : 'winner-txt'}">${esc(tb?.name)}</span></span>
+                    <span class="ticker-right mono ${bWin ? 'txt-good' : (aWin ? 'txt-muted' : 'txt-strong')}">${m.score_b}</span>
                   </div>
                   <div class="ticker-foot"><span>${esc(m.map_name)}</span><span>${esc(m.round)}</span></div>
                 </a>
@@ -155,7 +156,8 @@ export async function renderNewsArticle(root, db, articleId) {
       const mDb = db.seasonId === mOwner ? db : await loadCore(mOwner);
       const ta = mDb.teamById.get(m.team_a_id);
       const tb = mDb.teamById.get(m.team_b_id);
-      const aWin = m.winner_id === m.team_a_id;
+      const aWin = Boolean(m.winner_id) && m.winner_id === m.team_a_id;
+      const bWin = Boolean(m.winner_id) && m.winner_id === m.team_b_id;
       const topA = (m.players[m.team_a_id] || [])[0];
       const topB = (m.players[m.team_b_id] || [])[0];
       matchCardHtml = `
@@ -167,14 +169,14 @@ export async function renderNewsArticle(root, db, articleId) {
           <div class="card-b">
             <div class="feat-match-teams">
               <div style="text-align:right">
-                ${teamChip(ta, { reverse: true, bold: aWin })}
+                ${teamChip(ta, { reverse: true, bold: aWin || !bWin })}
                 ${topA ? `<div class="txt-muted" style="font-size:12.5px;margin-top:3px">队内最高：${esc(topA.name)} (${topA.kills}-${topA.deaths} · ${topA.rating.toFixed(2)})</div>` : ''}
               </div>
               <div class="match-score-box" style="font-size:20px;padding:4px 12px">
-                <span class="${aWin ? 'txt-good' : 'txt-muted'}">${m.score_a}</span> : <span class="${!aWin ? 'txt-good' : 'txt-muted'}">${m.score_b}</span>
+                <span class="${aWin ? 'txt-good' : (bWin ? 'txt-muted' : 'txt-strong')}">${m.score_a}</span> : <span class="${bWin ? 'txt-good' : (aWin ? 'txt-muted' : 'txt-strong')}">${m.score_b}</span>
               </div>
               <div>
-                ${teamChip(tb, { bold: !aWin })}
+                ${teamChip(tb, { bold: bWin || !aWin })}
                 ${topB ? `<div class="txt-muted" style="font-size:12.5px;margin-top:3px">队内最高：${esc(topB.name)} (${topB.kills}-${topB.deaths} · ${topB.rating.toFixed(2)})</div>` : ''}
               </div>
             </div>

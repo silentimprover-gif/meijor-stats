@@ -409,16 +409,17 @@ export function renderOverview(root, db) {
             ${completed.slice(0, 8).map(m => {
               const ta = teamById.get(m.home_id);
               const tb = teamById.get(m.away_id);
-              const aWin = m.winner_id === m.home_id;
+              const aWin = Boolean(m.winner_id) && m.winner_id === m.home_id;
+              const bWin = Boolean(m.winner_id) && m.winner_id === m.away_id;
               return `
                 <a href="#/match/${encodeURIComponent(m.match_id)}" class="ticker-box">
                   <div class="ticker-line">
-                    <span class="ticker-team">${teamMonogram(ta, 'sm')}<span class="tname ${aWin ? 'winner-txt' : 'loser-txt'}">${esc(ta?.name || m.home_label)}</span></span>
-                    <span class="ticker-right mono ${aWin ? 'txt-good' : 'txt-muted'}">${m.score_a}</span>
+                    <span class="ticker-team">${teamMonogram(ta, 'sm')}<span class="tname ${bWin ? 'loser-txt' : 'winner-txt'}">${esc(ta?.name || m.home_label)}</span></span>
+                    <span class="ticker-right mono ${aWin ? 'txt-good' : (bWin ? 'txt-muted' : 'txt-strong')}">${m.score_a}</span>
                   </div>
                   <div class="ticker-line">
-                    <span class="ticker-team">${teamMonogram(tb, 'sm')}<span class="tname ${!aWin ? 'winner-txt' : 'loser-txt'}">${esc(tb?.name || m.away_label)}</span></span>
-                    <span class="ticker-right mono ${!aWin ? 'txt-good' : 'txt-muted'}">${m.score_b}</span>
+                    <span class="ticker-team">${teamMonogram(tb, 'sm')}<span class="tname ${aWin ? 'loser-txt' : 'winner-txt'}">${esc(tb?.name || m.away_label)}</span></span>
+                    <span class="ticker-right mono ${bWin ? 'txt-good' : (aWin ? 'txt-muted' : 'txt-strong')}">${m.score_b}</span>
                   </div>
                   <div class="ticker-foot">
                     <span>${esc(m.map_name)}${m.ruling_badge ? ` · <span class="txt-t">${esc(m.ruling_badge)}</span>` : ''}</span>

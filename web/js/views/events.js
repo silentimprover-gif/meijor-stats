@@ -503,12 +503,13 @@ export function renderEvents(root, db, sub = 'overview') {
         const ta = item.home_id ? teamById.get(item.home_id) : null;
         const tb = item.away_id ? teamById.get(item.away_id) : null;
         const done = item.status === 'completed';
-        const aWin = done && item.winner_id === item.home_id;
+        const aWin = done && Boolean(item.winner_id) && item.winner_id === item.home_id;
+        const bWin = done && Boolean(item.winner_id) && item.winner_id === item.away_id;
         const inner = `
           <div class="match-time"><div class="mono"><strong>${esc(item.date.slice(5))} ${esc(item.time)}</strong></div><div>#${String(item.no).padStart(2, '0')} · ${esc(item.round)}</div></div>
-          <div class="match-side-a">${teamChip(ta, { reverse: true, bold: aWin, muted: done && !aWin, noLink: true, fallback: item.home_label })}</div>
-          <div class="match-score-box ${done ? '' : 'upcoming'}">${done ? `<span class="${aWin ? 'txt-good' : 'txt-muted'}">${item.score_a}</span> - <span class="${!aWin ? 'txt-good' : 'txt-muted'}">${item.score_b}</span>` : esc(item.bo)}</div>
-          <div class="match-side-b">${teamChip(tb, { bold: done && !aWin, muted: aWin, noLink: true, fallback: item.away_label })}</div>
+          <div class="match-side-a">${teamChip(ta, { reverse: true, bold: aWin || (done && !bWin), muted: bWin, noLink: true, fallback: item.home_label })}</div>
+          <div class="match-score-box ${done ? '' : 'upcoming'}">${done ? `<span class="${aWin ? 'txt-good' : (bWin ? 'txt-muted' : 'txt-strong')}">${item.score_a}</span> - <span class="${bWin ? 'txt-good' : (aWin ? 'txt-muted' : 'txt-strong')}">${item.score_b}</span>` : esc(item.bo)}</div>
+          <div class="match-side-b">${teamChip(tb, { bold: bWin || (done && !aWin), muted: aWin, noLink: true, fallback: item.away_label })}</div>
           <div class="match-meta-end">${done ? `<span class="tag-pill map">${esc(item.map_name)}</span>` : `<span class="tag-pill">${esc(item.stage_label)}</span>`}<span>${done ? '查看战报 →' : esc(item.bo)}</span></div>
         `;
         return done && item.match_id

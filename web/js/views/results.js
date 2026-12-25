@@ -45,7 +45,8 @@ export function renderResults(root, db, sub = 'all') {
         ${featured.map(m => {
           const ta = db.teamById.get(m.home_id);
           const tb = db.teamById.get(m.away_id);
-          const aWin = m.winner_id === m.home_id;
+          const aWin = Boolean(m.winner_id) && m.winner_id === m.home_id;
+          const bWin = Boolean(m.winner_id) && m.winner_id === m.away_id;
           const isOT = Math.max(m.score_a, m.score_b) > 13;
           const isBo3 = m.bo === 'BO3';
           const badgeTxt = isOT ? '加时大战 OT' : (String(m.round || '').includes('总决赛') ? '🏆 总决赛' : (isBo3 ? 'BO3 打满决胜' : '2分焦灼战'));
@@ -61,11 +62,11 @@ export function renderResults(root, db, sub = 'all') {
                 <span class="mono txt-muted">${esc(m.date)}</span>
               </div>
               <div class="feat-match-teams">
-                <div style="text-align:right">${teamChip(ta, { reverse: true, bold: aWin, muted: !aWin, noLink: true, fallback: m.home_label })}</div>
+                <div style="text-align:right">${teamChip(ta, { reverse: true, bold: aWin || !bWin, muted: bWin, noLink: true, fallback: m.home_label })}</div>
                 <div class="match-score-box" style="font-size:17.5px;padding:3px 10px">
-                  <span class="${aWin ? 'txt-good' : 'txt-bad'}">${m.score_a}</span> - <span class="${!aWin ? 'txt-good' : 'txt-bad'}">${m.score_b}</span>
+                  <span class="${aWin ? 'txt-good' : (bWin ? 'txt-bad' : 'txt-strong')}">${m.score_a}</span> - <span class="${bWin ? 'txt-good' : (aWin ? 'txt-bad' : 'txt-strong')}">${m.score_b}</span>
                 </div>
-                <div>${teamChip(tb, { bold: !aWin, muted: aWin, noLink: true, fallback: m.away_label })}</div>
+                <div>${teamChip(tb, { bold: bWin || !aWin, muted: aWin, noLink: true, fallback: m.away_label })}</div>
               </div>
               <div style="display:flex;justify-content:space-between;font-size:12.5px;color:var(--text-muted);padding-top:4px;border-top:1px solid var(--border-light)">
                 <span>${m.mvp ? `单场 MVP：${esc(m.mvp.name)} (${m.mvp.rating.toFixed(2)})` : ''}</span>
@@ -175,18 +176,19 @@ export function renderResults(root, db, sub = 'all') {
           ${list.map(item => {
             const ta = db.teamById.get(item.home_id);
             const tb = db.teamById.get(item.away_id);
-            const aWin = item.winner_id === item.home_id;
+            const aWin = Boolean(item.winner_id) && item.winner_id === item.home_id;
+            const bWin = Boolean(item.winner_id) && item.winner_id === item.away_id;
             return `
               <a href="#/match/${encodeURIComponent(item.match_id)}" class="match-row clickable">
                 <div class="match-time">
                   <div class="mono"><strong>${esc(item.time)}</strong></div>
                   <div>${esc(item.round)}</div>
                 </div>
-                <div class="match-side-a">${teamChip(ta, { reverse: true, bold: aWin, muted: !aWin, noLink: true })}</div>
+                <div class="match-side-a">${teamChip(ta, { reverse: true, bold: aWin || !bWin, muted: bWin, noLink: true })}</div>
                 <div class="match-score-box">
-                  <span class="${aWin ? 'txt-good' : 'txt-bad'}">${item.score_a}</span> - <span class="${!aWin ? 'txt-good' : 'txt-bad'}">${item.score_b}</span>
+                  <span class="${aWin ? 'txt-good' : (bWin ? 'txt-bad' : 'txt-strong')}">${item.score_a}</span> - <span class="${bWin ? 'txt-good' : (aWin ? 'txt-bad' : 'txt-strong')}">${item.score_b}</span>
                 </div>
-                <div class="match-side-b">${teamChip(tb, { bold: !aWin, muted: aWin, noLink: true })}</div>
+                <div class="match-side-b">${teamChip(tb, { bold: bWin || !aWin, muted: aWin, noLink: true })}</div>
                 <div class="match-meta-end">
                   <span class="tag-pill map">${esc(item.map_name)}</span>
                   <span>${item.ruling_badge ? `<span class="txt-t" style="font-weight:700">${esc(item.ruling_badge)}</span>` : (item.mvp ? `MVP ${esc(item.mvp.name)}` : esc(item.bo))}</span>

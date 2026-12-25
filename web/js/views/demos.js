@@ -137,7 +137,8 @@ export function renderDemosPage(root, db) {
           ${rows.map(m => {
             const ta = db.teamById.get(m.home_id);
             const tb = db.teamById.get(m.away_id);
-            const aWin = m.winner_id === m.home_id;
+            const aWin = Boolean(m.winner_id) && m.winner_id === m.home_id;
+            const bWin = Boolean(m.winner_id) && m.winner_id === m.away_id;
             const act = resolveDemoAction(m, tourn);
             const btnText = act.kind === 'local' ? '⬇ 下载' : (act.kind === 'external' || act.kind === 'share' ? '☁ 网盘' : '✉ 索取');
             const btnAttrs = act.kind === 'local' ? 'download' : (act.kind === 'external' || act.kind === 'share' ? 'target="_blank" rel="noopener noreferrer"' : '');
@@ -149,9 +150,9 @@ export function renderDemosPage(root, db) {
                 </td>
                 <td>
                   <a href="#/match/${encodeURIComponent(m.match_id)}" class="inline-link" style="color:var(--text-primary);text-decoration:none">
-                    <span class="${aWin ? 'winner-txt' : 'loser-txt'}">${esc(ta?.name || m.home_label)}</span>
-                    <strong class="mono" style="margin:0 6px"><span class="${aWin ? 'txt-good' : 'txt-bad'}">${m.score_a}</span>:<span class="${!aWin ? 'txt-good' : 'txt-bad'}">${m.score_b}</span></strong>
-                    <span class="${!aWin ? 'winner-txt' : 'loser-txt'}">${esc(tb?.name || m.away_label)}</span>
+                    <span class="${bWin ? 'loser-txt' : 'winner-txt'}">${esc(ta?.name || m.home_label)}</span>
+                    <strong class="mono" style="margin:0 6px"><span class="${aWin ? 'txt-good' : (bWin ? 'txt-bad' : 'txt-strong')}">${m.score_a}</span>:<span class="${bWin ? 'txt-good' : (aWin ? 'txt-bad' : 'txt-strong')}">${m.score_b}</span></strong>
+                    <span class="${aWin ? 'loser-txt' : 'winner-txt'}">${esc(tb?.name || m.away_label)}</span>
                   </a>
                 </td>
                 <td><span class="tag-pill map">${esc(m.map_name)}</span></td>

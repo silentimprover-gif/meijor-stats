@@ -425,7 +425,8 @@ export async function renderMatchDetail(root, db, matchId) {
   const tourn = matchDb.overview.tournament;
   const teamA = teamById.get(match.team_a_id);
   const teamB = teamById.get(match.team_b_id);
-  const aWin = match.winner_id === match.team_a_id;
+  const aWin = Boolean(match.winner_id) && match.winner_id === match.team_a_id;
+  const bWin = Boolean(match.winner_id) && match.winner_id === match.team_b_id;
   const rowsA = match.players[match.team_a_id] || [];
   const rowsB = match.players[match.team_b_id] || [];
   const allRows = [...rowsA, ...rowsB];
@@ -544,16 +545,16 @@ export async function renderMatchDetail(root, db, matchId) {
       <div class="match-hero-main">
         <a href="#/team/${encodeURIComponent(match.team_a_id)}" class="hero-team left">
           <div>
-            <div class="hero-team-name ${aWin ? '' : 'txt-muted'}">${esc(teamA?.name || match.team_a_id)}</div>
+            <div class="hero-team-name ${bWin ? 'txt-muted' : ''}">${esc(teamA?.name || match.team_a_id)}</div>
             <div class="hero-team-sub">领队：${esc(teamA?.captain || '—')} · 教练：${esc(match.coaches?.[match.team_a_id] || '—')}</div>
           </div>
         </a>
 
         <div class="hero-score" style="min-width:154px">
           <div class="hero-score-big">
-            <span class="${aWin ? 'txt-good' : 'txt-bad'}">${match.score_a}</span>
+            <span class="${aWin ? 'txt-good' : (bWin ? 'txt-bad' : 'txt-strong')}">${match.score_a}</span>
             <span class="txt-muted">:</span>
-            <span class="${!aWin ? 'txt-good' : 'txt-bad'}">${match.score_b}</span>
+            <span class="${bWin ? 'txt-good' : (aWin ? 'txt-bad' : 'txt-strong')}">${match.score_b}</span>
           </div>
           <div class="hero-halves mono">(${esc(hsSummary)})</div>
           <div class="txt-muted" style="font-size:12px;margin-top:2px">${isLiveSeries ? 'Live' : 'Match over'} · ${esc(match.bo)}${match.ruling_badge ? ` · <span class="txt-t" style="font-weight:700">${esc(match.ruling_badge)}</span>` : ''}</div>
@@ -562,7 +563,7 @@ export async function renderMatchDetail(root, db, matchId) {
 
         <a href="#/team/${encodeURIComponent(match.team_b_id)}" class="hero-team">
           <div>
-            <div class="hero-team-name ${!aWin ? '' : 'txt-muted'}">${esc(teamB?.name || match.team_b_id)}</div>
+            <div class="hero-team-name ${aWin ? 'txt-muted' : ''}">${esc(teamB?.name || match.team_b_id)}</div>
             <div class="hero-team-sub">领队：${esc(teamB?.captain || '—')} · 教练：${esc(match.coaches?.[match.team_b_id] || '—')}</div>
           </div>
         </a>
