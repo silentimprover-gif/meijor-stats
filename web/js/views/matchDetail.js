@@ -21,6 +21,14 @@ function renderVetoLines(match, teamA, teamB, tourn) {
   // If official 1-7 veto sequence exists in config/tournament.json, render verbatim
   if (Array.isArray(match.veto) && match.veto.length) {
     return match.veto.map((line, i) => {
+      const mPrefix = String(line).match(/^(BAN|PICK|LEFT)\s*[·•:\-]\s*(.+)$/i);
+      if (mPrefix) {
+        const tag = mPrefix[1].toUpperCase();
+        const rest = mPrefix[2];
+        const bCls = tag === 'BAN' ? 'is-ban' : (tag === 'PICK' ? 'is-pick' : 'is-left');
+        const isPick = tag === 'PICK' || tag === 'LEFT';
+        return `<div class="veto-line ${isPick ? 'is-picked' : ''}"><span class="veto-step-num">${i + 1}.</span><span class="veto-badge ${bCls}">${tag}</span><span>${esc(rest)}</span></div>`;
+      }
       const isPick = /picked|left over|选图|决胜图/i.test(line);
       return `<div class="veto-line ${isPick ? 'is-picked' : ''}"><span class="veto-step-num">${i + 1}.</span><span>${esc(line)}</span></div>`;
     }).join('');
@@ -442,7 +450,7 @@ export async function renderMatchDetail(root, db, matchId) {
   const demoAct = hasDemo ? resolveDemoAction(match, tourn) : null;
   const overallRanks = computeTeamOverallRanks(matchDb.teams);
 
-  const mapStripCardsHtml = (isMultiMap ? mapsDetail : [{
+  const playedCardsHtml = (isMultiMap ? mapsDetail : [{
     map_no: 1,
     map: match.map,
     map_name: match.map_name,
@@ -479,6 +487,40 @@ export async function renderMatchDetail(root, db, matchId) {
       </div>
     `;
   }).join('');
+
+  const playedCodes = new Set((mapsDetail || []).map(md => md.map));
+  const upcomingPlannedHtml = (isMultiMap && Array.isArray(match.planned_maps))
+    ? match.planned_maps
+        .filter(pm => !playedCodes.has(pm.map))
+        .map(pm => {
+          const slug = String(pm.map || '').replace('de_', '');
+          const decider = pm.bp_act === 'decider' ? ' · 决胜图' : '';
+          const statusLbl = isLiveSeries
+            ? (pm.bp_act === 'decider' ? '视需要加赛' : '待完赛')
+            : '无需加赛';
+          const pillTxt = isLiveSeries ? 'NEXT' : 'NOT PLAYED';
+          return `
+            <div class="map-strip-card is-unplayed">
+              <div class="map-strip-banner map-${esc(slug)}"><span>Map ${pm.map_no} · ${esc(pm.map_name)}${decider}</span></div>
+              <div class="map-strip-body">
+                <div class="map-strip-side">
+                  <strong class="txt-muted">${esc(teamA?.name)}</strong>
+                  <span class="mono txt-muted" style="font-size:15px">—</span>
+                </div>
+                <div class="map-strip-center">
+                  <span class="map-stats-pill is-muted">${pillTxt}</span>
+                  <div class="txt-muted" style="font-size:11.5px;margin-top:3px">${statusLbl}</div>
+                </div>
+                <div class="map-strip-side right">
+                  <strong class="txt-muted">${esc(teamB?.name)}</strong>
+                  <span class="mono txt-muted" style="font-size:15px">—</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('')
+    : '';
+  const mapStripCardsHtml = playedCardsHtml + upcomingPlannedHtml;
 
   root.innerHTML = `
     <div style="margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">

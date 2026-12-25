@@ -250,7 +250,17 @@
     {"no": 41, "date": "2026-12-30", "time": "18:00", "stage": "playoffs","stage_label": "季军赛",     "round": "3RD",      "group": null, "bo": "BO3", "home": "SF1负者", "away": "SF2负者"},
     {"no": 42, "date": "2026-12-30", "time": "21:00", "stage": "playoffs","stage_label": "总决赛",     "round": "GF",       "group": null, "bo": "BO5", "home": "SF1胜者", "away": "SF2胜者"}
   ],
-  "vetos": {},
+  "vetos": {
+    "m31": [
+      "BAN · 禁用 Nuke（核子危机）",
+      "BAN · 禁用 Cache（死城之谜）",
+      "PICK · 图1 选图 Inferno（炼狱小镇）",
+      "PICK · 图2 选图 Ancient（远古遗迹）",
+      "BAN · 禁用 Dust II（炙热沙城 II）",
+      "BAN · 禁用 Anubis（阿努比斯）",
+      "LEFT · 图3 决胜图 Mirage（荒漠迷城）"
+    ]
+  },
   "demo_links": {},
   "highlight_videos": {},
   "match_overrides": {

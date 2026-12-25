@@ -988,6 +988,34 @@ def main():
         map_label_s = f"{bo_str} · 图1 {base['map_name']}" if len(maps_detail) == 1 else f"{bo_str} ({len(maps_detail)}图)"
         map_zh_s = " · ".join(f"{md['map_name']} {md['score_a']}:{md['score_b']}" for md in maps_detail)
 
+        series_veto = vetos_cfg.get(base["id"]) or None
+        planned_maps = []
+        if isinstance(series_veto, list):
+            for vline in series_veto:
+                vlow = str(vline).lower()
+                is_decider = any(k in vlow for k in ("left", "决胜图", "decider"))
+                is_pick_line = is_decider or any(k in vlow for k in ("pick", "选图"))
+                if not is_pick_line:
+                    continue
+                matched_code = None
+                for mc, ml in map_labels.items():
+                    ml_zh = map_labels_zh.get(mc, "")
+                    if ml.lower() in vlow or (ml_zh and ml_zh in str(vline)) or mc.replace("de_", "") in vlow:
+                        matched_code = mc
+                        break
+                if matched_code and not any(pm["map"] == matched_code for pm in planned_maps):
+                    planned_maps.append({
+                        "map_no": len(planned_maps) + 1,
+                        "map": matched_code,
+                        "map_name": map_labels.get(matched_code, matched_code),
+                        "map_name_zh": map_labels_zh.get(matched_code, matched_code),
+                        "bp_act": "decider" if is_decider else "pick",
+                    })
+            decider_codes = {pm["map"] for pm in planned_maps if pm["bp_act"] == "decider"}
+            for md in maps_detail:
+                if not md.get("bp_act") and md["map"] in decider_codes:
+                    md["bp_act"] = "decider"
+
         enriched_matches.append({
             "id": base["id"],
             "schedule_no": base["schedule_no"],
@@ -1024,9 +1052,10 @@ def main():
             "kill_matrix": km_s_clean,
             "rounds": base["rounds"],
             "maps_detail": maps_detail,
+            "planned_maps": planned_maps or None,
             "demos": demos_list,
             "highlights": series_hl,
-            "veto": vetos_cfg.get(base["id"]) or None,
+            "veto": series_veto,
             "dem_name": base["dem_name"],
             "source_file": base["source_file"],
             "source_size_mb": base["source_size_mb"],
