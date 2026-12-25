@@ -45,7 +45,7 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .topbar-inner {
   max-width: var(--container-w);
   margin: 0 auto;
-  height: 48px;
+  height: 56px;
   display: flex;
   align-items: stretch;
   padding: 0 10px;
@@ -53,15 +53,15 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding-right: 15px;
+  gap: 11px;
+  padding-right: 18px;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
 }
 .brand-mark {
   display: block;
-  width: 30px;
-  height: 30px;
+  width: 40px;
+  height: 40px;
   border-radius: 2px;
   flex-shrink: 0;
   transition: transform 0.14s ease, filter 0.14s ease;
@@ -69,26 +69,14 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .brand:hover .brand-mark {
   filter: brightness(1.08);
 }
-.brand-text {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  line-height: 1;
-}
 .brand-title {
-  font-family: "Bahnschrift", "DIN Alternate", var(--font-sans);
-  font-size: 18px;
-  font-weight: 800;
-  letter-spacing: 1.3px;
+  font-family: "Bahnschrift", "DIN Alternate", "Arial Black", var(--font-sans);
+  font-size: 30px;
+  font-weight: 900;
+  letter-spacing: 1.8px;
   color: #ffffff;
-  line-height: 1.02;
-}
-.brand-sub {
-  font-size: 10.5px;
-  color: #8fa3b8;
-  letter-spacing: 0.5px;
-  display: block;
-  margin-top: 2px;
+  line-height: 1;
+  transform: translateY(1px);
 }
 
 .main-nav {
@@ -446,7 +434,7 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 /* ==================== HLTV CENTER SHEET + LEFT/RIGHT CT & T TAKEOVER WINGS ==================== */
 .side-wing {
   position: fixed;
-  top: 48px;
+  top: 56px;
   bottom: 0;
   width: clamp(118px, calc(50vw - 510px), 340px);
   z-index: 12;
@@ -3345,6 +3333,10 @@ body.theme-day .pp-mate-photo {
   .hltv-stat-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 820px) {
+  .topbar-inner { height: 50px; }
+  .brand { gap: 8px; padding-right: 12px; }
+  .brand-mark { width: 32px; height: 32px; }
+  .brand-title { font-size: 22px; letter-spacing: 1.2px; }
   .hltv-4col, .hltv-stats-layout, .news-grid-resp { grid-template-columns: 1fr !important; }
   .grid-2, .grid-3, .grid-4, .ri-grid { grid-template-columns: 1fr; }
   .hltv-stat-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }

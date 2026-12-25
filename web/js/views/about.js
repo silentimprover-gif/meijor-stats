@@ -39,7 +39,7 @@ MEI Rating 3.0 = Σ (Weight_i × Sub_i)
         <div class="card-h"><h2>非官方声明、知识产权与合规说明</h2><span class="tag-pill direct">合规架构</span></div>
         <div class="card-b prose">
           <h3>1. 非官方与非商业定位</h3>
-          <p><strong>${esc(t.site_brand || '妹JOR 数据台')}（${esc(t.site_brand_en || 'MEIJOR STATS')}）</strong>为 CS2 玩家爱好者独立维护的<strong>第三方、非官方、非商业化</strong>赛事数据统计站。本站与斗鱼直播、亿星传媒（YIXING）及赛事主办方、任何战队或俱乐部均<strong>无隶属、合作、赞助或官方授权关系</strong>。</p>
+          <p><strong>MJTV · ${esc(t.site_brand || '妹JOR 数据台')}</strong>为 CS2 玩家爱好者独立维护的<strong>第三方、非官方、非商业化</strong>赛事数据统计站。本站与斗鱼直播、亿星传媒（YIXING）及赛事主办方、任何战队或俱乐部均<strong>无隶属、合作、赞助或官方授权关系</strong>。</p>
 
           <h3>2. 版权与肖像权零搬运原则</h3>
           <ul>
