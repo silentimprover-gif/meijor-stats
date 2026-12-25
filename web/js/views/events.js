@@ -277,13 +277,27 @@ export function renderEvents(root, db, sub = 'overview') {
         </div>
       `;
     } else {
+      const schedByRound = {};
+      (overview.schedule || []).forEach(sc => {
+        if (sc.stage === 'playin' || sc.stage === 'playoffs') {
+          const rKey = String(sc.round || '').replace(/^S3 · /, '');
+          schedByRound[rKey] = sc;
+        }
+      });
+      const winName = rKey => {
+        const m = schedByRound[rKey];
+        if (!m || m.status !== 'completed' || !m.winner_id || m.series_status === 'live') return null;
+        return teamById.get(m.winner_id)?.name || null;
+      };
       const liveSlots = {
         P1_A: `A3 · ${stA[2]?.name || '待定'}`, P1_B: `B6 · ${stB[5]?.name || '待定'}`,
         P2_A: `B3 · ${stB[2]?.name || '待定'}`, P2_B: `A6 · ${stA[5]?.name || '待定'}`,
         P3_A: `A4 · ${stA[3]?.name || '待定'}`, P3_B: `B5 · ${stB[4]?.name || '待定'}`,
         P4_A: `B4 · ${stB[3]?.name || '待定'}`, P4_B: `A5 · ${stA[4]?.name || '待定'}`,
-        QF1_A: `A1 · ${stA[0]?.name || '待定'}`, QF2_A: `B2 · ${stB[1]?.name || '待定'}`,
-        QF3_A: `B1 · ${stB[0]?.name || '待定'}`, QF4_A: `A2 · ${stA[1]?.name || '待定'}`,
+        QF1_A: `A1 · ${stA[0]?.name || '待定'}`, QF1_B: winName('P4') ? `P4胜 · ${winName('P4')} (待点菜)` : '点菜对手 (P4胜)',
+        QF2_A: `B2 · ${stB[1]?.name || '待定'}`, QF2_B: winName('P1') ? `P1胜 · ${winName('P1')} (待点菜)` : '点菜对手 (P1胜)',
+        QF3_A: `B1 · ${stB[0]?.name || '待定'}`, QF3_B: winName('P3') ? `P3胜 · ${winName('P3')} (待点菜)` : '点菜对手 (P3胜)',
+        QF4_A: `A2 · ${stA[1]?.name || '待定'}`, QF4_B: winName('P2') ? `P2胜 · ${winName('P2')} (待点菜)` : '点菜对手 (P2胜)',
       };
       bodyHtml = `
         <div class="box" style="margin-bottom:10px">
@@ -291,7 +305,7 @@ export function renderEvents(root, db, sub = 'overview') {
             <h2>附加赛 & 八强单败淘汰赛晋级树（实时积分映射）</h2>
             <a href="#/matches/pickem" class="btn primary">手动推演晋级路径 →</a>
           </div>
-          <div class="card-b flush">${renderPlayoffBracketSvg(liveSlots)}</div>
+          <div class="card-b flush">${renderPlayoffBracketSvg(liveSlots, schedByRound)}</div>
         </div>
         <div class="box">
           <div class="card-h"><h3>晋级与「点菜」抽签规则速查</h3></div>
