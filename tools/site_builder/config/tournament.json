@@ -684,7 +684,9 @@
       "group": null,
       "bo": "BO3",
       "home": "B组第3",
-      "away": "A组第6"
+      "away": "A组第6",
+      "home_id": "sft",
+      "away_id": "ndwb"
     },
     {
       "no": 33,
@@ -710,7 +712,9 @@
       "group": null,
       "bo": "BO3",
       "home": "B组第4",
-      "away": "A组第5"
+      "away": "A组第5",
+      "home_id": "jdnn",
+      "away_id": "fchh"
     },
     {
       "no": 35,
