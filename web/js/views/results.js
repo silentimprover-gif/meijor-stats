@@ -81,6 +81,7 @@ export function renderResults(root, db, sub = 'all') {
   }
 
   const maps = db.overview.maps;
+  const hasPlayin = completed.some(m => m.stage === 'playin');
   const hasPlayoffs = completed.some(m => m.stage === 'playoffs');
   root.innerHTML = `
     ${renderSeasonFilterBar(db)}
@@ -110,6 +111,7 @@ export function renderResults(root, db, sub = 'all') {
               <button type="button" class="side-opt is-active" data-grp="all"><span>全部赛果</span></button>
               <button type="button" class="side-opt" data-grp="A"><span>仅 A 组</span></button>
               <button type="button" class="side-opt" data-grp="B"><span>仅 B 组</span></button>
+              ${hasPlayin ? '<button type="button" class="side-opt" data-grp="playin"><span>仅附加赛 (BO3)</span></button>' : ''}
               ${hasPlayoffs ? '<button type="button" class="side-opt" data-grp="playoffs"><span>仅淘汰赛 (BO3)</span></button>' : ''}
             </div>
           </div>
@@ -143,7 +145,9 @@ export function renderResults(root, db, sub = 'all') {
         const matchBo3 = selMapName && String(m.map_name_zh || '').includes(selMapName);
         if (!matchDirect && !matchBo3) return false;
       }
-      if (selGrp === 'playoffs') {
+      if (selGrp === 'playin') {
+        if (m.stage !== 'playin') return false;
+      } else if (selGrp === 'playoffs') {
         if (m.stage !== 'playoffs') return false;
       } else if (selGrp !== 'all' && m.group !== selGrp) {
         return false;

@@ -9,6 +9,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -209,20 +210,55 @@ def resolve_team_id(raw_name: str, alias_to_id: dict) -> str:
     return low
 
 
-def match_schedule_entry(parsed: dict, schedule: list, slot_to_tid: dict, alias_to_id: dict, used_nos: set) -> dict | None:
+def _extract_map_hint(source_file: str) -> tuple[int, bool]:
+    """Extract optional BO3/BO5 map number (1..5) and whether filename indicates Play-In/Playoffs."""
+    src = str(source_file or "")
+    m = re.search(r"(?:bo|map|g|图)\s*([1-5])", src, flags=re.I)
+    if m:
+        return int(m.group(1)), True
+    if re.search(r"附加|入围|淘汰|八强|半决|季军|总决|playin|playoff", src, flags=re.I):
+        return 0, True
+    return 0, False
+
+
+def match_schedule_entry(
+    parsed: dict,
+    schedule: list,
+    slot_to_tid: dict,
+    team_by_id: dict,
+    alias_to_id: dict,
+    used_group_nos: set,
+) -> dict | None:
     raw_teams = list(parsed["teams"].keys())
     if len(raw_teams) < 2:
         return None
     tids = {resolve_team_id(t, alias_to_id) for t in raw_teams}
-    # Prefer matching group schedule where home/away slots match the two teams
-    for sc in schedule:
-        if sc["no"] in used_nos:
-            continue
-        if sc["stage"] == "group":
+    _, is_playoff_hint = _extract_map_hint(parsed.get("source_file", ""))
+    same_group = len({team_by_id.get(tid, {}).get("group") for tid in tids if tid in team_by_id}) == 1
+
+    # 1. Group stage BO1: only when both teams share a group & filename has no BO3/playoff map tag
+    if same_group and not is_playoff_hint:
+        for sc in schedule:
+            if sc["stage"] != "group" or sc["no"] in used_group_nos:
+                continue
             ht = slot_to_tid.get(sc["home"])
             at = slot_to_tid.get(sc["away"])
             if ht and at and {ht, at} == tids:
                 return sc
+
+    # 2. Play-In / Playoffs BO3/BO5: match explicit home_id / away_id (multiple maps share the same schedule no)
+    for sc in schedule:
+        if sc["stage"] == "group":
+            continue
+        hid, aid = sc.get("home_id"), sc.get("away_id")
+        if hid and aid and {hid, aid} == tids:
+            return sc
+
+    # 3. Fallback: match non-group slot by date from source_file (e.g. 2026.12.25)
+    src_date = str(parsed.get("source_file", ""))[:10].replace(".", "-")
+    for sc in schedule:
+        if sc["stage"] != "group" and sc.get("date") == src_date and not (sc.get("home_id") and sc.get("away_id")):
+            return sc
     return None
 
 
@@ -314,12 +350,12 @@ def main():
         return None
 
     # Sort matches chronologically by schedule number (or dem_name fallback)
-    used_nos = set()
-    enriched_matches = []
+    used_group_nos = set()
+    single_maps = []
     for pm in sorted(parsed_matches, key=lambda x: x["dem_name"]):
-        sc = match_schedule_entry(pm, schedule_cfg, slot_to_tid, alias_to_id, used_nos)
-        if sc:
-            used_nos.add(sc["no"])
+        sc = match_schedule_entry(pm, schedule_cfg, slot_to_tid, team_by_id, alias_to_id, used_group_nos)
+        if sc and sc["stage"] == "group":
+            used_group_nos.add(sc["no"])
         raw_t = list(pm["teams"].keys())
         tid_map = {rt: resolve_team_id(rt, alias_to_id) for rt in raw_t}
 
@@ -327,6 +363,9 @@ def main():
         if sc and sc["stage"] == "group":
             ta_id = slot_to_tid[sc["home"]]
             tb_id = slot_to_tid[sc["away"]]
+        elif sc and sc.get("home_id") and sc.get("away_id"):
+            ta_id = sc["home_id"]
+            tb_id = sc["away_id"]
         else:
             tids_sorted = sorted(tid_map.values())
             ta_id, tb_id = tids_sorted[0], tids_sorted[1]
@@ -340,13 +379,14 @@ def main():
         winner_id = ta_id if score_a > score_b else tb_id
         loser_id = tb_id if winner_id == ta_id else ta_id
 
+        map_hint_idx, _ = _extract_map_hint(pm.get("source_file", ""))
         match_id = f"m{sc['no']:02d}" if sc else f"x_{pm['dem_name'].replace('.dem', '')}"
         date_str = sc["date"] if sc else pm.get("source_file", "")[:10].replace(".", "-")
         time_str = sc["time"] if sc else "--:--"
-        stage_key = sc["stage"] if sc else "group"
-        stage_lbl = sc["stage_label"] if sc else "正赛"
+        stage_key = sc["stage"] if sc else "playin"
+        stage_lbl = sc["stage_label"] if sc else "附加晋级赛"
         round_lbl = sc["round"] if sc else "附加记录"
-        group_lbl = sc["group"] if sc else team_by_id.get(ta_id, {}).get("group")
+        group_lbl = sc["group"] if sc else None
 
         # Half scores mapped to team_a / team_b
         hs_clean = {}
@@ -709,9 +749,10 @@ def main():
             ruling_badge = str(ov_m.get("ruling_badge", "") or "")
             ruling_note = str(ov_m.get("ruling_note", "") or "")
 
-        enriched_matches.append({
+        single_maps.append({
             "id": match_id,
             "schedule_no": sc["no"] if sc else 999,
+            "map_hint_idx": map_hint_idx,
             "date": date_str,
             "time": time_str,
             "stage": stage_key,
@@ -752,6 +793,244 @@ def main():
             "source_file": pm.get("source_file", ""),
             "source_size_mb": round(pm.get("source_size", 0) / (1024 * 1024), 1),
             "demo_url": demo_links_cfg.get(match_id, ""),
+            "series_status": "completed",
+        })
+
+    # Merge BO3 / BO5 Play-In & Playoff series sharing the same schedule_no into unified series objects
+    grouped_series = defaultdict(list)
+    for sm in single_maps:
+        gkey = (sm["schedule_no"], sm["id"]) if sm["schedule_no"] < 999 else (999, sm["dem_name"])
+        grouped_series[gkey].append(sm)
+
+    enriched_matches = []
+    for _, sm_list in grouped_series.items():
+        if len(sm_list) == 1 and sm_list[0]["bo"] == "BO1":
+            enriched_matches.append(sm_list[0])
+            continue
+
+        sm_list.sort(key=lambda x: (x["map_hint_idx"] or 99, x["dem_name"]))
+        base = sm_list[0]
+        ta_id, tb_id = base["team_a_id"], base["team_b_id"]
+        bo_str = base["bo"]
+        win_need = 3 if bo_str == "BO5" else (2 if bo_str == "BO3" else 1)
+
+        maps_detail = []
+        demos_list = []
+        series_tact = {
+            ta_id: {k: 0 for k in base["tactics"][ta_id]},
+            tb_id: {k: 0 for k in base["tactics"][tb_id]},
+        }
+        series_km = defaultdict(lambda: defaultdict(lambda: [0, 0]))
+        series_hl = []
+        series_p_raw = {ta_id: {}, tb_id: {}}
+
+        int_pflds = [
+            "rounds", "t_rounds", "ct_rounds", "kills", "t_kills", "ct_kills",
+            "deaths", "t_deaths", "ct_deaths", "assists", "t_assists", "ct_assists",
+            "flash_assists", "hs_kills", "damage", "t_damage", "ct_damage", "util_damage",
+            "opening_kills", "opening_deaths", "t_ok", "t_od", "ct_ok", "ct_od",
+            "awp_kills", "trade_kills", "traded_deaths",
+            "clutches_won", "t_clutches_won", "ct_clutches_won", "clutches_att",
+            "clutch_1v1", "clutch_1v2", "clutch_1v3", "clutch_1v4", "clutch_1v5",
+            "k2", "k3", "k4", "k5", "mk_rounds", "t_mk_rounds", "ct_mk_rounds",
+            "kast_rounds", "t_kast_rounds", "ct_kast_rounds",
+            "smokes", "flashes", "mollies", "hes",
+        ]
+        flt_pflds = [
+            "eco_kills", "t_eco_kills", "ct_eco_kills",
+            "eco_deaths", "t_eco_deaths", "ct_eco_deaths",
+            "eco_damage", "t_eco_damage", "ct_eco_damage",
+            "eco_kast", "t_eco_kast", "ct_eco_kast",
+            "eco_mk_rounds", "t_eco_mk_rounds", "ct_eco_mk_rounds",
+            "eco_mk_pts", "t_eco_mk_pts", "ct_eco_mk_pts",
+            "swing_sum", "t_swing_sum", "ct_swing_sum",
+        ]
+
+        for m_idx, sm in enumerate(sm_list, 1):
+            maps_detail.append({
+                "map_no": m_idx,
+                "map": sm["map"],
+                "map_name": sm["map_name"],
+                "map_name_zh": sm["map_name_zh"],
+                "bp_act": "",
+                "score_a": sm["score_a"],
+                "score_b": sm["score_b"],
+                "winner_id": sm["winner_id"],
+                "total_rounds": sm["total_rounds"],
+                "half_scores": sm["half_scores"],
+                "rounds": sm["rounds"],
+                "players": sm["players"],
+                "kill_matrix": sm["kill_matrix"],
+                "dem_name": sm["dem_name"],
+                "source_file": sm["source_file"],
+                "source_size_mb": sm["source_size_mb"],
+            })
+            demos_list.append({
+                "map_no": m_idx,
+                "map_name": sm["map_name"],
+                "dem_name": sm["dem_name"],
+                "source_file": sm["source_file"],
+                "source_size_mb": sm["source_size_mb"],
+            })
+            for tid in (ta_id, tb_id):
+                for tk, tv in sm["tactics"][tid].items():
+                    series_tact[tid][tk] += tv
+                for pr in sm["players"][tid]:
+                    pid = pr["id"]
+                    raw = pr["raw_stats"]
+                    if pid not in series_p_raw[tid]:
+                        series_p_raw[tid][pid] = {
+                            "id": pid, "steamid": pr["steamid"], "avatar": pr.get("avatar"),
+                            "name": pr["name"], "team_id": tid, "weapons": Counter(),
+                            **{f: 0 for f in int_pflds}, **{f: 0.0 for f in flt_pflds},
+                        }
+                    acc = series_p_raw[tid][pid]
+                    for f in int_pflds:
+                        acc[f] += int(raw.get(f, 0))
+                    for f in flt_pflds:
+                        acc[f] += float(raw.get(f, 0.0))
+                    for wpn, cnt in raw.get("weapons", {}).items():
+                        acc["weapons"][wpn] += cnt
+            for pid_a, opp_d in sm["kill_matrix"].items():
+                for pid_b, (ab, ba) in opp_d.items():
+                    series_km[pid_a][pid_b][0] += ab
+                    series_km[pid_a][pid_b][1] += ba
+            for hl in sm["highlights"]:
+                hl_copy = dict(hl)
+                hl_copy["id"] = f"{base['id']}_m{m_idx}_r{hl['round']}_{hl['player_id']}"
+                hl_copy["map_no"] = m_idx
+                hl_copy["map_name"] = sm["map_name"]
+                series_hl.append(hl_copy)
+
+        series_players = {ta_id: [], tb_id: []}
+        for tid in (ta_id, tb_id):
+            for pid, acc in series_p_raw[tid].items():
+                rmet = compute_mei_rating_3(
+                    rounds=acc["rounds"], kills=acc["kills"], deaths=acc["deaths"], assists=acc["assists"],
+                    damage=acc["damage"], kast_rounds=acc["kast_rounds"], swing_sum=acc["swing_sum"],
+                    eco_kills=acc["eco_kills"], eco_deaths=acc["eco_deaths"],
+                    eco_damage=acc["eco_damage"], eco_kast=acc["eco_kast"],
+                    mk_rounds=acc["mk_rounds"], eco_mk_rounds=acc["eco_mk_rounds"], eco_mk_pts=acc["eco_mk_pts"],
+                    side="ALL", t_rounds=acc["t_rounds"], ct_rounds=acc["ct_rounds"],
+                )
+                t_met = compute_mei_rating_3(
+                    rounds=acc["t_rounds"], kills=acc["t_kills"], deaths=acc["t_deaths"], assists=acc["t_assists"],
+                    damage=acc["t_damage"], kast_rounds=acc["t_kast_rounds"], swing_sum=acc["t_swing_sum"],
+                    eco_kills=acc["t_eco_kills"], eco_deaths=acc["t_eco_deaths"],
+                    eco_damage=acc["t_eco_damage"], eco_kast=acc["t_eco_kast"],
+                    mk_rounds=acc["t_mk_rounds"], eco_mk_rounds=acc["t_eco_mk_rounds"], eco_mk_pts=acc["t_eco_mk_pts"],
+                    side="T", t_rounds=acc["t_rounds"], ct_rounds=0,
+                )
+                ct_met = compute_mei_rating_3(
+                    rounds=acc["ct_rounds"], kills=acc["ct_kills"], deaths=acc["ct_deaths"], assists=acc["ct_assists"],
+                    damage=acc["ct_damage"], kast_rounds=acc["ct_kast_rounds"], swing_sum=acc["ct_swing_sum"],
+                    eco_kills=acc["ct_eco_kills"], eco_deaths=acc["ct_eco_deaths"],
+                    eco_damage=acc["ct_eco_damage"], eco_kast=acc["ct_eco_kast"],
+                    mk_rounds=acc["ct_mk_rounds"], eco_mk_rounds=acc["ct_eco_mk_rounds"], eco_mk_pts=acc["ct_eco_mk_pts"],
+                    side="CT", t_rounds=0, ct_rounds=acc["ct_rounds"],
+                )
+                acc_raw = dict(acc)
+                acc_raw["weapons"] = dict(acc["weapons"].most_common(8))
+                series_players[tid].append({
+                    "id": pid, "steamid": acc["steamid"], "avatar": acc["avatar"],
+                    "name": acc["name"], "team_id": tid,
+                    "rounds": acc["rounds"], "t_rounds": acc["t_rounds"], "ct_rounds": acc["ct_rounds"],
+                    "kills": acc["kills"], "deaths": acc["deaths"], "diff": acc["kills"] - acc["deaths"],
+                    "assists": acc["assists"], "flash_assists": acc["flash_assists"],
+                    "hs_kills": acc["hs_kills"],
+                    "hs_pct": round((acc["hs_kills"] / acc["kills"] * 100.0) if acc["kills"] > 0 else 0.0, 1),
+                    "damage": acc["damage"], "adr": rmet["adr"], "kast": rmet["kast"], "kd": rmet["kd"],
+                    "impact": rmet["impact"], "swing": rmet["swing"],
+                    "rating": rmet["rating"], "t_rating": t_met["rating"], "ct_rating": ct_met["rating"],
+                    "eco": rmet["eco"], "sub_ratings": rmet["sub_ratings"],
+                    "sides": {
+                        "T": {
+                            "rounds": acc["t_rounds"], "kills": acc["t_kills"], "deaths": acc["t_deaths"],
+                            "diff": acc["t_kills"] - acc["t_deaths"], "assists": acc["t_assists"],
+                            "adr": t_met["adr"], "kast": t_met["kast"], "swing": t_met["swing"], "rating": t_met["rating"],
+                            "eco": t_met["eco"], "ok": acc["t_ok"], "od": acc["t_od"],
+                        },
+                        "CT": {
+                            "rounds": acc["ct_rounds"], "kills": acc["ct_kills"], "deaths": acc["ct_deaths"],
+                            "diff": acc["ct_kills"] - acc["ct_deaths"], "assists": acc["ct_assists"],
+                            "adr": ct_met["adr"], "kast": ct_met["kast"], "swing": ct_met["swing"], "rating": ct_met["rating"],
+                            "eco": ct_met["eco"], "ok": acc["ct_ok"], "od": acc["ct_od"],
+                        },
+                    },
+                    "util_damage": acc["util_damage"],
+                    "ud_per_round": round(acc["util_damage"] / max(1, acc["rounds"]), 1),
+                    "opening_kills": acc["opening_kills"], "opening_deaths": acc["opening_deaths"],
+                    "fk_diff": acc["opening_kills"] - acc["opening_deaths"],
+                    "awp_kills": acc["awp_kills"], "trade_kills": acc["trade_kills"], "traded_deaths": acc["traded_deaths"],
+                    "clutches_won": acc["clutches_won"], "clutches_att": acc["clutches_att"],
+                    "k2": acc["k2"], "k3": acc["k3"], "k4": acc["k4"], "k5": acc["k5"],
+                    "smokes": acc["smokes"], "flashes": acc["flashes"], "mollies": acc["mollies"], "hes": acc["hes"],
+                    "weapons": acc_raw["weapons"],
+                    "raw_stats": acc_raw,
+                })
+            series_players[tid].sort(key=lambda r: (-r["rating"], -r["kills"]))
+
+        s_score_a = sum(1 for md in maps_detail if md["winner_id"] == ta_id)
+        s_score_b = sum(1 for md in maps_detail if md["winner_id"] == tb_id)
+        s_done = max(s_score_a, s_score_b) >= win_need
+        if s_score_a > s_score_b:
+            s_win, s_lose = ta_id, tb_id
+        elif s_score_b > s_score_a:
+            s_win, s_lose = tb_id, ta_id
+        else:
+            s_win, s_lose = None, None
+
+        mvp_pool = series_players.get(s_win) if s_win else (series_players[ta_id] + series_players[tb_id])
+        mvp_s = sorted(mvp_pool, key=lambda r: (-r["rating"], -r["kills"]))[0] if mvp_pool else None
+        km_s_clean = {pa: dict(pb_d) for pa, pb_d in series_km.items()}
+        series_hl.sort(key=lambda x: (-x["kills"], -int(bool(x["video_url"])), -int(x["is_clutch"]), x.get("map_no", 1), x["round"]))
+
+        map_label_s = f"{bo_str} · 图1 {base['map_name']}" if len(maps_detail) == 1 else f"{bo_str} ({len(maps_detail)}图)"
+        map_zh_s = " · ".join(f"{md['map_name']} {md['score_a']}:{md['score_b']}" for md in maps_detail)
+
+        enriched_matches.append({
+            "id": base["id"],
+            "schedule_no": base["schedule_no"],
+            "date": base["date"],
+            "time": base["time"],
+            "stage": base["stage"],
+            "stage_label": base["stage_label"],
+            "round_label": base["round_label"],
+            "group": base["group"],
+            "bo": bo_str,
+            "map": base["map"],
+            "map_name": map_label_s,
+            "map_name_zh": map_zh_s,
+            "total_rounds": sum(md["total_rounds"] for md in maps_detail),
+            "team_a_id": ta_id,
+            "team_b_id": tb_id,
+            "score_a": s_score_a,
+            "score_b": s_score_b,
+            "raw_score_a": None,
+            "raw_score_b": None,
+            "ruling_badge": None if s_done else f"进行中 · 图{len(maps_detail)}完赛",
+            "ruling_note": None,
+            "series_status": "completed" if s_done else "live",
+            "winner_id": s_win,
+            "loser_id": s_lose,
+            "half_scores": base["half_scores"],
+            "coaches": base["coaches"],
+            "mvp": {
+                "id": mvp_s["id"], "name": mvp_s["name"], "avatar": mvp_s.get("avatar"),
+                "team_id": mvp_s["team_id"], "rating": mvp_s["rating"],
+            } if mvp_s else None,
+            "players": series_players,
+            "tactics": series_tact,
+            "kill_matrix": km_s_clean,
+            "rounds": base["rounds"],
+            "maps_detail": maps_detail,
+            "demos": demos_list,
+            "highlights": series_hl,
+            "veto": vetos_cfg.get(base["id"]) or None,
+            "dem_name": base["dem_name"],
+            "source_file": base["source_file"],
+            "source_size_mb": base["source_size_mb"],
+            "demo_url": demo_links_cfg.get(base["id"], ""),
         })
 
     enriched_matches.sort(key=lambda m: (m["schedule_no"], m["date"], m["time"], m["id"]))
@@ -763,6 +1042,8 @@ def main():
             **t,
             "played": 0, "wins": 0, "losses": 0, "pts": 0,
             "rf": 0, "ra": 0, "rd": 0,
+            "group_played": 0, "group_wins": 0, "group_losses": 0, "group_pts": 0,
+            "group_rf": 0, "group_ra": 0, "group_rd": 0,
             "t_r": 0, "t_w": 0, "ct_r": 0, "ct_w": 0,
             "pistol_r": 0, "pistol_w": 0,
             "t_def_r": 0, "t_def_w": 0, "t_set_r": 0, "t_set_w": 0, "t_frc_r": 0, "t_frc_w": 0,
@@ -784,31 +1065,52 @@ def main():
 
     for m in enriched_matches:
         ta, tb = m["team_a_id"], m["team_b_id"]
-        for tid, opp, rf, ra in [(ta, tb, m["score_a"], m["score_b"]), (tb, ta, m["score_b"], m["score_a"])]:
+        sub_maps = m.get("maps_detail") or [{
+            "map": m["map"], "score_a": m["score_a"], "score_b": m["score_b"],
+            "winner_id": m["winner_id"], "players": m["players"], "rounds": m["rounds"],
+        }]
+        s_done = m.get("series_status", "completed") == "completed"
+        series_rf_a = sum(md["score_a"] for md in sub_maps)
+        series_rf_b = sum(md["score_b"] for md in sub_maps)
+        for tid, opp, won_series, rf_tot, ra_tot in [
+            (ta, tb, m["winner_id"] == ta, series_rf_a, series_rf_b),
+            (tb, ta, m["winner_id"] == tb, series_rf_b, series_rf_a),
+        ]:
             if tid not in team_agg:
                 continue
             tg = team_agg[tid]
-            tg["played"] += 1
-            won = rf > ra
-            if won:
-                tg["wins"] += 1
-                if m["stage"] == "group":
-                    tg["pts"] += 3
-            else:
-                tg["losses"] += 1
-            tg["rf"] += rf
-            tg["ra"] += ra
+            if s_done:
+                tg["played"] += 1
+                if won_series:
+                    tg["wins"] += 1
+                else:
+                    tg["losses"] += 1
+            tg["rf"] += rf_tot
+            tg["ra"] += ra_tot
             tg["rd"] = tg["rf"] - tg["ra"]
             if m["stage"] == "group":
-                tg["h2h"][opp] = tg["h2h"].get(opp, 0) + (1 if won else -1)
-                tg["h2h_rd"][opp] = tg["h2h_rd"].get(opp, 0) + (rf - ra)
-                tg["h2h_rf"][opp] = tg["h2h_rf"].get(opp, 0) + rf
-            mp_rec = tg["maps"][m["map"]]
-            mp_rec["played"] += 1
-            if won:
-                mp_rec["wins"] += 1
-            mp_rec["rf"] += rf
-            mp_rec["ra"] += ra
+                tg["group_played"] += 1
+                if won_series:
+                    tg["group_wins"] += 1
+                    tg["group_pts"] += 3
+                    tg["pts"] += 3
+                else:
+                    tg["group_losses"] += 1
+                tg["group_rf"] += rf_tot
+                tg["group_ra"] += ra_tot
+                tg["group_rd"] = tg["group_rf"] - tg["group_ra"]
+                tg["h2h"][opp] = tg["h2h"].get(opp, 0) + (1 if won_series else -1)
+                tg["h2h_rd"][opp] = tg["h2h_rd"].get(opp, 0) + (rf_tot - ra_tot)
+                tg["h2h_rf"][opp] = tg["h2h_rf"].get(opp, 0) + rf_tot
+            for md in sub_maps:
+                m_rf = md["score_a"] if tid == ta else md["score_b"]
+                m_ra = md["score_b"] if tid == ta else md["score_a"]
+                mp_rec = tg["maps"][md["map"]]
+                mp_rec["played"] += 1
+                if md["winner_id"] == tid:
+                    mp_rec["wins"] += 1
+                mp_rec["rf"] += m_rf
+                mp_rec["ra"] += m_ra
             tg["match_ids"].append(m["id"])
 
             tc = m["tactics"][tid]
@@ -875,7 +1177,7 @@ def main():
                 pa["name"] = pr["name"]
                 pa["team_id"] = tid
                 pa["matches"] += 1
-                if won:
+                if won_series:
                     pa["wins"] += 1
                 for fld in [
                     "rounds", "t_rounds", "ct_rounds", "kills", "t_kills", "ct_kills",
@@ -902,28 +1204,34 @@ def main():
                     pa[ffld] += float(raw.get(ffld, 0.0))
                 for wpn, cnt in raw.get("weapons", {}).items():
                     pa["weapons"][wpn] += cnt
-                pm_rec = pa["maps"][m["map"]]
-                pm_rec["matches"] += 1
-                if won:
-                    pm_rec["wins"] += 1
-                for mfld in [
-                    "rounds", "t_rounds", "ct_rounds", "kills", "deaths", "assists",
-                    "damage", "kast_rounds", "opening_kills", "opening_deaths", "clutches_won", "mk_rounds",
-                ]:
-                    pm_rec[mfld] += int(raw.get(mfld, 0))
-                for mffld in [
-                    "swing_sum", "eco_kills", "eco_deaths", "eco_damage",
-                    "eco_kast", "eco_mk_rounds", "eco_mk_pts",
-                ]:
-                    pm_rec[mffld] += float(raw.get(mffld, 0.0))
+                for md in sub_maps:
+                    md_pr = next((x for x in md["players"].get(tid, []) if x["id"] == pid), None)
+                    if not md_pr:
+                        continue
+                    md_raw = md_pr["raw_stats"]
+                    pm_rec = pa["maps"][md["map"]]
+                    pm_rec["matches"] += 1
+                    if md["winner_id"] == tid:
+                        pm_rec["wins"] += 1
+                    for mfld in [
+                        "rounds", "t_rounds", "ct_rounds", "kills", "deaths", "assists",
+                        "damage", "kast_rounds", "opening_kills", "opening_deaths", "clutches_won", "mk_rounds",
+                    ]:
+                        pm_rec[mfld] += int(md_raw.get(mfld, 0))
+                    for mffld in [
+                        "swing_sum", "eco_kills", "eco_deaths", "eco_damage",
+                        "eco_kast", "eco_mk_rounds", "eco_mk_pts",
+                    ]:
+                        pm_rec[mffld] += float(md_raw.get(mffld, 0.0))
+                hist_sc = f"{m['score_a']}:{m['score_b']}" if tid == ta else f"{m['score_b']}:{m['score_a']}"
                 pa["history"].append({
                     "match_id": m["id"],
                     "date": m["date"],
                     "map": m["map"],
                     "map_name": m["map_name"],
                     "opp_id": opp,
-                    "score": f"{rf}:{ra}",
-                    "won": won,
+                    "score": hist_sc,
+                    "won": won_series,
                     "kills": pr["kills"],
                     "deaths": pr["deaths"],
                     "adr": pr["adr"],
@@ -1106,6 +1414,13 @@ def main():
             "rf": tg["rf"],
             "ra": tg["ra"],
             "rd": tg["rd"],
+            "group_played": tg["group_played"],
+            "group_wins": tg["group_wins"],
+            "group_losses": tg["group_losses"],
+            "group_pts": tg["group_pts"],
+            "group_rf": tg["group_rf"],
+            "group_ra": tg["group_ra"],
+            "group_rd": tg["group_rd"],
             "avg_rating": avg_rating,
             "kd": round(tg["kills"] / max(1, tg["deaths"]), 2),
             "trade_pct": pct(tg["traded_deaths"], tg["deaths"]),
@@ -1159,11 +1474,11 @@ def main():
                     for k in sorted(sub_groups.keys(), reverse=True):
                         out.extend(resolve_h2h_tie(sub_groups[k]))
                     return out
-            return sorted(bucket, key=lambda t: (-t["rf"], -t["avg_rating"], t["slot"]))
+            return sorted(bucket, key=lambda t: (-t["group_rf"], -t["avg_rating"], t["slot"]))
 
         pts_rd_buckets = defaultdict(list)
         for t in g_list:
-            pts_rd_buckets[(t["pts"], t["rd"])].append(t)
+            pts_rd_buckets[(t["group_pts"], t["group_rd"])].append(t)
         ranked = []
         for key in sorted(pts_rd_buckets.keys(), reverse=True):
             ranked.extend(resolve_h2h_tie(pts_rd_buckets[key]))
@@ -1186,13 +1501,13 @@ def main():
                 "tag": t["tag"],
                 "color": t["color"],
                 "captain": t["captain"],
-                "played": t["played"],
-                "wins": t["wins"],
-                "losses": t["losses"],
-                "pts": t["pts"],
-                "rf": t["rf"],
-                "ra": t["ra"],
-                "rd": t["rd"],
+                "played": t["group_played"],
+                "wins": t["group_wins"],
+                "losses": t["group_losses"],
+                "pts": t["group_pts"],
+                "rf": t["group_rf"],
+                "ra": t["group_ra"],
+                "rd": t["group_rd"],
             })
 
     # Map played matches onto full 42-match schedule
@@ -1213,8 +1528,8 @@ def main():
             home_tid = slot_to_tid.get(sc["home"])
             away_tid = slot_to_tid.get(sc["away"])
         else:
-            home_tid = seed_to_tid.get(sc["home"])
-            away_tid = seed_to_tid.get(sc["away"])
+            home_tid = sc.get("home_id") or (pm["team_a_id"] if pm else seed_to_tid.get(sc["home"]))
+            away_tid = sc.get("away_id") or (pm["team_b_id"] if pm else seed_to_tid.get(sc["away"]))
         entry = {
             "no": sc["no"],
             "date": sc["date"],
@@ -1232,8 +1547,10 @@ def main():
             "match_id": pm["id"] if pm else None,
             "map": pm["map"] if pm else None,
             "map_name": pm["map_name"] if pm else None,
+            "map_name_zh": pm["map_name_zh"] if pm else None,
             "score_a": pm["score_a"] if pm else None,
             "score_b": pm["score_b"] if pm else None,
+            "series_status": pm.get("series_status") if pm else None,
             "ruling_badge": pm.get("ruling_badge") if pm else None,
             "winner_id": pm["winner_id"] if pm else None,
             "mvp": pm["mvp"] if pm else None,
@@ -1267,46 +1584,48 @@ def main():
             global_weapons[w["weapon"]] += w["kills"]
 
     for m in enriched_matches:
-        ms = map_summary[m["map"]]
-        ms["matches"] += 1
-        for rd in m["rounds"]:
-            ms["rounds"] += 1
-            total_rounds_all += 1
-            t_won = (rd["winner_side"] == "T")
-            if t_won:
-                ms["t_wins"] += 1
-                total_t_wins += 1
-            else:
-                ms["ct_wins"] += 1
-                total_ct_wins += 1
-            ms["t_ud"] += rd["t_ud"]
-            ms["ct_ud"] += rd["ct_ud"]
-            if rd["t_bucket"] == "Pistol":
-                ms["pistol_r"] += 1
+        sub_maps = m.get("maps_detail") or [{"map": m["map"], "rounds": m["rounds"]}]
+        for sm in sub_maps:
+            ms = map_summary[sm["map"]]
+            ms["matches"] += 1
+            for rd in sm["rounds"]:
+                ms["rounds"] += 1
+                total_rounds_all += 1
+                t_won = (rd["winner_side"] == "T")
                 if t_won:
-                    ms["pistol_t_w"] += 1
+                    ms["t_wins"] += 1
+                    total_t_wins += 1
                 else:
-                    ms["pistol_ct_w"] += 1
-            if rd["plant_site"] == "A":
-                ms["plant_a"] += 1
-                if t_won:
-                    ms["plant_a_t_w"] += 1
-            elif rd["plant_site"] == "B":
-                ms["plant_b"] += 1
-                if t_won:
-                    ms["plant_b_t_w"] += 1
+                    ms["ct_wins"] += 1
+                    total_ct_wins += 1
+                ms["t_ud"] += rd["t_ud"]
+                ms["ct_ud"] += rd["ct_ud"]
+                if rd["t_bucket"] == "Pistol":
+                    ms["pistol_r"] += 1
+                    if t_won:
+                        ms["pistol_t_w"] += 1
+                    else:
+                        ms["pistol_ct_w"] += 1
+                if rd["plant_site"] == "A":
+                    ms["plant_a"] += 1
+                    if t_won:
+                        ms["plant_a_t_w"] += 1
+                elif rd["plant_site"] == "B":
+                    ms["plant_b"] += 1
+                    if t_won:
+                        ms["plant_b_t_w"] += 1
 
-            ms["t_buckets"][rd["t_bucket"]][1] += 1
-            global_tactics["T"][rd["t_bucket"]][1] += 1
-            if t_won:
-                ms["t_buckets"][rd["t_bucket"]][0] += 1
-                global_tactics["T"][rd["t_bucket"]][0] += 1
+                ms["t_buckets"][rd["t_bucket"]][1] += 1
+                global_tactics["T"][rd["t_bucket"]][1] += 1
+                if t_won:
+                    ms["t_buckets"][rd["t_bucket"]][0] += 1
+                    global_tactics["T"][rd["t_bucket"]][0] += 1
 
-            ms["ct_buckets"][rd["ct_bucket"]][1] += 1
-            global_tactics["CT"][rd["ct_bucket"]][1] += 1
-            if not t_won:
-                ms["ct_buckets"][rd["ct_bucket"]][0] += 1
-                global_tactics["CT"][rd["ct_bucket"]][0] += 1
+                ms["ct_buckets"][rd["ct_bucket"]][1] += 1
+                global_tactics["CT"][rd["ct_bucket"]][1] += 1
+                if not t_won:
+                    ms["ct_buckets"][rd["ct_bucket"]][0] += 1
+                    global_tactics["CT"][rd["ct_bucket"]][0] += 1
 
     def fmt_buckets(bdict):
         res = {}
@@ -1401,21 +1720,45 @@ def main():
         nd = upcoming_sched[0]["date"]
         day_u = [s for s in upcoming_sched if s["date"] == nd]
         marquee = next((s for s in day_u if s["round"] in ("A组第11场", "A组第7场")), day_u[0])
-        day_num = 3 if nd == "2026-12-24" else 2
+        u_stage = marquee.get("stage", "group")
+        u_bo = marquee.get("bo", "BO1")
+        if u_stage == "playin":
+            pv_title = f"{nd[5:]} 附加晋级赛前瞻：{marquee['home_label']} vs {marquee['away_label']} 等 {len(day_u)} 场 {u_bo} 晋级生死战"
+            pv_summary = f"{nd} 安排 {len(day_u)} 场 {u_bo} 附加晋级赛对决，A/B 组第 3–6 名跨组单败淘汰争夺最后 4 张八强门票。"
+            pv_tags = ["赛程前瞻", "附加晋级赛", f"{len(day_u)}场{u_bo}"]
+            pv_paras = [
+                f"2026 鱼姚妹JOR S3 附加晋级赛将于 {nd} {marquee['time']} 继续展开，当日待赛共 {len(day_u)} 场 {u_bo} 跨组对决。",
+                f"焦点对阵包括 {marquee['time']} 的 {marquee['round']}：{marquee['home_label']} vs {marquee['away_label']}，胜者将锁定八强淘汰赛席位，负者遗憾止步。",
+                "附加赛决出全部 4 支晋级战队后，小组前二（Fired Up、玩赖的、PLMM、胡闹幼稚园）将通过 Roll 点“点菜”挑选各自八强对手。",
+            ]
+        elif u_stage == "playoffs":
+            pv_title = f"{nd[5:]} {marquee['stage_label']}前瞻：{marquee['home_label']} vs {marquee['away_label']} 领衔 {len(day_u)} 场 {u_bo} 淘汰战"
+            pv_summary = f"{nd} 迎来 {len(day_u)} 场 {marquee['stage_label']}（{u_bo}）关键淘汰赛对决。"
+            pv_tags = ["赛程前瞻", marquee["stage_label"], f"{len(day_u)}场{u_bo}"]
+            pv_paras = [
+                f"2026 鱼姚妹JOR S3 {marquee['stage_label']}将于 {nd} {marquee['time']} 打响，当日共安排 {len(day_u)} 场 {u_bo} 对决。",
+                f"焦点战为 {marquee['round']}：{marquee['home_label']} vs {marquee['away_label']}，完整淘汰赛对阵树可在「赛事活动 → 对阵与淘汰赛树」查看。",
+            ]
+        else:
+            day_num = 3 if nd == "2026-12-24" else 2
+            pv_title = f"{nd[5:]} 小组赛 Day {day_num} 前瞻：{marquee['home_label']} vs {marquee['away_label']} 领衔 {len(day_u)} 场收官激战"
+            pv_summary = f"{nd} 共安排 {len(day_u)} 场 BO1 小组赛收官轮对决，A、B 两组前二直晋八强与点菜权归属将全面揭晓。"
+            pv_tags = ["赛程前瞻", "小组赛", f"{len(day_u)}场BO1"]
+            pv_paras = [
+                f"2026 鱼姚妹JOR S3 小组赛将于 {nd} 18:00 继续开战，本日共安排 {len(day_u)} 场 BO1 单循环对决。",
+                f"焦点战包括 {marquee['time']} 的 {marquee['home_label']} vs {marquee['away_label']}，各支战队将围绕小组前二直晋名额与附加赛顺位展开冲刺。",
+                "净胜回合差与同分胜负关系（H2H）将在收官日决定最终排名。完整赛程与模拟推演可在「比赛」与「作业模拟」板块查看。",
+            ]
         news_articles.append({
             "id": f"preview-{nd}",
             "date": nd,
             "category": "preview",
             "category_label": "赛程前瞻",
-            "title": f"{nd[5:]} 小组赛 Day {day_num} 前瞻：{marquee['home_label']} vs {marquee['away_label']} 领衔 {len(day_u)} 场收官激战",
-            "summary": f"{nd} 共安排 {len(day_u)} 场 BO1 小组赛收官轮对决，A、B 两组前二直晋八强与点菜权归属将全面揭晓。",
+            "title": pv_title,
+            "summary": pv_summary,
             "match_id": None,
-            "tags": ["赛程前瞻", "小组赛", f"{len(day_u)}场BO1"],
-            "paragraphs": [
-                f"2026 鱼姚妹JOR S3 小组赛将于 {nd} 18:00 继续开战，本日共安排 {len(day_u)} 场 BO1 单循环对决。",
-                f"焦点战包括 {marquee['time']} 的 {marquee['home_label']} vs {marquee['away_label']}，各支战队将围绕小组前二直晋名额与附加赛顺位展开冲刺。",
-                "净胜回合差与同分胜负关系（H2H）将在收官日决定最终排名。完整赛程与模拟推演可在「比赛」与「作业模拟」板块查看。",
-            ],
+            "tags": pv_tags,
+            "paragraphs": pv_paras,
         })
 
     if enriched_matches:
@@ -1446,27 +1789,38 @@ def main():
     for m in sorted(enriched_matches, key=lambda x: (x["date"], x["total_rounds"], x["schedule_no"]), reverse=True):
         ta = team_by_id.get(m["team_a_id"], {"name": m["team_a_id"]})
         tb = team_by_id.get(m["team_b_id"], {"name": m["team_b_id"]})
-        a_win = m["winner_id"] == m["team_a_id"]
+        is_live = m.get("series_status") == "live"
+        is_bo_series = m.get("bo") not in (None, "BO1")
+        a_win = (m["winner_id"] == m["team_a_id"]) if m["winner_id"] else (m["score_a"] >= m["score_b"])
+        w_id = m["team_a_id"] if a_win else m["team_b_id"]
         w_name = ta["name"] if a_win else tb["name"]
         l_name = tb["name"] if a_win else ta["name"]
         w_sc = m["score_a"] if a_win else m["score_b"]
         l_sc = m["score_b"] if a_win else m["score_a"]
         is_ruled = bool(m.get("ruling_note"))
-        verb = "获判胜出" if is_ruled else ("加时激战险胜" if w_sc > 13 else ("大比分击败" if w_sc - l_sc >= 7 else "力克"))
+        if is_live:
+            verb = "暂领先" if w_sc > l_sc else "战平"
+        elif is_bo_series:
+            verb = "横扫" if l_sc == 0 else "力克"
+        else:
+            verb = "获判胜出" if is_ruled else ("加时激战险胜" if w_sc > 13 else ("大比分击败" if w_sc - l_sc >= 7 else "力克"))
         mvp = m["mvp"]
         mvp_str = f"，{mvp['name']} 砍下 {mvp['rating']:.2f} Rating 当选全场 MVP" if mvp else ""
-        hs_txt = "、".join(
-            f"{'上半场' if k == '1' else ('下半场' if k == '2' else '加时')} {v['a']}:{v['b']}"
-            for k, v in m["half_scores"].items()
-        )
-        t_w = m["tactics"][m["winner_id"]]
+        if m.get("maps_detail"):
+            hs_txt = " / ".join(f"{md['map_name']} {md['score_a']}:{md['score_b']}" for md in m["maps_detail"])
+        else:
+            hs_txt = "、".join(
+                f"{'上半场' if k == '1' else ('下半场' if k == '2' else '加时')} {v['a']}:{v['b']}"
+                for k, v in m["half_scores"].items()
+            )
+        t_w = m["tactics"][w_id]
         recap_paras = [
             (
                 f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']} 中，{w_name} 与 {l_name} 在 {m['map_name']}（{m['map_name_zh']}）交手，最终经赛事裁定由 {w_name} 以 {w_sc}:{l_sc} 获得本场胜利。"
                 if is_ruled else
-                f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']} 中，{w_name} 与 {l_name} 在 {m['map_name']}（{m['map_name_zh']}）展开 {m['total_rounds']} 回合对抗，最终 {w_name} 以 {w_sc}:{l_sc} 取胜（分半场比分：{hs_txt}）。"
+                f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']}（{m['bo']}）中，{w_name} 与 {l_name} 展开 {m['total_rounds']} 回合对抗，目前 {w_name} 以 {w_sc}:{l_sc} {verb} {l_name}（{hs_txt}）。"
             ),
-            (m["ruling_note"] if is_ruled else f"胜方 {w_name} 全场手枪局 {t_w['pistol_w']}/{t_w['pistol_r']}，T 方拿下 {t_w['t_w']}/{t_w['t_r']} 回合，CT 方拿下 {t_w['ct_w']}/{t_w['ct_r']} 回合，回防成功 {t_w['retake_w']}/{t_w['retake_att']} 次。"),
+            (m["ruling_note"] if is_ruled else f"{w_name} 全场手枪局 {t_w['pistol_w']}/{t_w['pistol_r']}，T 方拿下 {t_w['t_w']}/{t_w['t_r']} 回合，CT 方拿下 {t_w['ct_w']}/{t_w['ct_r']} 回合，回防成功 {t_w['retake_w']}/{t_w['retake_att']} 次。"),
             (f"全场发挥最亮眼的选手为 {mvp['name']}，以 {mvp['rating']:.2f} MEI Rating 荣膺单场 MVP。" if mvp else "") + "点击下方战报入口可查看逐回合双行时间轴、三视角记分板与 5v5 对位击杀矩阵。",
         ]
         news_articles.append({
@@ -1475,9 +1829,9 @@ def main():
             "category": "recap",
             "category_label": "战报速递",
             "title": f"{w_name} {w_sc}-{l_sc} {verb} {l_name}（{m['map_name']}）{mvp_str}",
-            "summary": (f"{m['stage_label']} {m['round_label']}，经赛事裁定 {w_name} 以 {w_sc}:{l_sc} 击败 {l_name}。" if is_ruled else f"{m['stage_label']} {m['round_label']}，{w_name} 在 {m['map_name']} 历经 {m['total_rounds']} 回合战胜 {l_name}（{hs_txt}）。"),
+            "summary": (f"{m['stage_label']} {m['round_label']}，经赛事裁定 {w_name} 以 {w_sc}:{l_sc} 击败 {l_name}。" if is_ruled else f"{m['stage_label']} {m['round_label']}（{m['bo']}），{w_name} {w_sc}:{l_sc} {verb} {l_name}（{hs_txt}）。"),
             "match_id": m["id"],
-            "tags": [m["round_label"], m["map_name"], "赛事裁定" if is_ruled else ("加时" if w_sc > 13 else "BO1")],
+            "tags": [m["round_label"], m["map_name"], "赛事裁定" if is_ruled else ("进行中" if is_live else ("加时" if (not is_bo_series and w_sc > 13) else m["bo"]))],
             "paragraphs": recap_paras,
         })
 
@@ -1490,14 +1844,22 @@ def main():
         if old_f.endswith(".json"):
             os.remove(os.path.join(matches_dir, old_f))
 
+    def _strip_players_raw(pdict):
+        return {
+            tid: [{pk: pv for pk, pv in row.items() if pk != "raw_stats"} for row in rows]
+            for tid, rows in pdict.items()
+        }
+
     match_summaries = []
     for m in enriched_matches:
-        # Strip raw_stats before writing match JSON
-        m_clean = {k: v for k, v in m.items() if k != "players"}
-        m_clean["players"] = {
-            tid: [{pk: pv for pk, pv in row.items() if pk != "raw_stats"} for row in rows]
-            for tid, rows in m["players"].items()
-        }
+        # Strip raw_stats before writing match JSON (top-level players + per-map maps_detail players)
+        m_clean = {k: v for k, v in m.items() if k not in ("players", "maps_detail", "map_hint_idx")}
+        m_clean["players"] = _strip_players_raw(m["players"])
+        if m.get("maps_detail"):
+            m_clean["maps_detail"] = [
+                {mk: (_strip_players_raw(mv) if mk == "players" else mv) for mk, mv in md.items()}
+                for md in m["maps_detail"]
+            ]
         with open(os.path.join(matches_dir, f"{m['id']}.json"), "w", encoding="utf-8") as f:
             json.dump(m_clean, f, ensure_ascii=False, separators=(",", ":"))
 
@@ -1519,6 +1881,7 @@ def main():
             "team_b_id": m["team_b_id"],
             "score_a": m["score_a"],
             "score_b": m["score_b"],
+            "series_status": m.get("series_status"),
             "ruling_badge": m.get("ruling_badge"),
             "winner_id": m["winner_id"],
             "half_scores": m["half_scores"],

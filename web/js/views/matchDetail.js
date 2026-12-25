@@ -423,7 +423,8 @@ export async function renderMatchDetail(root, db, matchId) {
   const allRows = [...rowsA, ...rowsB];
 
   const mapsDetail = Array.isArray(match.maps_detail) && match.maps_detail.length ? match.maps_detail : null;
-  const isMultiMap = Boolean(mapsDetail && mapsDetail.length > 1);
+  const isMultiMap = Boolean(mapsDetail && (mapsDetail.length > 1 || (match.bo && match.bo !== 'BO1')));
+  const isLiveSeries = match.series_status === 'live';
   const hasSideSplit = allRows.some(r => (r.sides?.T?.rounds || 0) > 0 || (r.sides?.CT?.rounds || 0) > 0);
   const hasDemo = Boolean(match.dem_name);
 
@@ -495,7 +496,7 @@ export async function renderMatchDetail(root, db, matchId) {
           <a href="#/events" class="inline-link" style="font-weight:700">${esc(tourn.name)}</a>
           <span class="txt-muted"> · ${esc(match.stage_label)} ${esc(match.round_label)}</span>
         </div>
-        <div class="mono">${esc(match.date)} ${esc(match.time)} CST · Match over</div>
+        <div class="mono">${esc(match.date)} ${esc(match.time)} CST · ${isLiveSeries ? `系列赛进行中 (${mapsDetail.length}图完赛)` : 'Match over'}</div>
       </div>
 
       <div class="match-hero-main">
@@ -513,7 +514,7 @@ export async function renderMatchDetail(root, db, matchId) {
             <span class="${!aWin ? 'txt-good' : 'txt-bad'}">${match.score_b}</span>
           </div>
           <div class="hero-halves mono">(${esc(hsSummary)})</div>
-          <div class="txt-muted" style="font-size:12px;margin-top:2px">Match over · ${esc(match.bo)}${match.ruling_badge ? ` · <span class="txt-t" style="font-weight:700">${esc(match.ruling_badge)}</span>` : ''}</div>
+          <div class="txt-muted" style="font-size:12px;margin-top:2px">${isLiveSeries ? 'Live' : 'Match over'} · ${esc(match.bo)}${match.ruling_badge ? ` · <span class="txt-t" style="font-weight:700">${esc(match.ruling_badge)}</span>` : ''}</div>
           ${match.raw_score_a != null ? `<div class="txt-muted mono" style="font-size:11px;margin-top:2px">原录像局分 ${match.raw_score_a}:${match.raw_score_b}</div>` : ''}
         </div>
 
@@ -563,10 +564,20 @@ export async function renderMatchDetail(root, db, matchId) {
           <div class="col-heading"><span>${hasDemo ? 'REWATCH · 录像与 Demo 下载' : 'DATA SOURCE · 数据来源说明'}</span>${hasDemo ? '<a href="#/demos">全部 Demo →</a>' : '<a href="#/events">赛事专题 →</a>'}</div>
           ${hasDemo ? `
             <div class="rewatch-list">
-              <a href="${esc(demoAct.url)}" ${demoAct.kind === 'local' ? 'download' : (demoAct.kind === 'external' || demoAct.kind === 'share' ? 'target="_blank" rel="noopener noreferrer"' : '')} class="rewatch-row primary-dl">
-                <span>${esc(demoAct.label)}</span>
-                <span class="mono txt-sec" style="font-size:12.5px">${match.source_size_mb ? `${match.source_size_mb} MB · .zip` : esc(match.dem_name || '')}</span>
-              </a>
+              ${Array.isArray(match.demos) && match.demos.length > 1 ? match.demos.map(dm => {
+                const dmAct = resolveDemoAction({ ...match, ...dm }, tourn);
+                return `
+                  <a href="${esc(dmAct.url)}" ${dmAct.kind === 'local' ? 'download' : (dmAct.kind === 'external' || dmAct.kind === 'share' ? 'target="_blank" rel="noopener noreferrer"' : '')} class="rewatch-row primary-dl">
+                    <span>Map ${dm.map_no} · ${esc(dm.map_name)} — ${esc(dmAct.label)}</span>
+                    <span class="mono txt-sec" style="font-size:12.5px">${dm.source_size_mb ? `${dm.source_size_mb} MB` : esc(dm.dem_name || '')}</span>
+                  </a>
+                `;
+              }).join('') : `
+                <a href="${esc(demoAct.url)}" ${demoAct.kind === 'local' ? 'download' : (demoAct.kind === 'external' || demoAct.kind === 'share' ? 'target="_blank" rel="noopener noreferrer"' : '')} class="rewatch-row primary-dl">
+                  <span>${esc(demoAct.label)}</span>
+                  <span class="mono txt-sec" style="font-size:12.5px">${match.source_size_mb ? `${match.source_size_mb} MB · .zip` : esc(match.dem_name || '')}</span>
+                </a>
+              `}
               <a href="#/demos" class="rewatch-row">
                 <span>📁 前往 Demo 下载中心（含 CS2 回放命令指南）</span>
                 <span class="mono txt-muted" style="font-size:12.5px">${esc(match.dem_name)}</span>

@@ -236,9 +236,9 @@
     {"no": 29, "date": "2026-12-24", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "A组第15场","group": "A", "bo": "BO1", "home": "A1", "away": "A2"},
     {"no": 30, "date": "2026-12-24", "time": "22:40", "stage": "group",   "stage_label": "小组赛",     "round": "B组第15场","group": "B", "bo": "BO1", "home": "B1", "away": "B2"},
 
-    {"no": 31, "date": "2026-12-25", "time": "18:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P1",       "group": null, "bo": "BO3", "home": "A组第3", "away": "B组第6"},
+    {"no": 31, "date": "2026-12-25", "time": "18:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P1",       "group": null, "bo": "BO3", "home": "A组第3", "away": "B组第6", "home_id": "ycw", "away_id": "pero"},
     {"no": 32, "date": "2026-12-25", "time": "21:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P2",       "group": null, "bo": "BO3", "home": "B组第3", "away": "A组第6"},
-    {"no": 33, "date": "2026-12-26", "time": "18:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P3",       "group": null, "bo": "BO3", "home": "A组第4", "away": "B组第5"},
+    {"no": 33, "date": "2026-12-26", "time": "18:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P3",       "group": null, "bo": "BO3", "home": "A组第4", "away": "B组第5", "home_id": "mmgg", "away_id": "ctg"},
     {"no": 34, "date": "2026-12-26", "time": "21:00", "stage": "playin",  "stage_label": "附加晋级赛", "round": "P4",       "group": null, "bo": "BO3", "home": "B组第4", "away": "A组第5"},
 
     {"no": 35, "date": "2026-12-27", "time": "18:00", "stage": "playoffs","stage_label": "八强赛",     "round": "QF1",      "group": null, "bo": "BO3", "home": "A组第1", "away": "点菜对手 (P4胜)"},
