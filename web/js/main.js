@@ -289,6 +289,13 @@ const WING_GALLERY = [
   'assets/wings/gallery-20.jpg',
   'assets/wings/gallery-21.jpg',
   'assets/wings/gallery-22.jpg',
+  'assets/wings/gallery-23.jpg',
+  'assets/wings/gallery-24.jpg',
+  'assets/wings/gallery-25.jpg',
+  'assets/wings/gallery-26.jpg',
+  'assets/wings/gallery-27.jpg',
+  'assets/wings/gallery-28.jpg',
+  'assets/wings/gallery-29.jpg',
 ];
 
 function initWingGallery() {
@@ -296,11 +303,10 @@ function initWingGallery() {
   const rightEl = document.getElementById('sideWingRight');
   if (!leftEl || !rightEl || WING_GALLERY.length < 2) return;
 
-  // Preload all gallery images for instant zero-flicker crossfade
-  WING_GALLERY.forEach(src => {
+  const preload = src => {
     const pre = new Image();
     pre.src = src;
-  });
+  };
 
   const swapWing = (wingEl, src) => {
     const imgs = wingEl.querySelectorAll('img.wing-img');
@@ -347,16 +353,21 @@ function initWingGallery() {
   };
 
   let [curL, curR] = pickDistinctPair(-1, -1);
+  let [queuedL, queuedR] = pickDistinctPair(curL, curR);
   swapWing(leftEl, WING_GALLERY[curL]);
   swapWing(rightEl, WING_GALLERY[curR]);
+  preload(WING_GALLERY[queuedL]);
+  preload(WING_GALLERY[queuedR]);
 
   window.setInterval(() => {
     if (document.hidden) return;
-    const [nextL, nextR] = pickDistinctPair(curL, curR);
-    curL = nextL;
-    curR = nextR;
+    curL = queuedL;
+    curR = queuedR;
     swapWing(leftEl, WING_GALLERY[curL]);
     swapWing(rightEl, WING_GALLERY[curR]);
+    [queuedL, queuedR] = pickDistinctPair(curL, curR);
+    preload(WING_GALLERY[queuedL]);
+    preload(WING_GALLERY[queuedR]);
   }, 10000);
 }
 
