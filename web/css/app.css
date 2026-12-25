@@ -53,23 +53,42 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-right: 14px;
+  gap: 9px;
+  padding-right: 15px;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
 }
+.brand-mark {
+  display: block;
+  width: 30px;
+  height: 30px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.brand:hover .brand-mark {
+  filter: brightness(1.08);
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  line-height: 1;
+}
 .brand-title {
-  font-size: 15.5px;
+  font-family: "Bahnschrift", "DIN Alternate", var(--font-sans);
+  font-size: 18px;
   font-weight: 800;
-  letter-spacing: 0.4px;
+  letter-spacing: 1.3px;
   color: #ffffff;
+  line-height: 1.02;
 }
 .brand-sub {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #8fa3b8;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.5px;
   display: block;
-  margin-top: -2px;
+  margin-top: 2px;
 }
 
 .main-nav {
@@ -231,8 +250,8 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 10px;
-  padding: 7px 10px;
+  gap: 6px 10px;
+  padding: 6px 10px;
   margin-bottom: 10px;
   background: var(--bg-box);
   border: 1px solid var(--border);
@@ -243,7 +262,7 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 .sf-lbl {
   font-size: 11.5px;
@@ -251,11 +270,13 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   color: var(--text-muted);
   text-transform: uppercase;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .sf-divider {
   width: 1px;
-  height: 20px;
+  height: 18px;
   background: var(--border);
+  flex-shrink: 0;
 }
 .sf-pills {
   display: flex;
@@ -266,10 +287,11 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
 .sf-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  font-size: 12.5px;
+  gap: 4px;
+  padding: 2px 8px;
+  font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
   color: var(--text-secondary);
   background: var(--bg-box-alt);
   border: 1px solid var(--border);

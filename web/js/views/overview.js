@@ -204,7 +204,7 @@ export function renderOverview(root, db) {
   ` : '';
 
   root.innerHTML = `
-    ${renderSeasonFilterBar(db, { note: '支持按年份与届次一键切换全站数据' })}
+    ${renderSeasonFilterBar(db)}
 
     <div class="hltv-4col">
       <!-- ==================== 第 1 栏（左窄栏 172px）：MVP + 战队榜 + 赛事信息 ==================== -->
