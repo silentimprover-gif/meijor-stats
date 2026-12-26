@@ -21,9 +21,9 @@
       "status": "live",
       "status_label": "进行中",
       "data_prefix": "data",
-      "matches": 33,
+      "matches": 34,
       "total_scheduled": 42,
-      "rounds": 864,
+      "rounds": 886,
       "teams": 12,
       "players": 60,
       "champion": ""
@@ -55,9 +55,9 @@
       "status": "archive",
       "status_label": "年度合并",
       "data_prefix": "data/seasons/2026-all",
-      "matches": 55,
+      "matches": 56,
       "total_scheduled": 64,
-      "rounds": 1623,
+      "rounds": 1645,
       "teams": 20,
       "players": 69,
       "champion": ""
