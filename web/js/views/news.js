@@ -204,9 +204,17 @@ export async function renderNewsArticle(root, db, articleId) {
           <div class="prose" style="padding-top:8px;border-top:1px solid var(--border-light)">
             ${(art.paragraphs || []).map(p => `<p>${esc(p)}</p>`).join('')}
           </div>
+          ${art.image ? `
+            <figure style="margin:12px 0;padding:8px;background:var(--bg-box-alt);border:1px solid var(--border);border-radius:3px">
+              <img src="${esc(art.image)}" alt="${esc(art.image_caption || art.title)}" style="display:block;max-width:100%;height:auto;border-radius:2px;margin:0 auto" />
+              ${art.image_caption ? `<figcaption class="txt-muted" style="font-size:12px;text-align:center;margin-top:6px">${esc(art.image_caption)}</figcaption>` : ''}
+            </figure>
+          ` : ''}
           ${matchCardHtml}
           <div class="txt-muted" style="font-size:12.5px;margin-top:12px;padding-top:8px;border-top:1px solid var(--border-light)">
-            说明：本篇赛况速报由 妹JOR 数据台 基于公开比赛 Demo 数据自动汇总生成，仅供客观赛况参考。
+            ${art.category === 'announcement'
+              ? '说明：本篇赛事公告由 妹JOR 数据台 依据公开赛事动态与队伍信息整理收录，仅供客观赛况参考。'
+              : '说明：本篇赛况速报由 妹JOR 数据台 基于公开比赛 Demo 数据自动汇总生成，仅供客观赛况参考。'}
           </div>
         </div>
       </article>
