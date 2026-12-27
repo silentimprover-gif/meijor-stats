@@ -1016,6 +1016,12 @@ def main():
                 if not md.get("bp_act") and md["map"] in decider_codes:
                     md["bp_act"] = "decider"
 
+        ov_s = match_overrides_cfg.get(base["id"])
+        s_ruling_badge = (str(ov_s.get("ruling_badge") or "") or None) if isinstance(ov_s, dict) else None
+        s_ruling_note = (str(ov_s.get("ruling_note") or "") or None) if isinstance(ov_s, dict) else None
+        if not s_done:
+            s_ruling_badge = f"进行中 · 图{len(maps_detail)}完赛"
+
         enriched_matches.append({
             "id": base["id"],
             "schedule_no": base["schedule_no"],
@@ -1036,8 +1042,8 @@ def main():
             "score_b": s_score_b,
             "raw_score_a": None,
             "raw_score_b": None,
-            "ruling_badge": None if s_done else f"进行中 · 图{len(maps_detail)}完赛",
-            "ruling_note": None,
+            "ruling_badge": s_ruling_badge,
+            "ruling_note": s_ruling_note,
             "series_status": "completed" if s_done else "live",
             "winner_id": s_win,
             "loser_id": s_lose,
@@ -1826,13 +1832,14 @@ def main():
         l_name = tb["name"] if a_win else ta["name"]
         w_sc = m["score_a"] if a_win else m["score_b"]
         l_sc = m["score_b"] if a_win else m["score_a"]
-        is_ruled = bool(m.get("ruling_note"))
+        is_overturned = m.get("raw_score_a") is not None
+        has_ruling = bool(m.get("ruling_note"))
         if is_live:
             verb = "暂领先" if w_sc > l_sc else "战平"
         elif is_bo_series:
             verb = "横扫" if l_sc == 0 else "力克"
         else:
-            verb = "获判胜出" if is_ruled else ("加时激战险胜" if w_sc > 13 else ("大比分击败" if w_sc - l_sc >= 7 else "力克"))
+            verb = "获判胜出" if is_overturned else ("加时激战险胜" if w_sc > 13 else ("大比分击败" if w_sc - l_sc >= 7 else "力克"))
         mvp = m["mvp"]
         mvp_str = f"，{mvp['name']} 砍下 {mvp['rating']:.2f} Rating 当选全场 MVP" if mvp else ""
         if m.get("maps_detail"):
@@ -1846,10 +1853,10 @@ def main():
         recap_paras = [
             (
                 f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']} 中，{w_name} 与 {l_name} 在 {m['map_name']}（{m['map_name_zh']}）交手，最终经赛事裁定由 {w_name} 以 {w_sc}:{l_sc} 获得本场胜利。"
-                if is_ruled else
-                f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']}（{m['bo']}）中，{w_name} 与 {l_name} 展开 {m['total_rounds']} 回合对抗，目前 {w_name} 以 {w_sc}:{l_sc} {verb} {l_name}（{hs_txt}）。"
+                if is_overturned else
+                f"在 {m['date']} {m['time']} 进行的鱼姚妹JOR S3 {m['stage_label']} {m['round_label']}（{m['bo']}）中，{w_name} 与 {l_name} 展开 {m['total_rounds']} 回合对抗，{'目前' if is_live else '最终'} {w_name} 以 {w_sc}:{l_sc} {verb} {l_name}（{hs_txt}）。"
             ),
-            (m["ruling_note"] if is_ruled else f"{w_name} 全场手枪局 {t_w['pistol_w']}/{t_w['pistol_r']}，T 方拿下 {t_w['t_w']}/{t_w['t_r']} 回合，CT 方拿下 {t_w['ct_w']}/{t_w['ct_r']} 回合，回防成功 {t_w['retake_w']}/{t_w['retake_att']} 次。"),
+            (m["ruling_note"] if has_ruling else f"{w_name} 全场手枪局 {t_w['pistol_w']}/{t_w['pistol_r']}，T 方拿下 {t_w['t_w']}/{t_w['t_r']} 回合，CT 方拿下 {t_w['ct_w']}/{t_w['ct_r']} 回合，回防成功 {t_w['retake_w']}/{t_w['retake_att']} 次。"),
             (f"全场发挥最亮眼的选手为 {mvp['name']}，以 {mvp['rating']:.2f} MEI Rating 荣膺单场 MVP。" if mvp else "") + "点击下方战报入口可查看逐回合双行时间轴、三视角记分板与 5v5 对位击杀矩阵。",
         ]
         news_articles.append({
@@ -1858,9 +1865,9 @@ def main():
             "category": "recap",
             "category_label": "战报速递",
             "title": f"{w_name} {w_sc}-{l_sc} {verb} {l_name}（{m['map_name']}）{mvp_str}",
-            "summary": (f"{m['stage_label']} {m['round_label']}，经赛事裁定 {w_name} 以 {w_sc}:{l_sc} 击败 {l_name}。" if is_ruled else f"{m['stage_label']} {m['round_label']}（{m['bo']}），{w_name} {w_sc}:{l_sc} {verb} {l_name}（{hs_txt}）。"),
+            "summary": (f"{m['stage_label']} {m['round_label']}，经赛事裁定 {w_name} 以 {w_sc}:{l_sc} 击败 {l_name}。" if is_overturned else f"{m['stage_label']} {m['round_label']}（{m['bo']}），{w_name} {w_sc}:{l_sc} {verb} {l_name}（{hs_txt}）。"),
             "match_id": m["id"],
-            "tags": [m["round_label"], m["map_name"], "赛事裁定" if is_ruled else ("进行中" if is_live else ("加时" if (not is_bo_series and w_sc > 13) else m["bo"]))],
+            "tags": [m["round_label"], m["map_name"], (m.get("ruling_badge") or "赛事裁定") if has_ruling else ("进行中" if is_live else ("加时" if (not is_bo_series and w_sc > 13) else m["bo"]))],
             "paragraphs": recap_paras,
         })
 

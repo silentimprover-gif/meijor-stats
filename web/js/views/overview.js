@@ -149,7 +149,7 @@ export function renderOverview(root, db) {
   const featuredIds = new Set();
   const todayItems = [];
   for (const n of [...featuredNews, ...allNews.filter(x => x.category === 'preview' || x.category === 'stats')]) {
-    if (!featuredIds.has(n.id) && todayItems.length < 4) {
+    if (!featuredIds.has(n.id) && todayItems.length < 5) {
       featuredIds.add(n.id);
       todayItems.push(n);
     }
