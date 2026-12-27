@@ -37,15 +37,21 @@ export function renderNews(root, db, activeCat = 'all') {
     preview: allNews.filter(n => n.category === 'preview').length,
   };
   const validCat = ['all', 'announcement', 'recap', 'stats', 'preview'].includes(activeCat) ? activeCat : 'all';
-  const list = validCat === 'all' ? allNews : allNews.filter(n => n.category === validCat);
+  const byDateDesc = (a, b) => String(b.date || '').localeCompare(String(a.date || ''));
+  const list = (validCat === 'all' ? allNews : allNews.filter(n => n.category === validCat)).slice().sort(byDateDesc);
+
+  const pinnedList = (validCat === 'all' || validCat === 'announcement')
+    ? list.filter(n => n.featured)
+    : [];
+  const pinnedIds = new Set(pinnedList.map(n => n.id));
+  const regularList = list.filter(n => !pinnedIds.has(n.id));
 
   const byDate = new Map();
-  list.forEach(n => {
+  regularList.forEach(n => {
     if (!byDate.has(n.date)) byDate.set(n.date, []);
     byDate.get(n.date).push(n);
   });
 
-  const featured = list[0];
   const recentDone = db.overview.schedule.filter(m => m.status === 'completed').slice().reverse().slice(0, 6);
 
   root.innerHTML = `
@@ -54,18 +60,22 @@ export function renderNews(root, db, activeCat = 'all') {
 
     <div style="display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:12px;align-items:start" class="news-grid-resp">
       <div class="col-stack">
-        ${featured ? `
-          <a href="#/news/article/${encodeURIComponent(featured.id)}" class="box" style="display:block;border-left:3px solid var(--accent-link)">
-            <div class="card-b">
-              <div style="display:flex;align-items:center;gap:6px;margin-bottom:5px;flex-wrap:wrap">
-                <span class="tag-pill map">${esc(featured.category_label)}</span>
-                <span class="mono txt-muted" style="font-size:12.5px">${esc(featured.date)}</span>
-                ${(featured.tags || []).map(tg => `<span class="tag-pill">${esc(tg)}</span>`).join('')}
-              </div>
-              <h1 style="margin:0 0 6px;font-size:19px;line-height:1.35;color:var(--text-strong)">${esc(featured.title)}</h1>
-              <p style="margin:0;font-size:14px;color:var(--text-secondary)">${esc(featured.summary)}</p>
+        ${pinnedList.length ? `
+          <div class="box" style="border-left:3px solid var(--accent-link)">
+            <div class="news-date-hdr">置顶头条 · HEADLINES（按时间倒序 · ${pinnedList.length} 条）</div>
+            <div>
+              ${pinnedList.map(n => `
+                <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row" style="padding:10px 12px;align-items:flex-start">
+                  <span class="news-tag hot" style="margin-top:2px">${esc(n.category_label)}</span>
+                  <div style="flex:1;min-width:0">
+                    <div style="font-weight:800;font-size:15px;color:var(--text-strong);line-height:1.4">${esc(n.title)}</div>
+                    <div class="txt-sec" style="font-size:13px;margin-top:3px;line-height:1.5">${esc(n.summary)}</div>
+                  </div>
+                  <span class="news-meta mono" style="flex-shrink:0;margin-top:2px">${esc(n.date)}</span>
+                </a>
+              `).join('')}
             </div>
-          </a>
+          </div>
         ` : ''}
 
         ${[...byDate.entries()].map(([dt, items]) => `
@@ -81,7 +91,7 @@ export function renderNews(root, db, activeCat = 'all') {
               `).join('')}
             </div>
           </div>
-        `).join('') || '<div class="box"><div class="card-b txt-muted">该分类暂无新闻条目</div></div>'}
+        `).join('') || (pinnedList.length ? '' : '<div class="box"><div class="card-b txt-muted">该分类暂无新闻条目</div></div>')}
       </div>
 
       <aside class="col-stack">

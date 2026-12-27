@@ -144,17 +144,13 @@ export function renderOverview(root, db) {
   const completed = overview.schedule.filter(x => x.status === 'completed').slice().reverse();
   const playoffDone = completed.filter(x => x.stage === 'playoffs');
   const allNews = overview.news || [];
-  const featuredNews = allNews.filter(n => n.featured);
+  const byDateDesc = (a, b) => String(b.date || '').localeCompare(String(a.date || ''));
+  const featuredNews = allNews.filter(n => n.featured).slice().sort(byDateDesc);
   const headline = featuredNews[0] || allNews[0] || null;
-  const featuredIds = new Set();
-  const todayItems = [];
-  for (const n of [...featuredNews, ...allNews.filter(x => x.category === 'preview' || x.category === 'stats')]) {
-    if (!featuredIds.has(n.id) && todayItems.length < 5) {
-      featuredIds.add(n.id);
-      todayItems.push(n);
-    }
-  }
-  const pastItems = allNews.filter(n => !featuredIds.has(n.id)).slice(0, 7);
+  const featuredIds = new Set(featuredNews.map(n => n.id));
+  const todayItems = featuredNews.length ? featuredNews : allNews.slice().sort(byDateDesc).slice(0, 4);
+  if (!featuredNews.length) todayItems.forEach(n => featuredIds.add(n.id));
+  const pastItems = allNews.filter(n => !featuredIds.has(n.id)).slice().sort(byDateDesc).slice(0, 8);
 
   // Featured hero links to the pinned headline article (fallback to top match)
   const heroMatch = completed.slice().sort((a, b) => ((b.score_a + b.score_b) - (a.score_a + a.score_b)))[0];
@@ -292,10 +288,10 @@ export function renderOverview(root, db) {
             </div>
           </a>
           ${featuredNews.length > 1 ? `
-            <div id="ovHeroSwitch" style="position:absolute;top:10px;right:10px;z-index:5;display:flex;gap:4px">
+            <div id="ovHeroSwitch" style="position:absolute;top:10px;right:10px;z-index:5;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
               ${featuredNews.map((fn, idx) => `
                 <button type="button" data-hero-idx="${idx}" style="font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:2px;border:1px solid rgba(115,176,232,0.45);cursor:pointer;background:${idx === 0 ? '#2d6ca4' : 'rgba(18,28,39,0.82)'};color:#fff">
-                  头条 ${idx + 1} · ${esc(fn.category_label)}
+                  ${esc((fn.date || '').slice(5))} · ${esc(fn.category_label)}
                 </button>
               `).join('')}
             </div>
@@ -306,23 +302,23 @@ export function renderOverview(root, db) {
 
         <div class="box">
           <div class="news-date-hdr" style="display:flex;justify-content:space-between;align-items:center">
-            <span>焦点头条 · HEADLINES (${todayItems.length} 条)</span>
+            <span>置顶头条 · HEADLINES（按时间倒序 · ${todayItems.length} 条）</span>
             <a href="#/news" class="inline-link" style="font-size:12px;font-weight:600;text-transform:none">全部新闻 →</a>
           </div>
           ${todayItems.map(n => `
             <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
-              <span class="news-tag ${n.category === 'announcement' || n.category === 'preview' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
-              <span class="news-text">${esc(n.title)}</span>
-              <span class="news-meta mono">${esc((n.tags || [])[0] || '')}</span>
+              <span class="news-tag hot">${esc(n.category_label)}</span>
+              <span class="news-text" style="font-weight:700">${esc(n.title)}</span>
+              <span class="news-meta mono">${esc((n.date || '').slice(5))}</span>
             </a>
           `).join('')}
           ${pastItems.length ? `
-            <div class="news-date-hdr">往期赛况速递 · RECENT NEWS</div>
+            <div class="news-date-hdr">最新赛况与前瞻 · LATEST NEWS</div>
             ${pastItems.map(n => `
               <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
-                <span class="news-tag ${n.category === 'announcement' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
+                <span class="news-tag ${n.category === 'announcement' || n.category === 'preview' ? 'hot' : 'recap'}">${esc(n.category_label)}</span>
                 <span class="news-text">${esc(n.title)}</span>
-                <span class="news-meta">${esc((n.tags || [])[0] || '')}</span>
+                <span class="news-meta mono">${esc((n.date || '').slice(5))}</span>
               </a>
             `).join('')}
           ` : ''}

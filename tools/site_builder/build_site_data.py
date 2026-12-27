@@ -1746,9 +1746,9 @@ def main():
 
     # Auto-generate structured news articles purely from demo telemetry & schedule (+ pinned custom headlines)
     news_articles = []
-    for cn in custom_news_cfg:
-        if isinstance(cn, dict) and cn.get("id") and cn.get("title"):
-            news_articles.append(cn)
+    pinned_custom = [cn for cn in custom_news_cfg if isinstance(cn, dict) and cn.get("id") and cn.get("title")]
+    pinned_custom.sort(key=lambda x: str(x.get("date") or ""), reverse=True)
+    news_articles.extend(pinned_custom)
 
     upcoming_sched = [s for s in schedule_out if s["status"] == "upcoming"]
     if upcoming_sched:
