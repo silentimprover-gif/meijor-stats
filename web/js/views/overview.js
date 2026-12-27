@@ -144,10 +144,17 @@ export function renderOverview(root, db) {
   const completed = overview.schedule.filter(x => x.status === 'completed').slice().reverse();
   const playoffDone = completed.filter(x => x.stage === 'playoffs');
   const allNews = overview.news || [];
-  const headline = allNews.find(n => n.featured) || allNews[0] || null;
-  const todayDate = headline?.date || allNews[0]?.date || '';
-  const todayItems = allNews.filter(n => n.date === todayDate).slice(0, 4);
-  const pastItems = allNews.filter(n => n.date !== todayDate).slice(0, 7);
+  const featuredNews = allNews.filter(n => n.featured);
+  const headline = featuredNews[0] || allNews[0] || null;
+  const featuredIds = new Set();
+  const todayItems = [];
+  for (const n of [...featuredNews, ...allNews.filter(x => x.category === 'preview' || x.category === 'stats')]) {
+    if (!featuredIds.has(n.id) && todayItems.length < 4) {
+      featuredIds.add(n.id);
+      todayItems.push(n);
+    }
+  }
+  const pastItems = allNews.filter(n => !featuredIds.has(n.id)).slice(0, 7);
 
   // Featured hero links to the pinned headline article (fallback to top match)
   const heroMatch = completed.slice().sort((a, b) => ((b.score_a + b.score_b) - (a.score_a + a.score_b)))[0];
@@ -271,24 +278,35 @@ export function renderOverview(root, db) {
 
       <!-- ==================== 第 2 栏（主内容 1fr）：头条卡 + 新闻流 + AB分组 + 地图 ==================== -->
       <section class="col-stack">
-        <a href="${heroHref}" class="hltv-hero-card">
-          ${buildHeroSvg()}
-          <div class="hltv-hero-topmeta">
-            <div class="mono" style="color:#73b0e8;font-weight:700">${esc(db.season?.short || 'MEIJOR')} · ${heroStatusTag} · ${s.parsed_matches}/${s.total_scheduled} 场 · ${s.total_rounds} 回合</div>
-            <div class="mono" style="color:rgba(255,255,255,0.68);margin-top:2px">${heroLine2}</div>
-          </div>
-          <div class="hltv-hero-overlay">
-            <span class="hltv-hero-kicker">${esc(headline?.kicker || `${t.name} · ${headline?.category_label || '赛事头条'}`)}</span>
-            <h1 class="hltv-hero-title">${esc(headline?.title || `${t.name} 赛事数据总览`)}</h1>
-            <div class="hltv-hero-sub">${esc(headline?.hero_sub || headline?.summary || `已收录 ${s.parsed_matches} 场 / ${s.total_rounds} 回合 · 点击查看详情 →`)}</div>
-          </div>
-        </a>
+        <div style="position:relative">
+          <a href="${heroHref}" class="hltv-hero-card" id="ovHeroLink">
+            ${buildHeroSvg()}
+            <div class="hltv-hero-topmeta">
+              <div class="mono" style="color:#73b0e8;font-weight:700">${esc(db.season?.short || 'MEIJOR')} · ${heroStatusTag} · ${s.parsed_matches}/${s.total_scheduled} 场 · ${s.total_rounds} 回合</div>
+              <div class="mono" style="color:rgba(255,255,255,0.68);margin-top:2px">${heroLine2}</div>
+            </div>
+            <div class="hltv-hero-overlay">
+              <span class="hltv-hero-kicker" id="ovHeroKicker">${esc(headline?.kicker || `${t.name} · ${headline?.category_label || '赛事头条'}`)}</span>
+              <h1 class="hltv-hero-title" id="ovHeroTitle">${esc(headline?.title || `${t.name} 赛事数据总览`)}</h1>
+              <div class="hltv-hero-sub" id="ovHeroSub">${esc(headline?.hero_sub || headline?.summary || `已收录 ${s.parsed_matches} 场 / ${s.total_rounds} 回合 · 点击查看详情 →`)}</div>
+            </div>
+          </a>
+          ${featuredNews.length > 1 ? `
+            <div id="ovHeroSwitch" style="position:absolute;top:10px;right:10px;z-index:5;display:flex;gap:4px">
+              ${featuredNews.map((fn, idx) => `
+                <button type="button" data-hero-idx="${idx}" style="font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:2px;border:1px solid rgba(115,176,232,0.45);cursor:pointer;background:${idx === 0 ? '#2d6ca4' : 'rgba(18,28,39,0.82)'};color:#fff">
+                  头条 ${idx + 1} · ${esc(fn.category_label)}
+                </button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
 
         ${yearSeasonsCards}
 
         <div class="box">
           <div class="news-date-hdr" style="display:flex;justify-content:space-between;align-items:center">
-            <span>焦点速递 · FEATURED (${esc(todayDate ? todayDate.slice(5) : '最新')})</span>
+            <span>焦点头条 · HEADLINES (${todayItems.length} 条)</span>
             <a href="#/news" class="inline-link" style="font-size:12px;font-weight:600;text-transform:none">全部新闻 →</a>
           </div>
           ${todayItems.map(n => `
@@ -453,6 +471,28 @@ export function renderOverview(root, db) {
   root.querySelectorAll('[data-ov-switch]').forEach(btn => {
     btn.addEventListener('click', () => setActiveSeasonId(btn.dataset.ovSwitch));
   });
+  if (featuredNews.length > 1) {
+    const heroLink = root.querySelector('#ovHeroLink');
+    const heroKicker = root.querySelector('#ovHeroKicker');
+    const heroTitle = root.querySelector('#ovHeroTitle');
+    const heroSub = root.querySelector('#ovHeroSub');
+    root.querySelectorAll('#ovHeroSwitch [data-hero-idx]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const idx = Number(btn.dataset.heroIdx);
+        const fn = featuredNews[idx];
+        if (!fn || !heroLink) return;
+        heroLink.href = `#/news/article/${encodeURIComponent(fn.id)}`;
+        if (heroKicker) heroKicker.textContent = fn.kicker || `${t.name} · ${fn.category_label || '赛事头条'}`;
+        if (heroTitle) heroTitle.textContent = fn.title || '';
+        if (heroSub) heroSub.textContent = fn.hero_sub || fn.summary || '';
+        root.querySelectorAll('#ovHeroSwitch [data-hero-idx]').forEach((b, bi) => {
+          b.style.background = bi === idx ? '#2d6ca4' : 'rgba(18,28,39,0.82)';
+        });
+      });
+    });
+  }
 
   const catListEl = root.querySelector('#ovCatList');
   const drawCat = key => {
