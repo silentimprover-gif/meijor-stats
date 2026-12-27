@@ -782,7 +782,8 @@
       "group": null,
       "bo": "BO3",
       "home": "QF1胜者",
-      "away": "QF2胜者"
+      "away": "QF2胜者",
+      "home_id": "fup"
     },
     {
       "no": 40,
