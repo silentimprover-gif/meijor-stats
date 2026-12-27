@@ -726,7 +726,9 @@
       "group": null,
       "bo": "BO3",
       "home": "A组第1",
-      "away": "点菜对手 (P4胜)"
+      "away": "P4胜者",
+      "home_id": "fup",
+      "away_id": "fchh"
     },
     {
       "no": 36,
@@ -738,7 +740,9 @@
       "group": null,
       "bo": "BO3",
       "home": "B组第2",
-      "away": "点菜对手 (P1胜)"
+      "away": "P2胜者",
+      "home_id": "hnyz",
+      "away_id": "sft"
     },
     {
       "no": 37,
@@ -750,7 +754,9 @@
       "group": null,
       "bo": "BO3",
       "home": "B组第1",
-      "away": "点菜对手 (P3胜)"
+      "away": "P3胜者",
+      "home_id": "plmm",
+      "away_id": "mmgg"
     },
     {
       "no": 38,
@@ -762,7 +768,9 @@
       "group": null,
       "bo": "BO3",
       "home": "A组第2",
-      "away": "点菜对手 (P2胜)"
+      "away": "P1胜者",
+      "home_id": "wld",
+      "away_id": "pero"
     },
     {
       "no": 39,

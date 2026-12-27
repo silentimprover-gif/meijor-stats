@@ -139,6 +139,20 @@ export function renderPickem(root, db) {
     const st = computeSimStandings();
     const sA = st.A, sB = st.B;
 
+    const schedByRound = {};
+    (db.overview.schedule || []).forEach(sc => {
+      if (sc.stage === 'playin' || sc.stage === 'playoffs') {
+        schedByRound[String(sc.round || '').replace(/^S3 · /, '')] = sc;
+      }
+    });
+    const realWinner = rKey => {
+      const m = schedByRound[rKey];
+      if (m && m.status === 'completed' && m.winner_id && m.series_status !== 'live') {
+        return db.teamById.get(m.winner_id) || null;
+      }
+      return null;
+    };
+
     const piDefs = [
       { id: 'P1', label: '12/25 18:00 · A3 vs B6', a: sA[2]?.team, b: sB[5]?.team },
       { id: 'P2', label: '12/25 21:00 · B3 vs A6', a: sB[2]?.team, b: sA[5]?.team },
@@ -147,18 +161,31 @@ export function renderPickem(root, db) {
     ];
     const piWin = {};
     piDefs.forEach(pm => {
+      const rw = realWinner(pm.id);
+      if (rw) {
+        piWin[pm.id] = rw;
+        state.playinPicks[pm.id] = rw.id;
+        return;
+      }
       const pk = state.playinPicks[pm.id];
       if (pk && (pk === pm.a?.id || pk === pm.b?.id)) piWin[pm.id] = db.teamById.get(pk);
     });
 
     const qfDefs = [
-      { id: 'QF1', label: '12/27 18:00 · 上半区', a: sA[0]?.team, b: piWin.P4 },
-      { id: 'QF2', label: '12/27 21:00 · 上半区', a: sB[1]?.team, b: piWin.P1 },
-      { id: 'QF3', label: '12/28 18:00 · 下半区', a: sB[0]?.team, b: piWin.P3 },
-      { id: 'QF4', label: '12/28 21:00 · 下半区', a: sA[1]?.team, b: piWin.P2 },
+      { id: 'QF1', label: '12/27 18:00 · 上半区', a: (schedByRound.QF1?.home_id ? db.teamById.get(schedByRound.QF1.home_id) : sA[0]?.team), b: (schedByRound.QF1?.away_id ? db.teamById.get(schedByRound.QF1.away_id) : piWin.P4) },
+      { id: 'QF2', label: '12/27 21:00 · 上半区', a: (schedByRound.QF2?.home_id ? db.teamById.get(schedByRound.QF2.home_id) : sB[1]?.team), b: (schedByRound.QF2?.away_id ? db.teamById.get(schedByRound.QF2.away_id) : piWin.P2) },
+      { id: 'QF3', label: '12/28 18:00 · 下半区', a: (schedByRound.QF3?.home_id ? db.teamById.get(schedByRound.QF3.home_id) : sB[0]?.team), b: (schedByRound.QF3?.away_id ? db.teamById.get(schedByRound.QF3.away_id) : piWin.P3) },
+      { id: 'QF4', label: '12/28 21:00 · 下半区', a: (schedByRound.QF4?.home_id ? db.teamById.get(schedByRound.QF4.home_id) : sA[1]?.team), b: (schedByRound.QF4?.away_id ? db.teamById.get(schedByRound.QF4.away_id) : piWin.P1) },
     ];
     const poWin = {}, poLose = {};
     const resolvePair = def => {
+      const rw = realWinner(def.id);
+      if (rw && def.a && def.b && (rw.id === def.a.id || rw.id === def.b.id)) {
+        poWin[def.id] = rw;
+        poLose[def.id] = rw.id === def.a.id ? def.b : def.a;
+        state.poPicks[def.id] = rw.id;
+        return;
+      }
       const pk = state.poPicks[def.id];
       if (pk && (pk === def.a?.id || pk === def.b?.id)) {
         poWin[def.id] = db.teamById.get(pk);
@@ -184,10 +211,10 @@ export function renderPickem(root, db) {
       P2_A: `B3 · ${sB[2]?.team.name}`, P2_B: `A6 · ${sA[5]?.team.name}`,
       P3_A: `A4 · ${sA[3]?.team.name}`, P3_B: `B5 · ${sB[4]?.team.name}`,
       P4_A: `B4 · ${sB[3]?.team.name}`, P4_B: `A5 · ${sA[4]?.team.name}`,
-      QF1_A: `A1 · ${sA[0]?.team.name}`, QF1_B: piWin.P4?.name || 'P4 胜者',
-      QF2_A: `B2 · ${sB[1]?.team.name}`, QF2_B: piWin.P1?.name || 'P1 胜者',
-      QF3_A: `B1 · ${sB[0]?.team.name}`, QF3_B: piWin.P3?.name || 'P3 胜者',
-      QF4_A: `A2 · ${sA[1]?.team.name}`, QF4_B: piWin.P2?.name || 'P2 胜者',
+      QF1_A: `A1 · ${qfDefs[0].a?.name || sA[0]?.team.name}`, QF1_B: qfDefs[0].b?.name || 'P4 胜者',
+      QF2_A: `B2 · ${qfDefs[1].a?.name || sB[1]?.team.name}`, QF2_B: qfDefs[1].b?.name || 'P2 胜者',
+      QF3_A: `B1 · ${qfDefs[2].a?.name || sB[0]?.team.name}`, QF3_B: qfDefs[2].b?.name || 'P3 胜者',
+      QF4_A: `A2 · ${qfDefs[3].a?.name || sA[1]?.team.name}`, QF4_B: qfDefs[3].b?.name || 'P1 胜者',
       SF1_A: poWin.QF1?.name || 'QF1 胜者', SF1_B: poWin.QF2?.name || 'QF2 胜者',
       SF2_A: poWin.QF3?.name || 'QF3 胜者', SF2_B: poWin.QF4?.name || 'QF4 胜者',
       GF_A: poWin.SF1?.name || 'SF1 胜者', GF_B: poWin.SF2?.name || 'SF2 胜者',

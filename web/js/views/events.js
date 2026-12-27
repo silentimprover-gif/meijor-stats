@@ -289,15 +289,40 @@ export function renderEvents(root, db, sub = 'overview') {
         if (!m || m.status !== 'completed' || !m.winner_id || m.series_status === 'live') return null;
         return teamById.get(m.winner_id)?.name || null;
       };
+      const loseName = rKey => {
+        const m = schedByRound[rKey];
+        if (!m || m.status !== 'completed' || !m.winner_id || m.series_status === 'live') return null;
+        const lid = m.winner_id === m.home_id ? m.away_id : m.home_id;
+        return teamById.get(lid)?.name || null;
+      };
+      const slotTeam = (rKey, side, prefix, fallback) => {
+        const m = schedByRound[rKey];
+        const tid = side === 'home' ? m?.home_id : m?.away_id;
+        const name = tid ? (teamById.get(tid)?.name || (side === 'home' ? m?.home_label : m?.away_label)) : null;
+        if (name) return prefix ? `${prefix} · ${name}` : name;
+        return fallback;
+      };
       const liveSlots = {
         P1_A: `A3 · ${stA[2]?.name || '待定'}`, P1_B: `B6 · ${stB[5]?.name || '待定'}`,
         P2_A: `B3 · ${stB[2]?.name || '待定'}`, P2_B: `A6 · ${stA[5]?.name || '待定'}`,
         P3_A: `A4 · ${stA[3]?.name || '待定'}`, P3_B: `B5 · ${stB[4]?.name || '待定'}`,
         P4_A: `B4 · ${stB[3]?.name || '待定'}`, P4_B: `A5 · ${stA[4]?.name || '待定'}`,
-        QF1_A: `A1 · ${stA[0]?.name || '待定'}`, QF1_B: winName('P4') ? `P4胜 · ${winName('P4')} (待点菜)` : '点菜对手 (P4胜)',
-        QF2_A: `B2 · ${stB[1]?.name || '待定'}`, QF2_B: winName('P1') ? `P1胜 · ${winName('P1')} (待点菜)` : '点菜对手 (P1胜)',
-        QF3_A: `B1 · ${stB[0]?.name || '待定'}`, QF3_B: winName('P3') ? `P3胜 · ${winName('P3')} (待点菜)` : '点菜对手 (P3胜)',
-        QF4_A: `A2 · ${stA[1]?.name || '待定'}`, QF4_B: winName('P2') ? `P2胜 · ${winName('P2')} (待点菜)` : '点菜对手 (P2胜)',
+        QF1_A: slotTeam('QF1', 'home', 'A1', `A1 · ${stA[0]?.name || '待定'}`),
+        QF1_B: slotTeam('QF1', 'away', 'P4胜', winName('P4') ? `P4胜 · ${winName('P4')}` : '点菜对手'),
+        QF2_A: slotTeam('QF2', 'home', 'B2', `B2 · ${stB[1]?.name || '待定'}`),
+        QF2_B: slotTeam('QF2', 'away', 'P2胜', winName('P2') ? `P2胜 · ${winName('P2')}` : '点菜对手'),
+        QF3_A: slotTeam('QF3', 'home', 'B1', `B1 · ${stB[0]?.name || '待定'}`),
+        QF3_B: slotTeam('QF3', 'away', 'P3胜', winName('P3') ? `P3胜 · ${winName('P3')}` : '点菜对手'),
+        QF4_A: slotTeam('QF4', 'home', 'A2', `A2 · ${stA[1]?.name || '待定'}`),
+        QF4_B: slotTeam('QF4', 'away', 'P1胜', winName('P1') ? `P1胜 · ${winName('P1')}` : '点菜对手'),
+        SF1_A: slotTeam('SF1', 'home', '', winName('QF1') || 'QF1 胜者'),
+        SF1_B: slotTeam('SF1', 'away', '', winName('QF2') || 'QF2 胜者'),
+        SF2_A: slotTeam('SF2', 'home', '', winName('QF3') || 'QF3 胜者'),
+        SF2_B: slotTeam('SF2', 'away', '', winName('QF4') || 'QF4 胜者'),
+        GF_A: slotTeam('GF', 'home', '', winName('SF1') || 'SF1 胜者'),
+        GF_B: slotTeam('GF', 'away', '', winName('SF2') || 'SF2 胜者'),
+        R3_A: slotTeam('3RD', 'home', '', loseName('SF1') || 'SF1 负者'),
+        R3_B: slotTeam('3RD', 'away', '', loseName('SF2') || 'SF2 负者'),
       };
       bodyHtml = `
         <div class="box" style="margin-bottom:10px">

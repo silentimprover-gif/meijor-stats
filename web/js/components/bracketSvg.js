@@ -25,7 +25,10 @@ function drawBox(x, y, w, h, title, teamA, teamB, sub = '', accent = 'var(--bord
       ${hasSc ? `<text x="${x + w - 10}" y="${y + 60}" text-anchor="end" fill="${scFillB}" font-size="12" font-weight="800">${meta.score_b}</text>` : ''}
     </g>
   `;
-  return meta?.match_id ? `<a href="#/match/${encodeURIComponent(meta.match_id)}" style="cursor:pointer">${inner}</a>` : inner;
+  const href = meta?.match_id
+    ? `#/match/${encodeURIComponent(meta.match_id)}`
+    : (meta?.no && meta?.home_id && meta?.away_id ? `#/upcoming/${meta.no}` : '');
+  return href ? `<a href="${href}" style="cursor:pointer">${inner}</a>` : inner;
 }
 
 function linkLine(x1, y1, x2, y2) {
@@ -74,18 +77,18 @@ export function renderPlayoffBracketSvg(slots = {}, matchesByRound = {}) {
   svg += drawBox(xPI, yPI[3], bw, bh, 'P4 · 12/26 21:00', s('P4_A', 'B组第4'), s('P4_B', 'A组第5'), m('P4')?.status === 'completed' ? (m('P4')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', 'var(--border)', m('P4'));
 
   // QF boxes
-  svg += drawBox(xQF, yQF[0], bw, bh, 'QF1 · 上半区 · 12/27', s('QF1_A', 'A组第1'), s('QF1_B', '点菜对手 (P4胜)'), 'BO3', '#3b82c4', m('QF1'));
-  svg += drawBox(xQF, yQF[1], bw, bh, 'QF2 · 上半区 · 12/27', s('QF2_A', 'B组第2'), s('QF2_B', '点菜对手 (P1胜)'), 'BO3', '#3b82c4', m('QF2'));
-  svg += drawBox(xQF, yQF[2], bw, bh, 'QF3 · 下半区 · 12/28', s('QF3_A', 'B组第1'), s('QF3_B', '点菜对手 (P3胜)'), 'BO3', '#3b82c4', m('QF3'));
-  svg += drawBox(xQF, yQF[3], bw, bh, 'QF4 · 下半区 · 12/28', s('QF4_A', 'A组第2'), s('QF4_B', '点菜对手 (P2胜)'), 'BO3', '#3b82c4', m('QF4'));
+  svg += drawBox(xQF, yQF[0], bw, bh, 'QF1 · 上半区 · 12/27', s('QF1_A', 'A组第1'), s('QF1_B', '点菜对手'), m('QF1')?.status === 'completed' ? (m('QF1')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', '#3b82c4', m('QF1'));
+  svg += drawBox(xQF, yQF[1], bw, bh, 'QF2 · 上半区 · 12/27', s('QF2_A', 'B组第2'), s('QF2_B', '点菜对手'), m('QF2')?.status === 'completed' ? (m('QF2')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', '#3b82c4', m('QF2'));
+  svg += drawBox(xQF, yQF[2], bw, bh, 'QF3 · 下半区 · 12/28', s('QF3_A', 'B组第1'), s('QF3_B', '点菜对手'), m('QF3')?.status === 'completed' ? (m('QF3')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', '#3b82c4', m('QF3'));
+  svg += drawBox(xQF, yQF[3], bw, bh, 'QF4 · 下半区 · 12/28', s('QF4_A', 'A组第2'), s('QF4_B', '点菜对手'), m('QF4')?.status === 'completed' ? (m('QF4')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', '#3b82c4', m('QF4'));
 
   // SF boxes
-  svg += drawBox(xSF, ySF[0], bw, bh, 'SF1 · 12/29 18:00', s('SF1_A', 'QF1 胜者'), s('SF1_B', 'QF2 胜者'), 'BO3', 'var(--border)', m('SF1'));
-  svg += drawBox(xSF, ySF[1], bw, bh, 'SF2 · 12/29 21:00', s('SF2_A', 'QF3 胜者'), s('SF2_B', 'QF4 胜者'), 'BO3', 'var(--border)', m('SF2'));
+  svg += drawBox(xSF, ySF[0], bw, bh, 'SF1 · 12/29 18:00', s('SF1_A', 'QF1 胜者'), s('SF1_B', 'QF2 胜者'), m('SF1')?.status === 'completed' ? (m('SF1')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', 'var(--border)', m('SF1'));
+  svg += drawBox(xSF, ySF[1], bw, bh, 'SF2 · 12/29 21:00', s('SF2_A', 'QF3 胜者'), s('SF2_B', 'QF4 胜者'), m('SF2')?.status === 'completed' ? (m('SF2')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', 'var(--border)', m('SF2'));
 
   // GF & 3RD
-  svg += drawBox(xGF, yGF, bw, bh, '总决赛 GF · 12/30 21:00', s('GF_A', 'SF1 胜者'), s('GF_B', 'SF2 胜者'), 'BO5', '#e5a443', m('GF'));
-  svg += drawBox(xGF, y3RD, bw, bh, '季军赛 3RD · 12/30 18:00', s('R3_A', 'SF1 负者'), s('R3_B', 'SF2 负者'), 'BO3', 'var(--border)', m('3RD'));
+  svg += drawBox(xGF, yGF, bw, bh, '总决赛 GF · 12/30 21:00', s('GF_A', 'SF1 胜者'), s('GF_B', 'SF2 胜者'), m('GF')?.status === 'completed' ? (m('GF')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO5', '#e5a443', m('GF'));
+  svg += drawBox(xGF, y3RD, bw, bh, '季军赛 3RD · 12/30 18:00', s('R3_A', 'SF1 负者'), s('R3_B', 'SF2 负者'), m('3RD')?.status === 'completed' ? (m('3RD')?.series_status === 'live' ? 'LIVE' : '完赛') : 'BO3', 'var(--border)', m('3RD'));
 
   return `<div class="bracket-wrap"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:860px;display:block">${svg}</svg></div>`;
 }
