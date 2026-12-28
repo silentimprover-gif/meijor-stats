@@ -124,10 +124,79 @@ export const PLAYER_TRAITS = [
 export const PLAYER_TRAIT_MAP = Object.fromEntries(PLAYER_TRAITS.map(t => [t.id, t]));
 
 /**
- * 官方最终版队员卡固化性格配置（待用户手动挑选确认定稿后可整体固化写入此处，供全网访客默认查看）
- * 格式：{ [playerId]: { traits: ['big_heart', 'awp'], finalized: true, note: '' } }
+ * 官方最终版队员卡固化性格与球探短评配置（已定稿锁定，全站只读不可修改，共 61 人）
+ * 格式：{ [playerId]: { traits: [...], finalized: true, note: "..." } }
  */
-export const PRESET_PLAYER_TRAITS = {};
+export const PLAYER_CARDS_LOCKED_FINAL = true;
+export const PRESET_PLAYER_TRAITS = Object.freeze({
+  // --- S 档 ---
+  "s_76561198397558601": Object.freeze({ traits: Object.freeze(["rifle", "pistol", "clutch", "big_heart", "diligent"]), finalized: true, note: "指挥能力一般" }), // 小悦神
+  "s_76561199094190567": Object.freeze({ traits: Object.freeze(["awp", "big_heart", "diligent", "rifle"]), finalized: true, note: "说话叼叼的，但指挥也会脑死亡，不懂中期调度。" }), // 刀妹
+  "s_76561199878899502": Object.freeze({ traits: Object.freeze(["rifle", "pistol", "fragile"]), finalized: true, note: "本质天梯选手，毫无纪律性。" }), // 超超
+  "s_76561199681471628": Object.freeze({ traits: Object.freeze(["big_heart", "resilient", "clutch", "aggressive"]), finalized: true, note: "作弊的。" }), // 颜七Ysang
+  "s_76561198332065719": Object.freeze({ traits: Object.freeze(["big_heart", "aggressive", "awp", "rifle", "choker"]), finalized: true, note: "沙2绝活姐。" }), // 瓜妹
+  "s_76561198161751479": Object.freeze({ traits: Object.freeze(["glue", "diligent", "clutch", "aggressive", "awp", "rifle", "choker", "impatient"]), finalized: true, note: "脑死亡。" }), // 薯条
+  "s_76561198392252183": Object.freeze({ traits: Object.freeze(["diligent", "loyal", "rifle", "clutch", "choker"]), finalized: true, note: "超绝小心脏。" }), // BBT
+  "s_76561199056383984": Object.freeze({ traits: Object.freeze(["diligent", "awp", "choker", "impatient"]), finalized: true, note: "顺风donk，逆风nexa。更衣室毒瘤。" }), // 流星
+  "s_76561198412713860": Object.freeze({ traits: Object.freeze(["resilient", "clutch", "rifle", "choker"]), finalized: true, note: "纯老六。" }), // 秋秋
+  "s_76561198330978356": Object.freeze({ traits: Object.freeze(["diligent", "glue", "loyal", "midround", "passive", "rifle", "impatient", "fragile", "clutch", "smg"]), finalized: true, note: "指挥届GOAT，没有之一，只要队友会交流，可以边指挥边杀人。" }), // 希文
+  "s_76561198868564076": Object.freeze({ traits: Object.freeze(["diligent", "awp", "toxic", "passive"]), finalized: true, note: "作为队长，比赛完直接退语音开爆，实在是没有大将风范。" }), // 飞鸟
+  "s_76561199046002977": Object.freeze({ traits: Object.freeze(["rifle", "impatient", "arrogant", "choker", "toxic"]), finalized: true, note: "很夸张" }), // 张乐欣
+  // --- A 档 ---
+  "s_76561199384682599": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 地狱小猫
+  "s_76561198418592079": Object.freeze({ traits: Object.freeze(["rifle", "impatient", "arrogant", "choker", "fragile", "toxic"]), finalized: true, note: "负面拉满" }), // 橘子可
+  "s_76561199090770667": Object.freeze({ traits: Object.freeze(["loyal", "diligent", "rifle", "impatient", "choker", "toxic"]), finalized: true, note: "小狗需要一个能指挥她的大脑。" }), // KUMO
+  "s_76561198328690662": Object.freeze({ traits: Object.freeze(["diligent", "awp", "choker", "shotgun", "rifle"]), finalized: true, note: "打手生态位。" }), // 童夕
+  "s_76561198970396712": Object.freeze({ traits: Object.freeze(["rifle", "arrogant", "toxic", "choker"]), finalized: true, note: "没脑子，本质天梯选手，大赛软脚虾。" }), // 圆圆子
+  "s_76561198317420490": Object.freeze({ traits: Object.freeze(["toxic", "fragile", "rifle"]), finalized: true, note: "弹幕规则碾压（刀大姐），一言不合真骂你。" }), // 零斯几
+  "s_76561199416779785": Object.freeze({ traits: Object.freeze(["diligent", "passive", "choker"]), finalized: true, note: "更衣室小透明，打法相对老6，会被数据影响心态。" }), // 好运
+  "s_76561199031784403": Object.freeze({ traits: Object.freeze(["rifle"]), finalized: true, note: "小透明，下2档。" }), // 肉松
+  "s_76561198418316784": Object.freeze({ traits: Object.freeze(["awp", "rifle", "choker", "fragile"]), finalized: true, note: "老了，狙也慢了，中2档。" }), // 森宝
+  "s_76561199678675152": Object.freeze({ traits: Object.freeze(["rifle", "loyal", "awp"]), finalized: true, note: "纯武将，没脑子，听指挥，需要驾驶员。" }), // 小青青
+  "s_76561198808372790": Object.freeze({ traits: Object.freeze(["rifle", "arrogant", "impatient", "choker"]), finalized: true, note: "强2。" }), // 栖月
+  "s_76561198431087650": Object.freeze({ traits: Object.freeze(["rifle", "toxic"]), finalized: true, note: "强2，听指挥。" }), // 雪碧
+  // --- B 档 ---
+  "s_76561199089186666": Object.freeze({ traits: Object.freeze(["impatient", "arrogant", "choker", "fragile", "toxic"]), finalized: true, note: "毒瘤" }), // Tulip
+  "s_76561199165837697": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // bula
+  "s_76561198423101682": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "伪3，中4很合理，存在更衣室爆炸隐患，撸小妹。" }), // 小300TwT
+  "s_76561199151268970": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "小透明" }), // 万万
+  "s_76561199047612321": Object.freeze({ traits: Object.freeze(["diligent", "glue", "rifle", "impatient"]), finalized: true, note: "伪指挥，做战术布置可以，阅读比赛能力一般，更衣室粘合剂。" }), // 雪糕
+  "s_76561199013608639": Object.freeze({ traits: Object.freeze(["loyal", "rifle", "fragile", "impatient", "smg"]), finalized: true, note: "有一些急躁，冲起来很厉害，更衣室粘合剂。" }), // 洛宝
+  "s_76561198951405222": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "还不错" }), // 喵七七
+  "s2p_cg_pl_manual_735": Object.freeze({ traits: Object.freeze(["diligent", "rifle", "loyal"]), finalized: true, note: "妈妈的好闺女，天天打cs选手，主防很强。" }), // 南书
+  "s_76561198620156263": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 李多蛋
+  "s_76561198841240375": Object.freeze({ traits: Object.freeze(["rifle"]), finalized: true, note: "很听指挥。" }), // 慌慌
+  "s_76561198874016443": Object.freeze({ traits: Object.freeze(["rifle", "diligent", "impatient", "fragile", "toxic"]), finalized: true, note: "上限高下限低，时长短，孩子傻，孩子劲大。有点公主病。" }), // 兔子璐璐
+  "s_76561199041696011": Object.freeze({ traits: Object.freeze(["rifle", "smg", "clutch"]), finalized: true, note: "不了解" }), // 竹宝
+  // --- C 档 ---
+  "s_76561198862347326": Object.freeze({ traits: Object.freeze(["rifle", "clutch"]), finalized: true, note: "枪法很好，心态不错。" }), // 古堡龙姬
+  "s_76561198430230136": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 柔妹
+  "s_76561198417081493": Object.freeze({ traits: Object.freeze(["smg", "pistol"]), finalized: true, note: "三角洲选手" }), // 钓钓
+  "s_76561198400455123": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "正常人" }), // 朵拉
+  "s_76561199007294099": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "更衣室毒瘤。" }), // 滋滋
+  "s_76561198816199109": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "各方面都不错" }), // 立花花
+  "s_76561199089281109": Object.freeze({ traits: Object.freeze(["diligent", "rifle"]), finalized: true, note: "强4" }), // 小龟
+  "s_76561199008456224": Object.freeze({ traits: Object.freeze(["rifle", "toxic"]), finalized: true, note: "公主病，态度不好，吃不了苦，不能换位思考。" }), // 噗噗
+  "s_76561199042097833": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "刀大姐，敢骂yyf的女人。" }), // 憨憨
+  "s_76561198957570367": Object.freeze({ traits: Object.freeze(["smg", "impatient"]), finalized: true, note: "不认识" }), // 爆米花
+  "s_76561199261281750": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "太菜了，傻瓜一个。" }), // 毛毛菜
+  "s_76561199182212849": Object.freeze({ traits: Object.freeze(["diligent"]), finalized: true, note: "内格夫专精。主防还可以。" }), // 小笨蛋
+  // --- D 档 ---
+  "s_76561199227517354": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "体力不足，精力不足，完美世界公务员。" }), // 永恒娘
+  "s_76561199039451434": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "有点送" }), // 电饭宝
+  "s_76561198767229622": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 小欣欣
+  "s_76561198970803755": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "上五档。" }), // 全智梨
+  "s_76561198967738542": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "心机woman。" }), // 三吃
+  "s_76561198764163920": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "可爱毛僵。" }), // 毛毛ma
+  "s_76561198430888946": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 小鱼
+  "s_76561198827255590": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "最强5档。" }), // 绵绵
+  "s_76561198393827791": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "灵光一闪29酱，不是不指挥，是完全听不懂，所有游戏都有自己的理解。" }), // 少侠29
+  "s_76561198435302155": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "更衣室毒瘤" }), // 甜瓜
+  "s_76561198940249662": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 李逵
+  "s_76561198433327649": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "小透明" }), // 酸甜酱
+  // --- B 档 ---
+  "s_76561199062742698": Object.freeze({ traits: Object.freeze(["rifle", "loyal"]), finalized: true, note: "2档中上" }), // 蓝色短裙
+});
 
 /**
  * 2026 鱼姚妹JOR S3 官方 60 人正式五档名单（严格按官方分档表顺序，12 人 × 5 档 = 60 人）
