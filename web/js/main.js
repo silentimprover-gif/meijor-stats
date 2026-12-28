@@ -376,6 +376,11 @@ const WING_GALLERY = [
   'assets/wings/gallery-103.jpg',
   'assets/wings/gallery-104.jpg',
   'assets/wings/gallery-105.jpg',
+  'assets/wings/gallery-106.jpg',
+  'assets/wings/gallery-107.jpg',
+  'assets/wings/gallery-108.jpg',
+  'assets/wings/gallery-109.jpg',
+  'assets/wings/gallery-110.jpg',
 ];
 
 function initWingGallery() {
