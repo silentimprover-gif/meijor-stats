@@ -7,13 +7,14 @@ import { esc, ratingBadge, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
   DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, PRESET_PLAYER_TRAITS,
-} from '../data/draftS3.js?v=5';
+} from '../data/draftS3.js?v=6';
 
 const CARDS_STORAGE_KEY = 'meijor_player_cards_v1';
 const TIERS = DRAFT_S3_RULES.tiers;
 
 const PISTOL_WPNS = new Set(['USP-S', 'Glock-18', 'P2000', 'Desert Eagle', 'P250', 'Five-SeveN', 'Tec-9', 'CZ75-Auto', 'Dual Berettas', 'R8 Revolver']);
 const SHOTGUN_WPNS = new Set(['XM1014', 'MAG-7', 'Nova', 'Sawed-Off']);
+const SMG_WPNS = new Set(['MAC-10', 'MP9', 'MP7', 'MP5-SD', 'UMP-45', 'P90', 'PP-Bizon']);
 const RIFLE_WPNS = new Set(['AK-47', 'M4A1-S', 'M4A4', 'Galil AR', 'FAMAS', 'AUG', 'SG 553']);
 
 function fmtCoins(n) {
@@ -65,13 +66,14 @@ function traitPillHtml(traitId, { compact = false } = {}) {
 }
 
 function weaponBreakdown(p) {
-  let pistol = 0, shotgun = 0, rifle = 0;
+  let pistol = 0, shotgun = 0, smg = 0, rifle = 0;
   for (const w of p.weapons || []) {
     if (PISTOL_WPNS.has(w.weapon)) pistol += w.kills;
     else if (SHOTGUN_WPNS.has(w.weapon)) shotgun += w.kills;
+    else if (SMG_WPNS.has(w.weapon)) smg += w.kills;
     else if (RIFLE_WPNS.has(w.weapon)) rifle += w.kills;
   }
-  return { pistol, shotgun, rifle, awp: p.awp_kills || 0 };
+  return { pistol, shotgun, smg, rifle, awp: p.awp_kills || 0 };
 }
 
 function suggestTraitsFromData(p) {
@@ -79,6 +81,7 @@ function suggestTraitsFromData(p) {
   const picks = [];
   if (wb.awp >= 18 || p.role?.code === 'AWP') picks.push('awp');
   else if (wb.rifle >= 45 && p.rating >= 1.0) picks.push('rifle');
+  if (wb.smg >= 12) picks.push('smg');
   if (wb.shotgun >= 4) picks.push('shotgun');
   if (wb.pistol >= 16) picks.push('pistol');
   if (p.clutches_won >= 4) picks.push('clutch');
@@ -519,6 +522,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
                   <span>Rating <strong>${p.rating.toFixed(2)}</strong></span>
                   <span>AWP <strong>${wb.awp}杀</strong></span>
                   <span>步枪 <strong>${wb.rifle}杀</strong></span>
+                  <span>吹风机 <strong>${wb.smg}杀</strong></span>
                   <span>手枪 <strong>${wb.pistol}杀</strong></span>
                   <span>喷子 <strong>${wb.shotgun}杀</strong></span>
                   <span>残局 <strong>${p.clutches_won}/${p.clutches_att}</strong></span>
