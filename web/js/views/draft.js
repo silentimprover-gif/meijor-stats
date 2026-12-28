@@ -10,13 +10,47 @@ import {
   loadCore, esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
-import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=9';
-import { renderPlayerCardsTab, unlockFinalCardConfigs, purgeCardsLegacyStorage } from './playerCards.js?v=10';
+import { DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_MAP, buildDraftPool } from '../data/draftS3.js?v=9';
+import {
+  renderPlayerCardsTab, unlockFinalCardConfigs, purgeCardsLegacyStorage,
+  renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
+  openFinalPlayerCardModal, closeFinalPlayerCardModal,
+} from './playerCards.js?v=11';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
 const TIERS = DRAFT_S3_RULES.tiers; // ['S','A','B','C','D']
 const STAGE_MAP = Object.fromEntries(DRAFT_S3_RULES.stages.map(s => [s.tier, s]));
+
+const EMPTY_CARD_CFG = Object.freeze({ traits: Object.freeze([]), finalized: true, note: '' });
+
+function getCardCfg(pid) {
+  return (draftUnlockedCards && draftUnlockedCards[pid]) || EMPTY_CARD_CFG;
+}
+
+function cardTooltipText(p) {
+  const cfg = getCardCfg(p.id);
+  const tr = cfg.traits.map(id => PLAYER_TRAIT_MAP[id]?.label || '').filter(Boolean).join(' / ');
+  const parts = [`${p.displayName} · ${p.tier}档#${p.tierRank} · Rating ${p.rating.toFixed(2)}`];
+  if (tr) parts.push(`性格：${tr}`);
+  if (cfg.note) parts.push(`短评：“${cfg.note}”`);
+  return parts.join(' | ');
+}
+
+function bindInspectCardClicks(container, pool) {
+  const lookup = pool.cardById || pool.byId;
+  container.querySelectorAll('[data-inspect-card]').forEach(el => {
+    el.addEventListener('click', e => {
+      if (e.target.closest('button:not([data-inspect-card]), input, select')) return;
+      e.preventDefault();
+      const pid = el.dataset.inspectCard;
+      const p = lookup.get(pid);
+      if (p && draftUnlockedCards) {
+        openFinalPlayerCardModal(p, getCardCfg(pid));
+      }
+    });
+  });
+}
 
 let rulesExpanded = false;
 
@@ -699,7 +733,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                   const p = pid ? pool.byId.get(pid) : null;
                   const cost = uTeam.costs[t];
                   return `
-                    <div class="dr-my-slot ${p ? 'is-filled' : ''}">
+                    <div class="dr-my-slot ${p ? 'is-filled is-clickable' : ''}" ${p ? `data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}"` : ''}>
                       ${tierBadge(t, t)}
                       ${p ? `
                         ${playerAvatar(p, 'xs', p.teamColor)}
@@ -790,91 +824,78 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
             <span class="card-h-sub">尚有 ${remTeams.length} 支队伍待签 S 档核心 · 起拍价 1,500 币</span>
           </div>
           <div class="card-b">
-            <div class="dr-spotlight">
-              <div class="dr-spot-head">
-                ${playerAvatar(p, 'lg', p.teamColor)}
-                <div class="dr-spot-info">
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                    ${tierBadge('S', `S 档 · 档内 #${p.tierRank}`)}
-                    <h2 class="dr-spot-name">${esc(p.displayName)}</h2>
-                    ${p.gameName !== p.officialName ? `<span class="txt-muted" style="font-size:13px">(${esc(p.gameName)})</span>` : ''}
-                    ${roleBadge(p.role)}
-                  </div>
-                  <div class="dr-spot-kpis">
-                    <div><span>S3 MEI Rating</span>${ratingBadge(p.rating)}</div>
-                    <div><span>场均伤害 ADR</span><strong class="mono">${p.adr.toFixed(1)}</strong></div>
-                    <div><span>回合参与 KAST</span><strong class="mono">${p.kast.toFixed(1)}%</strong></div>
-                    <div><span>参考估价</span><strong class="mono" style="color:var(--warn)">~${fmtCoins(p.estPrice)}</strong></div>
-                    <div><span>真实正赛归属</span><strong>${esc(p.teamName)}（${esc(p.captain)}）</strong></div>
-                  </div>
-                </div>
+            <div class="dr-auction-stage-grid">
+              <div class="dr-auction-card-col">
+                ${renderFinalProCardHtml(p, getCardCfg(p.id), { compact: true })}
+                <button type="button" class="btn sm dr-card-inspect-btn" data-inspect-card="${esc(p.id)}">🔍 查看高清最终版球员卡 / 下载 PNG</button>
               </div>
-
-              <div class="dr-bid-board">
-                <div class="dr-bid-stat">
-                  <span class="txt-muted">当前叫价</span>
-                  <strong class="dr-bid-price mono">${fmtCoins(lot.currentBid)} <small>币</small></strong>
-                </div>
-                <div class="dr-bid-stat">
-                  <span class="txt-muted">当前领跑队长</span>
-                  <strong>${leaderTeam ? `${esc(leaderTeam.captain)}（${esc(leaderTeam.name)}）` : '等待首位队长举牌（1,500 起拍）'}</strong>
-                </div>
-                ${uTeam && !userDoneS ? `
+              <div class="dr-auction-controls">
+                <div class="dr-bid-board">
                   <div class="dr-bid-stat">
-                    <span class="txt-muted">你的最高可出价</span>
-                    <strong class="mono" style="color:var(--accent-link)">${fmtCoins(maxB)} 币</strong>
-                    <span class="txt-muted" style="font-size:11.5px">（已自动预留 B500+C100）</span>
+                    <span class="txt-muted">当前叫价</span>
+                    <strong class="dr-bid-price mono">${fmtCoins(lot.currentBid)} <small>币</small></strong>
                   </div>
-                ` : ''}
-              </div>
-
-              ${userDoneS ? `
-                <div class="dr-done-tier-bar">
-                  <div>
-                    <strong>你已签下 S 档核心「${esc(pool.byId.get(uTeam.picks.S)?.displayName || '')}」</strong>
-                    <span class="txt-sec">（成交价 ${fmtCoins(uTeam.costs.S)} 币 · 剩余 ${fmtCoins(uTeam.budget)} 币）</span>
+                  <div class="dr-bid-stat">
+                    <span class="txt-muted">当前领跑队长</span>
+                    <strong>${leaderTeam ? `${esc(leaderTeam.captain)}（${esc(leaderTeam.name)}）` : '等待首位队长举牌（1,500 起拍）'}</strong>
                   </div>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <button type="button" class="btn" id="drStepOpenAiBtn">观看下一位 AI 竞拍</button>
-                    <button type="button" class="btn primary" id="drFastOpenBtn">⚡ 一键模拟剩余 S 档 → 进入 A 档顺选</button>
-                  </div>
-                </div>
-              ` : `
-                <div class="dr-action-panel">
-                  <div class="dr-quick-bids">
-                    ${!lot.highBidder ? `
-                      <button type="button" class="btn primary" data-open-bid="1500" ${1500 > maxB ? 'disabled' : ''}>举牌 1,500（起拍）</button>
-                      <button type="button" class="btn" data-open-bid="1800" ${1800 > maxB ? 'disabled' : ''}>直接叫 1,800</button>
-                      <button type="button" class="btn" data-open-bid="2200" ${2200 > maxB ? 'disabled' : ''}>直接叫 2,200</button>
-                      <button type="button" class="btn" data-open-bid="2600" ${2600 > maxB ? 'disabled' : ''}>直接叫 2,600</button>
-                    ` : `
-                      <button type="button" class="btn primary" data-open-bid="${minNext}" ${!canUserBid ? 'disabled' : ''}>跟价 +100（${fmtCoins(minNext)}）</button>
-                      <button type="button" class="btn" data-open-bid="${lot.currentBid + 200}" ${lot.currentBid + 200 > maxB ? 'disabled' : ''}>加价 +200（${fmtCoins(lot.currentBid + 200)}）</button>
-                      <button type="button" class="btn" data-open-bid="${lot.currentBid + 500}" ${lot.currentBid + 500 > maxB ? 'disabled' : ''}>强压 +500（${fmtCoins(lot.currentBid + 500)}）</button>
-                    `}
-                  </div>
-                  <div class="dr-custom-bid-row">
-                    <input type="number" id="drOpenBidInput" min="${minNext}" max="${maxB}" step="100" value="${Math.min(maxB, minNext)}" ${!canUserBid ? 'disabled' : ''} />
-                    <button type="button" class="btn primary" id="drOpenBidSubmit" ${!canUserBid ? 'disabled' : ''}>确认出价</button>
-                    <button type="button" class="btn dr-btn-pass" id="drOpenPassBtn">放弃本轮（让 AI 决出）</button>
-                  </div>
-                  ${!canUserBid ? `<div class="txt-bad" style="font-size:12.5px;margin-top:6px">当前叫价已超出你的可用预算上限（${fmtCoins(maxB)} 币），请点击「放弃本轮」。</div>` : ''}
-                  ${lot.bidHistory.length ? `
-                    <div class="dr-bid-feed">
-                      ${lot.bidHistory.slice(0, 6).map(h => `
-                        <span class="dr-bid-chip ${h.isUser ? 'is-user' : ''}">${esc(h.captain)} ${fmtCoins(h.bid)}</span>
-                      `).join('')}
+                  ${uTeam && !userDoneS ? `
+                    <div class="dr-bid-stat">
+                      <span class="txt-muted">你的最高可出价</span>
+                      <strong class="mono" style="color:var(--accent-link)">${fmtCoins(maxB)} 币</strong>
+                      <span class="txt-muted" style="font-size:11.5px">（已自动预留 B500+C100）</span>
                     </div>
                   ` : ''}
                 </div>
-              `}
+
+                ${userDoneS ? `
+                  <div class="dr-done-tier-bar">
+                    <div>
+                      <strong>你已签下 S 档核心「${esc(pool.byId.get(uTeam.picks.S)?.displayName || '')}」</strong>
+                      <span class="txt-sec">（成交价 ${fmtCoins(uTeam.costs.S)} 币 · 剩余 ${fmtCoins(uTeam.budget)} 币）</span>
+                    </div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn" id="drStepOpenAiBtn">观看下一位 AI 竞拍</button>
+                      <button type="button" class="btn primary" id="drFastOpenBtn">⚡ 一键模拟剩余 S 档 → 进入 A 档顺选</button>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="dr-action-panel">
+                    <div class="dr-quick-bids">
+                      ${!lot.highBidder ? `
+                        <button type="button" class="btn primary" data-open-bid="1500" ${1500 > maxB ? 'disabled' : ''}>举牌 1,500（起拍）</button>
+                        <button type="button" class="btn" data-open-bid="1800" ${1800 > maxB ? 'disabled' : ''}>直接叫 1,800</button>
+                        <button type="button" class="btn" data-open-bid="2200" ${2200 > maxB ? 'disabled' : ''}>直接叫 2,200</button>
+                        <button type="button" class="btn" data-open-bid="2600" ${2600 > maxB ? 'disabled' : ''}>直接叫 2,600</button>
+                      ` : `
+                        <button type="button" class="btn primary" data-open-bid="${minNext}" ${!canUserBid ? 'disabled' : ''}>跟价 +100（${fmtCoins(minNext)}）</button>
+                        <button type="button" class="btn" data-open-bid="${lot.currentBid + 200}" ${lot.currentBid + 200 > maxB ? 'disabled' : ''}>加价 +200（${fmtCoins(lot.currentBid + 200)}）</button>
+                        <button type="button" class="btn" data-open-bid="${lot.currentBid + 500}" ${lot.currentBid + 500 > maxB ? 'disabled' : ''}>强压 +500（${fmtCoins(lot.currentBid + 500)}）</button>
+                      `}
+                    </div>
+                    <div class="dr-custom-bid-row">
+                      <input type="number" id="drOpenBidInput" min="${minNext}" max="${maxB}" step="100" value="${Math.min(maxB, minNext)}" ${!canUserBid ? 'disabled' : ''} />
+                      <button type="button" class="btn primary" id="drOpenBidSubmit" ${!canUserBid ? 'disabled' : ''}>确认出价</button>
+                      <button type="button" class="btn dr-btn-pass" id="drOpenPassBtn">放弃本轮（让 AI 决出）</button>
+                    </div>
+                    ${!canUserBid ? `<div class="txt-bad" style="font-size:12.5px;margin-top:6px">当前叫价已超出你的可用预算上限（${fmtCoins(maxB)} 币），请点击「放弃本轮」。</div>` : ''}
+                    ${lot.bidHistory.length ? `
+                      <div class="dr-bid-feed">
+                        ${lot.bidHistory.slice(0, 6).map(h => `
+                          <span class="dr-bid-chip ${h.isUser ? 'is-user' : ''}">${esc(h.captain)} ${fmtCoins(h.bid)}</span>
+                        `).join('')}
+                      </div>
+                    ` : ''}
+                  </div>
+                `}
+              </div>
             </div>
 
             ${upcomingPills.length ? `
               <div class="dr-deck-preview">
-                <div class="dr-deck-lbl">后续待拍 S 档（${upcomingPills.length} 人）</div>
+                <div class="dr-deck-lbl">后续待拍 S 档（${upcomingPills.length} 人 · 点击可提前查看最终版球员卡）</div>
                 <div class="dr-deck-chips">
-                  ${upcomingPills.map(up => `<span class="dr-deck-chip">${esc(up.displayName)} <em class="mono">${up.rating.toFixed(2)}</em></span>`).join('')}
+                  ${upcomingPills.map(up => `<button type="button" class="dr-deck-chip is-clickable" data-inspect-card="${esc(up.id)}" title="${esc(cardTooltipText(up))}">${esc(up.displayName)} <em class="mono">${up.rating.toFixed(2)}</em></button>`).join('')}
                 </div>
               </div>
             ` : ''}
@@ -915,27 +936,14 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
             </div>
 
             <div class="dr-pick-grid">
-              ${availPlayers.map(p => `
-                <div class="dr-pick-card">
-                  <div class="dr-pick-head">
-                    ${playerAvatar(p, 'md', p.teamColor)}
-                    <div style="flex:1;min-width:0">
-                      <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">
-                        <strong>${esc(p.displayName)}</strong>
-                        ${p.crossTier ? '<span class="dr-hot-tag">跨档爆发</span>' : ''}
-                      </div>
-                      <div class="txt-muted" style="font-size:12px">${esc(p.role.label)} · 原队 ${esc(p.teamName)}</div>
-                    </div>
-                    ${ratingBadge(p.rating)}
-                  </div>
-                  <div class="dr-pick-stats mono">
-                    <span>档内 #${p.tierRank}</span>
-                    <span>ADR ${p.adr.toFixed(1)}</span>
-                    <span>KAST ${p.kast.toFixed(0)}%</span>
-                  </div>
-                  <button type="button" class="btn primary sm dr-pick-btn" data-free-pick="${esc(p.id)}">免费顺选（0 币）</button>
-                </div>
-              `).join('')}
+              ${availPlayers.map(p => renderFinalMiniCardHtml(p, getCardCfg(p.id), {
+                extraClass: 'dr-pick-final-card',
+                dataAttr: `data-inspect-card="${esc(p.id)}"`,
+                actionHtml: `
+                  <button type="button" class="btn sm" data-inspect-card="${esc(p.id)}">🔍 球员卡</button>
+                  <button type="button" class="btn primary sm" data-free-pick="${esc(p.id)}" style="flex:1;justify-content:center">免费顺选（0 币）</button>
+                `,
+              })).join('')}
             </div>
           </div>
         </div>
@@ -960,11 +968,18 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
             <div class="card-b">
               <div class="dr-reveal-hero">
                 ${playerAvatar(rp, 'md', rp.teamColor)}
-                <div style="flex:1">
+                <div style="flex:1;min-width:200px">
                   <div style="font-size:15px"><strong>${esc(reveal.winnerCaptain)}（${esc(reveal.winnerTeamName)}）</strong> 以 <strong class="mono" style="color:var(--good)">${fmtCoins(reveal.price)} 币</strong> 暗拍中标 <strong>${esc(rp.displayName)}</strong></div>
                   <div class="txt-sec" style="font-size:12.5px;margin-top:2px">${esc(reveal.tieNote)} · 选手实战 Rating ${rp.rating.toFixed(2)}</div>
+                  ${(() => {
+                    const rcfg = getCardCfg(rp.id);
+                    const trHtml = rcfg.traits.length ? `<div class="pc-mc-traits" style="margin-top:5px">${renderTraitPillsHtml(rcfg.traits, { compact: true })}</div>` : '';
+                    const ntHtml = rcfg.note ? `<div class="txt-sec" style="font-size:12px;font-style:italic;margin-top:4px">“${esc(rcfg.note)}”</div>` : '';
+                    return trHtml + ntHtml;
+                  })()}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" class="btn sm" data-inspect-card="${esc(rp.id)}">🔍 球员卡</button>
                   ${userDone && hasMore ? `<button type="button" class="btn primary" id="drFastSealedBtn">⚡ 一键完成剩余 ${stage} 档</button>` : ''}
                   <button type="button" class="btn ${userDone && hasMore ? '' : 'primary'}" id="drNextSealedBtn">${hasMore ? `下一位选手 (${sim.cursor + 1}/12) →` : `进入 ${stage === 'B' ? 'C 档暗拍' : 'D 档免费顺选'} →`}</button>
                 </div>
@@ -1006,75 +1021,62 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
             <span class="card-h-sub">尚有 ${remTeams.length} 支队伍待签 ${stage} 档 · 起拍价 ${st.minBid} 币 · 同时亮牌价高者得</span>
           </div>
           <div class="card-b">
-            <div class="dr-spotlight">
-              <div class="dr-spot-head">
-                ${playerAvatar(p, 'lg', p.teamColor)}
-                <div class="dr-spot-info">
-                  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                    ${tierBadge(stage, `${stage} 档 · 档内 #${p.tierRank}`)}
-                    <h2 class="dr-spot-name">${esc(p.displayName)}</h2>
-                    ${p.crossTier ? '<span class="dr-hot-tag">跨档爆发</span>' : ''}
-                    ${roleBadge(p.role)}
-                  </div>
-                  ${p.subNote ? `<div class="txt-muted" style="font-size:12px;margin-top:3px">注：${esc(p.subNote)}</div>` : ''}
-                  <div class="dr-spot-kpis">
-                    <div><span>S3 MEI Rating</span>${ratingBadge(p.rating)}</div>
-                    <div><span>场均伤害 ADR</span><strong class="mono">${p.adr.toFixed(1)}</strong></div>
-                    <div><span>回合参与 KAST</span><strong class="mono">${p.kast.toFixed(1)}%</strong></div>
-                    <div><span>参考估价</span><strong class="mono" style="color:var(--warn)">~${fmtCoins(p.estPrice)}</strong></div>
-                    <div><span>真实正赛归属</span><strong>${esc(p.teamName)}（${esc(p.captain)}）</strong></div>
-                  </div>
-                </div>
+            <div class="dr-auction-stage-grid">
+              <div class="dr-auction-card-col">
+                ${renderFinalProCardHtml(p, getCardCfg(p.id), { compact: true })}
+                ${p.subNote ? `<div class="txt-muted" style="font-size:11.5px;margin-top:4px">注：${esc(p.subNote)}</div>` : ''}
+                <button type="button" class="btn sm dr-card-inspect-btn" data-inspect-card="${esc(p.id)}">🔍 查看高清最终版球员卡 / 下载 PNG</button>
               </div>
-
-              ${userDone ? `
-                <div class="dr-done-tier-bar">
-                  <div>
-                    <strong>你已完成 ${stage} 档暗拍，签下「${esc(pool.byId.get(uTeam.picks[stage])?.displayName || '')}」</strong>
-                    <span class="txt-sec">（${fmtCoins(uTeam.costs[stage])} 币 · 剩余 ${fmtCoins(uTeam.budget)} 币）</span>
-                  </div>
-                  <div style="display:flex;gap:8px;flex-wrap:wrap">
-                    <button type="button" class="btn" id="drStepSealedAiBtn">开标查看下 1 位</button>
-                    <button type="button" class="btn primary" id="drFastSealedBtn">⚡ 一键完成剩余 ${stage} 档</button>
-                  </div>
-                </div>
-              ` : `
-                <div class="dr-action-panel">
-                  <div class="dr-bid-board" style="margin-bottom:10px">
-                    <div class="dr-bid-stat">
-                      <span class="txt-muted">暗拍起拍价</span>
-                      <strong class="mono">${fmtCoins(st.minBid)} 币</strong>
+              <div class="dr-auction-controls">
+                ${userDone ? `
+                  <div class="dr-done-tier-bar">
+                    <div>
+                      <strong>你已完成 ${stage} 档暗拍，签下「${esc(pool.byId.get(uTeam.picks[stage])?.displayName || '')}」</strong>
+                      <span class="txt-sec">（${fmtCoins(uTeam.costs[stage])} 币 · 剩余 ${fmtCoins(uTeam.budget)} 币）</span>
                     </div>
-                    <div class="dr-bid-stat">
-                      <span class="txt-muted">你的最高可出价</span>
-                      <strong class="mono" style="color:var(--accent-link)">${fmtCoins(maxB)} 币</strong>
-                      ${stage === 'B' ? '<span class="txt-muted" style="font-size:11.5px">（须预留 100 给 C 档）</span>' : '<span class="txt-muted" style="font-size:11.5px">（留钱可抢 D 档高顺位）</span>'}
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button type="button" class="btn" id="drStepSealedAiBtn">开标查看下 1 位</button>
+                      <button type="button" class="btn primary" id="drFastSealedBtn">⚡ 一键完成剩余 ${stage} 档</button>
                     </div>
                   </div>
-                  ${isSoleUser ? `
-                    <div class="dr-done-tier-bar">
-                      <span>你是唯一尚未签下 ${stage} 档选手的队长，本位选手将以底价 <strong>${fmtCoins(st.minBid)} 币</strong>保底签下。</span>
-                      <button type="button" class="btn primary" id="drSealedConfirmFloor">以 ${fmtCoins(st.minBid)} 币保底签下</button>
+                ` : `
+                  <div class="dr-action-panel">
+                    <div class="dr-bid-board" style="margin-bottom:10px">
+                      <div class="dr-bid-stat">
+                        <span class="txt-muted">暗拍起拍价</span>
+                        <strong class="mono">${fmtCoins(st.minBid)} 币</strong>
+                      </div>
+                      <div class="dr-bid-stat">
+                        <span class="txt-muted">你的最高可出价</span>
+                        <strong class="mono" style="color:var(--accent-link)">${fmtCoins(maxB)} 币</strong>
+                        ${stage === 'B' ? '<span class="txt-muted" style="font-size:11.5px">（须预留 100 给 C 档）</span>' : '<span class="txt-muted" style="font-size:11.5px">（留钱可抢 D 档高顺位）</span>'}
+                      </div>
                     </div>
-                  ` : `
-                    <div class="dr-quick-bids">
-                      ${presets.map(v => `<button type="button" class="btn sm" data-sealed-preset="${v}">${v === maxB && v > st.minBid ? `上限 ${fmtCoins(v)}` : `${fmtCoins(v)} 币`}</button>`).join('')}
-                    </div>
-                    <div class="dr-custom-bid-row">
-                      <input type="number" id="drSealedInput" min="${st.minBid}" max="${maxB}" step="50" value="${Math.min(maxB, Math.max(st.minBid, p.estPrice))}" />
-                      <button type="button" class="btn primary" id="drSealedSubmitBtn">提交暗拍并开标</button>
-                      <button type="button" class="btn dr-btn-pass" id="drSealedPassBtn">放弃本轮（跳过）</button>
-                    </div>
-                  `}
-                </div>
-              `}
+                    ${isSoleUser ? `
+                      <div class="dr-done-tier-bar">
+                        <span>你是唯一尚未签下 ${stage} 档选手的队长，本位选手将以底价 <strong>${fmtCoins(st.minBid)} 币</strong>保底签下。</span>
+                        <button type="button" class="btn primary" id="drSealedConfirmFloor">以 ${fmtCoins(st.minBid)} 币保底签下</button>
+                      </div>
+                    ` : `
+                      <div class="dr-quick-bids">
+                        ${presets.map(v => `<button type="button" class="btn sm" data-sealed-preset="${v}">${v === maxB && v > st.minBid ? `上限 ${fmtCoins(v)}` : `${fmtCoins(v)} 币`}</button>`).join('')}
+                      </div>
+                      <div class="dr-custom-bid-row">
+                        <input type="number" id="drSealedInput" min="${st.minBid}" max="${maxB}" step="50" value="${Math.min(maxB, Math.max(st.minBid, p.estPrice))}" />
+                        <button type="button" class="btn primary" id="drSealedSubmitBtn">提交暗拍并开标</button>
+                        <button type="button" class="btn dr-btn-pass" id="drSealedPassBtn">放弃本轮（跳过）</button>
+                      </div>
+                    `}
+                  </div>
+                `}
+              </div>
             </div>
 
             ${upcomingPills.length ? `
               <div class="dr-deck-preview">
-                <div class="dr-deck-lbl">后续待拍 ${stage} 档（${upcomingPills.length} 人）</div>
+                <div class="dr-deck-lbl">后续待拍 ${stage} 档（${upcomingPills.length} 人 · 点击可提前查看最终版球员卡）</div>
                 <div class="dr-deck-chips">
-                  ${upcomingPills.map(up => `<span class="dr-deck-chip">${esc(up.displayName)} <em class="mono">${up.rating.toFixed(2)}</em></span>`).join('')}
+                  ${upcomingPills.map(up => `<button type="button" class="dr-deck-chip is-clickable" data-inspect-card="${esc(up.id)}" title="${esc(cardTooltipText(up))}">${esc(up.displayName)} <em class="mono">${up.rating.toFixed(2)}</em></button>`).join('')}
                 </div>
               </div>
             ` : ''}
@@ -1187,6 +1189,8 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
       resolveRemainingSealedTier(sim, pool);
       render();
     });
+
+    bindInspectCardClicks(mount, pool);
   }
 
   function renderSimDone() {
@@ -1237,11 +1241,15 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                   ${TIERS.map(t => {
                     const p = pool.byId.get(uRow.team.picks[t]);
                     const cost = uRow.team.costs[t];
+                    const cfg = getCardCfg(p.id);
                     return `
-                      <a href="${esc(p.profileHref)}" class="dr-cmp-p">
+                      <a href="#/draft/cards" class="dr-cmp-p" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                         ${tierBadge(t, t)}
                         ${playerAvatar(p, 'xs', p.teamColor)}
-                        <span class="dr-cmp-pname">${esc(p.displayName)}</span>
+                        <div class="dr-cmp-p-mid">
+                          <div class="dr-cmp-pname">${esc(p.displayName)}</div>
+                          ${cfg.traits.length || cfg.note ? `<div class="dr-cmp-p-meta">${renderTraitPillsHtml(cfg.traits, { compact: true, max: 3 })}${cfg.note ? `<span class="dr-cmp-p-note">“${esc(cfg.note)}”</span>` : ''}</div>` : ''}
+                        </div>
                         <span class="mono txt-muted" style="font-size:12px">${cost > 0 ? fmtCoins(cost) : '免费'}</span>
                         ${ratingBadge(p.rating)}
                       </a>
@@ -1266,11 +1274,15 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                 <div class="dr-cmp-roster">
                   ${TIERS.map(t => {
                     const p = pool.recapByTeamTier[uRealTeam.id][t];
+                    const cfg = getCardCfg(p.id);
                     return `
-                      <a href="${esc(p.profileHref)}" class="dr-cmp-p">
+                      <a href="#/draft/cards" class="dr-cmp-p" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                         ${tierBadge(t, t)}
                         ${playerAvatar(p, 'xs', p.teamColor)}
-                        <span class="dr-cmp-pname">${esc(p.displayName)}${p.isSub ? '<em class="dr-sub-badge">替</em>' : ''}</span>
+                        <div class="dr-cmp-p-mid">
+                          <div class="dr-cmp-pname">${esc(p.displayName)}${p.isSub ? '<em class="dr-sub-badge">替</em>' : ''}</div>
+                          ${cfg.traits.length || cfg.note ? `<div class="dr-cmp-p-meta">${renderTraitPillsHtml(cfg.traits, { compact: true, max: 3 })}${cfg.note ? `<span class="dr-cmp-p-note">“${esc(cfg.note)}”</span>` : ''}</div>` : ''}
+                        </div>
                         <span class="mono txt-muted" style="font-size:12px">${t}#${p.tierRank}</span>
                         ${ratingBadge(p.rating)}
                       </a>
@@ -1320,7 +1332,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                     const cost = team.costs[t];
                     return `
                       <td>
-                        <a href="${esc(p.profileHref)}" class="dr-cell-p">
+                        <a href="#/draft/cards" class="dr-cell-p" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                           <span class="dr-cell-name">${esc(p.displayName)}</span>
                           <span class="dr-cell-sub mono">${cost > 0 ? `${fmtCoins(cost)} · ` : ''}${p.rating.toFixed(2)}</span>
                         </a>
@@ -1378,6 +1390,8 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
         alert(lines);
       }
     });
+
+    bindInspectCardClicks(mount, pool);
   }
 
   render();
@@ -1494,7 +1508,19 @@ function renderBuilderTab(mount, s3Db, pool) {
     const q = searchQ.trim().toLowerCase();
     const poolRows = pool.all
       .filter(p => (filterTier === 'ALL' || p.tier === filterTier))
-      .filter(p => !q || p.displayName.toLowerCase().includes(q) || p.gameName.toLowerCase().includes(q) || p.teamName.toLowerCase().includes(q) || p.captain.toLowerCase().includes(q))
+      .filter(p => {
+        if (!q) return true;
+        const cfg = getCardCfg(p.id);
+        const traitText = cfg.traits.map(id => PLAYER_TRAIT_MAP[id]?.label || '').join(' ');
+        return (
+          p.displayName.toLowerCase().includes(q)
+          || p.gameName.toLowerCase().includes(q)
+          || p.teamName.toLowerCase().includes(q)
+          || p.captain.toLowerCase().includes(q)
+          || traitText.toLowerCase().includes(q)
+          || cfg.note.toLowerCase().includes(q)
+        );
+      })
       .slice()
       .sort((a, b) => {
         if (sortKey === 'adr') return b.adr - a.adr;
@@ -1526,24 +1552,29 @@ function renderBuilderTab(mount, s3Db, pool) {
             <button type="button" class="btn sm" id="drClearBuildBtn" style="margin-left:auto">清空阵容</button>
           </div>
 
-          <!-- 5 人阵容卡槽 -->
+          <!-- 5 人阵容卡槽（最终版球员卡风格） -->
           <div class="dr-builder-slots">
             ${m.filled.map((sl, idx) => {
               const p = sl.player;
               const slotTier = st.mode === 'standard' ? TIERS[idx] : (p?.tier || 'FREE');
               const isFreeTier = st.mode === 'standard' && (slotTier === 'A' || slotTier === 'D');
+              const tm = p ? (TIER_META[p.tier] || TIER_META.D) : null;
+              const cfg = p ? getCardCfg(p.id) : null;
               return `
-                <div class="dr-bslot ${p ? 'is-filled' : ''}">
+                <div class="dr-bslot ${p ? 'is-filled is-final-slot' : ''}" ${p ? `style="--t-c:${tm.color};--t-bg:${tm.bg};--t-bd:${tm.bd}"` : ''}>
                   <div class="dr-bslot-top">
                     ${st.mode === 'standard' ? tierBadge(slotTier) : (p ? tierBadge(p.tier) : '<span class="dr-tier-pill">自由位 #' + (idx + 1) + '</span>')}
+                    ${p ? '<span class="pc-mc-final">✓ 最终版</span>' : ''}
                     ${p ? `<button type="button" class="dr-bslot-rm" data-rm-slot="${idx}" title="移除">✕</button>` : '<span class="txt-muted" style="font-size:11.5px">待选</span>'}
                   </div>
                   ${p ? `
-                    <div class="dr-bslot-body">
+                    <div class="dr-bslot-body is-clickable" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                       ${playerAvatar(p, 'md', p.teamColor)}
-                      <a href="${esc(p.profileHref)}" class="dr-bslot-name">${esc(p.displayName)}</a>
-                      <div class="txt-muted" style="font-size:11.5px">${esc(p.role.label)} · ${esc(p.teamName)}${p.statsSource ? ` · ${esc(p.statsSource)}` : ''}</div>
-                      <div class="dr-bslot-rt">${ratingBadge(p.rating)} <span class="mono txt-sec" style="font-size:12px">ADR ${p.adr.toFixed(0)}</span></div>
+                      <span class="dr-bslot-name">${esc(p.displayName)}</span>
+                      <div class="dr-bslot-sub">${esc(p.role.label)} · ${esc(p.teamName)}${p.statsSource ? ` · ${esc(p.statsSource)}` : ''}</div>
+                      <div class="dr-bslot-rt">${ratingBadge(p.rating)} <span class="mono dr-bslot-adr">ADR ${p.adr.toFixed(0)}</span></div>
+                      ${cfg.traits.length ? `<div class="dr-bslot-traits">${renderTraitPillsHtml(cfg.traits, { compact: true, max: 3 })}</div>` : ''}
+                      ${cfg.note ? `<div class="dr-bslot-note" title="${esc(cfg.note)}">“${esc(cfg.note)}”</div>` : ''}
                     </div>
                     <div class="dr-bslot-price">
                       <span>预估价</span>
@@ -1553,7 +1584,7 @@ function renderBuilderTab(mount, s3Db, pool) {
                     </div>
                   ` : `
                     <div class="dr-bslot-empty">
-                      <div class="txt-muted" style="font-size:12.5px">点击下方${st.mode === 'standard' ? ` ${slotTier} 档` : ''}选手填入</div>
+                      <div class="txt-muted" style="font-size:12.5px">点击下方${st.mode === 'standard' ? ` ${slotTier} 档` : ''}最终版球员卡填入</div>
                       ${st.mode === 'standard' ? `<button type="button" class="btn sm" data-focus-tier="${slotTier}" style="margin-top:6px">筛选 ${slotTier} 档</button>` : ''}
                     </div>
                   `}
@@ -1622,10 +1653,10 @@ function renderBuilderTab(mount, s3Db, pool) {
         </div>
       ` : ''}
 
-      <!-- 60 人选手挑选池 -->
+      <!-- 60 人最终版球员卡挑选池 -->
       <div class="box" style="margin-top:10px">
         <div class="card-h">
-          <h3>60 人选手挑选池（点击即可加入阵容）</h3>
+          <h3>60 人最终版球员卡挑选池（${poolRows.length}/60 · 点击加入阵容或查看高清卡）</h3>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <div class="seg" id="drPoolTierSeg">
               <button type="button" class="${filterTier === 'ALL' ? 'is-active' : ''}" data-ftier="ALL">全部 (60)</button>
@@ -1637,24 +1668,22 @@ function renderBuilderTab(mount, s3Db, pool) {
               <option value="kast" ${sortKey === 'kast' ? 'selected' : ''}>按 KAST%</option>
               <option value="price" ${sortKey === 'price' ? 'selected' : ''}>按参考身价</option>
             </select>
-            <input type="search" id="drPoolSearch" value="${esc(searchQ)}" placeholder="搜索选手 / 战队…" style="width:140px;height:26px" />
+            <input type="search" id="drPoolSearch" value="${esc(searchQ)}" placeholder="搜索选手 / 战队 / 性格 / 短评…" style="width:170px;height:26px" />
           </div>
         </div>
         <div class="card-b">
-          <div class="dr-pool-grid">
+          <div class="pc-cards-grid">
             ${poolRows.map(p => {
               const inTeam = chosenIds.has(p.id);
-              return `
-                <button type="button" class="dr-pool-item ${inTeam ? 'is-selected' : ''}" data-add-player="${esc(p.id)}" ${inTeam ? 'disabled' : ''}>
-                  ${tierBadge(p.tier, p.tier)}
-                  ${playerAvatar(p, 'xs', p.teamColor)}
-                  <div class="dr-pool-mid">
-                    <div class="dr-pool-name">${esc(p.displayName)} ${p.crossTier ? '<span class="dr-hot-dot" title="跨档爆发">★</span>' : ''}</div>
-                    <div class="txt-muted" style="font-size:11.5px">${esc(p.teamName)} · ${p.estPrice > 0 ? `估 ${fmtCoins(p.estPrice)}` : '免费'}</div>
-                  </div>
-                  ${ratingBadge(p.rating)}
-                </button>
-              `;
+              return renderFinalMiniCardHtml(p, getCardCfg(p.id), {
+                showPrice: true,
+                extraClass: inTeam ? 'is-in-roster' : '',
+                dataAttr: `data-inspect-card="${esc(p.id)}"`,
+                actionHtml: `
+                  <button type="button" class="btn sm" data-inspect-card="${esc(p.id)}">🔍 卡面</button>
+                  <button type="button" class="btn ${inTeam ? 'sm' : 'primary sm'}" data-add-player="${esc(p.id)}" ${inTeam ? 'disabled' : ''} style="flex:1;justify-content:center">${inTeam ? '✓ 已在阵容' : '＋ 加入阵容'}</button>
+                `,
+              });
             }).join('')}
           </div>
         </div>
@@ -1784,6 +1813,8 @@ function renderBuilderTab(mount, s3Db, pool) {
         render();
       });
     });
+
+    bindInspectCardClicks(mount, pool);
   }
 
   render();
@@ -1838,7 +1869,7 @@ function renderRecapTab(mount, s3Db, pool) {
                     <span class="txt-muted mono" style="font-size:12px">档均 ${tAvg.toFixed(2)}</span>
                   </div>
                   ${top3.map((p, idx) => `
-                    <a href="#/player/${encodeURIComponent(p.id)}" class="dr-king-row">
+                    <a href="#/draft/cards" class="dr-king-row" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                       <span class="dr-king-pos">${rankHtml(idx + 1)}</span>
                       ${playerAvatar(p, 'xs', p.teamColor)}
                       <div style="flex:1;min-width:0">
@@ -1856,7 +1887,7 @@ function renderRecapTab(mount, s3Db, pool) {
             <div class="dr-breakout-strip">
               <span class="dr-hot-tag">跨档爆发 · 实战达到上一档均值</span>
               ${breakouts.map(p => `
-                <a href="#/player/${encodeURIComponent(p.id)}" class="dr-breakout-chip">
+                <a href="#/draft/cards" class="dr-breakout-chip" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                   ${tierBadge(p.tier, p.tier)} <strong>${esc(p.displayName)}</strong>
                   <span class="mono" style="color:var(--good)">${p.rating.toFixed(2)}</span>
                   <span class="txt-muted">(${esc(p.teamName)})</span>
@@ -1912,7 +1943,7 @@ function renderRecapTab(mount, s3Db, pool) {
                     const trCls = p.tierRank <= 3 ? 'is-top' : (p.tierRank >= 10 ? 'is-bot' : '');
                     return `
                       <td>
-                        <a href="${esc(p.profileHref)}" class="dr-cell-p" title="${esc(p.subNote || `${p.displayName} · ${t}档第#${p.tierRank} · ADR ${p.adr.toFixed(1)}`)}">
+                        <a href="#/draft/cards" class="dr-cell-p" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                           <span class="dr-cell-name">${esc(p.officialName)}${p.isSub ? '<em class="dr-sub-badge">替</em>' : ''}</span>
                           <span class="dr-cell-sub mono">
                             <strong>${p.rating.toFixed(2)}</strong>
@@ -1984,6 +2015,8 @@ function renderRecapTab(mount, s3Db, pool) {
     mount.querySelectorAll('#drRecapSortSeg button').forEach(btn => {
       btn.addEventListener('click', () => { sortBy = btn.dataset.rcsort; render(); });
     });
+
+    bindInspectCardClicks(mount, pool);
   }
 
   render();
@@ -2044,7 +2077,7 @@ function renderTiersTab(mount, s3Db, pool) {
               <button type="button" class="${sortMode === 'rating' ? 'is-active' : ''}" data-tsort="rating">按实战 Rating</button>
             </div>
             <label class="dr-chk-lbl"><input type="checkbox" id="drBreakoutChk" ${onlyBreakout ? 'checked' : ''} /> 仅高亮跨档爆发</label>
-            <input type="search" id="drTierSearch" value="${esc(searchQ)}" placeholder="搜索选手 / 战队…" style="width:140px;height:26px" />
+            <input type="search" id="drTierSearch" value="${esc(searchQ)}" placeholder="搜索选手 / 战队 / 性格 / 短评…" style="width:170px;height:26px" />
           </div>
         </div>
         <div class="card-b">
@@ -2063,14 +2096,25 @@ function renderTiersTab(mount, s3Db, pool) {
                   </div>
                   <div class="dr-tier-col-list">
                     ${list.map(p => {
-                      const matched = !q || p.officialName.toLowerCase().includes(q) || p.displayName.toLowerCase().includes(q) || p.gameName.toLowerCase().includes(q) || p.teamName.toLowerCase().includes(q) || p.captain.toLowerCase().includes(q);
+                      const cfg = getCardCfg(p.id);
+                      const traitText = cfg.traits.map(id => PLAYER_TRAIT_MAP[id]?.label || '').join(' ');
+                      const matched = !q
+                        || p.officialName.toLowerCase().includes(q)
+                        || p.displayName.toLowerCase().includes(q)
+                        || p.gameName.toLowerCase().includes(q)
+                        || p.teamName.toLowerCase().includes(q)
+                        || p.captain.toLowerCase().includes(q)
+                        || traitText.toLowerCase().includes(q)
+                        || cfg.note.toLowerCase().includes(q);
                       const dimCls = (!matched || (onlyBreakout && !p.crossTier)) ? 'is-dim' : '';
                       return `
-                        <a href="${esc(p.profileHref)}" class="dr-tier-player ${dimCls} ${p.crossTier ? 'is-breakout' : ''}" title="${esc(p.subNote || `${p.officialName}（${p.teamName}）· 实战 Rating ${p.rating.toFixed(2)}`)}">
+                        <a href="#/draft/cards" class="dr-tier-player ${dimCls} ${p.crossTier ? 'is-breakout' : ''}" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
                           ${playerAvatar(p, 'xs', p.teamColor)}
                           <div class="dr-tp-mid">
                             <div class="dr-tp-name">${esc(p.officialName)}${p.withdrawnS3 ? '<span class="dr-sub-badge" title="S3赛前退赛 · 数据参考2026 S2">S2参</span>' : ''}</div>
                             <div class="dr-tp-sub">${esc(p.teamName)}${p.withdrawnS3 ? ' · 赛前退赛' : ''}</div>
+                            ${cfg.traits.length ? `<div class="dr-tp-traits">${renderTraitPillsHtml(cfg.traits, { compact: true, max: 2 })}</div>` : ''}
+                            ${cfg.note ? `<div class="dr-tp-note">“${esc(cfg.note)}”</div>` : ''}
                           </div>
                           <span class="dr-tp-rt mono ${p.rating >= 1.15 ? 'txt-good' : (p.rating <= 0.85 ? 'txt-bad' : 'txt-sec')}">${p.rating.toFixed(2)}</span>
                         </a>
@@ -2124,6 +2168,8 @@ function renderTiersTab(mount, s3Db, pool) {
       const nextInp = mount.querySelector('#drTierSearch');
       if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
     });
+
+    bindInspectCardClicks(mount, pool);
   }
 
   render();
@@ -2143,6 +2189,7 @@ function isDraftHash() {
 
 function lockDraftHub({ rerender = false } = {}) {
   draftUnlockedCards = null;
+  closeFinalPlayerCardModal();
   purgeCardsLegacyStorage();
   if (rerender && activeDraftCtx && activeDraftCtx.root?.isConnected && isDraftHash()) {
     renderDraftLockGate(activeDraftCtx.root, activeDraftCtx.db, activeDraftCtx.subTab);

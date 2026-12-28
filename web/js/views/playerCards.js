@@ -199,10 +199,253 @@ function fmtCoins(n) {
   return Number(n || 0).toLocaleString('en-US');
 }
 
-function traitPillHtml(traitId, { compact = false } = {}) {
+export function traitPillHtml(traitId, { compact = false } = {}) {
   const t = PLAYER_TRAIT_MAP[traitId];
   if (!t) return '';
   return `<span class="pc-trait-pill ${compact ? 'is-compact' : ''} is-${t.group}" style="--tr-c:${t.color};--tr-bg:${t.bg};--tr-bd:${t.bd}" title="${esc(t.desc)}">${esc(t.label)}</span>`;
+}
+
+export function renderTraitPillsHtml(traits, { compact = true, max = 0 } = {}) {
+  const list = Array.isArray(traits) ? traits.filter(id => PLAYER_TRAIT_MAP[id]) : [];
+  if (!list.length) return '';
+  const shown = max > 0 ? list.slice(0, max) : list;
+  const rest = max > 0 ? list.length - shown.length : 0;
+  return shown.map(id => traitPillHtml(id, { compact })).join('')
+    + (rest > 0 ? `<span class="pc-trait-more mono" title="${esc(list.slice(max).map(id => PLAYER_TRAIT_MAP[id]?.label || '').join('、'))}">+${rest}</span>` : '');
+}
+
+export function renderFinalProCardHtml(p, cfg = EMPTY_FINAL_CFG, { compact = false } = {}) {
+  const c = cfg || EMPTY_FINAL_CFG;
+  const tm = TIER_META[p.tier] || TIER_META.D;
+  const topW = (p.weapons || []).slice(0, 3);
+  const tierSub = p.isSub ? 'S3替补' : (p.withdrawnS3 ? 'S2参考' : `${p.tier}#${p.tierRank}`);
+  const priceTag = p.isSub
+    ? 'S3 替补出战'
+    : (p.withdrawnS3 ? '原选人 · S2参考' : (p.estPrice > 0 ? `估 ${fmtCoins(p.estPrice)}` : '免费顺选'));
+  const traits = Array.isArray(c.traits) ? c.traits : [];
+  return `
+    <div class="pc-pro-card is-${p.tier.toLowerCase()} is-final ${compact ? 'is-compact' : ''}" style="--t-c:${tm.color};--t-bg:${tm.bg};--t-bd:${tm.bd}">
+      <div class="pc-pro-top">
+        <div class="pc-pro-tier-badge">
+          <span class="pc-pro-tier-lbl">${tm.label}</span>
+          <span class="pc-pro-rank mono">${esc(tierSub)}</span>
+        </div>
+        <div class="pc-pro-rating-box">
+          <span class="pc-pro-rating-num mono">${p.rating.toFixed(2)}</span>
+          <span class="pc-pro-rating-sub">${p.withdrawnS3 ? 'S2 RATING' : 'MEI RATING'}</span>
+        </div>
+      </div>
+
+      <div class="pc-pro-hero">
+        <div class="pc-pro-av-wrap">
+          ${playerAvatar(p, 'lg', p.teamColor)}
+          <span class="pc-final-stamp">✓ 最终版</span>
+        </div>
+        <div class="pc-pro-identity">
+          <div class="pc-pro-name">${esc(p.displayName)}</div>
+          <div class="pc-pro-team">${esc(p.teamName)} · 队长 ${esc(p.captain)}</div>
+          <div class="pc-pro-tags-row">
+            ${roleBadge(p.role)}
+            <span class="pc-est-tag mono">${esc(priceTag)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="pc-pro-stats">
+        <div class="pc-st-cell"><span>ADR</span><strong class="mono">${p.adr.toFixed(1)}</strong></div>
+        <div class="pc-st-cell"><span>KAST%</span><strong class="mono">${p.kast.toFixed(1)}%</strong></div>
+        <div class="pc-st-cell"><span>K/D</span><strong class="mono">${p.kd.toFixed(2)}</strong></div>
+        <div class="pc-st-cell"><span>HS%</span><strong class="mono">${p.withdrawnS3 ? '—' : `${p.hs_pct.toFixed(1)}%`}</strong></div>
+        <div class="pc-st-cell"><span>首杀差</span><strong class="mono">${p.withdrawnS3 ? '—' : diffHtml(p.fk_diff)}</strong></div>
+        <div class="pc-st-cell"><span>残局胜</span><strong class="mono">${p.withdrawnS3 ? '—' : `${p.clutches_won}/${p.clutches_att}`}</strong></div>
+      </div>
+
+      ${topW.length ? `
+        <div class="pc-pro-wpns">
+          <span class="txt-muted">常用武器</span>
+          <span class="mono">${topW.map(w => `${esc(w.weapon)} ${w.kills}`).join(' · ')}</span>
+        </div>
+      ` : ''}
+
+      <div class="pc-pro-traits">
+        <div class="pc-pro-traits-h">
+          <span>队员性格与专精</span>
+          <span class="mono txt-muted">${traits.length} 项</span>
+        </div>
+        <div class="pc-pro-traits-list">
+          ${traits.length
+            ? traits.map(id => traitPillHtml(id, { compact })).join('')
+            : '<span class="txt-muted" style="font-size:12px">暂无特定性格词条</span>'}
+        </div>
+        ${c.note ? `<div class="pc-pro-note">“${esc(c.note)}”</div>` : ''}
+      </div>
+
+      <div class="pc-pro-foot mono">MJTV · 2026 鱼姚妹JOR S3 · FINAL EDITION</div>
+    </div>
+  `;
+}
+
+export function renderFinalMiniCardHtml(p, cfg = EMPTY_FINAL_CFG, {
+  actionHtml = '',
+  extraClass = '',
+  dataAttr = '',
+  showPrice = false,
+} = {}) {
+  const c = cfg || EMPTY_FINAL_CFG;
+  const tm = TIER_META[p.tier] || TIER_META.D;
+  const traits = Array.isArray(c.traits) ? c.traits : [];
+  const priceTag = p.estPrice > 0 ? `估 ${fmtCoins(p.estPrice)}` : '免费';
+  return `
+    <div class="pc-mini-card is-${p.tier.toLowerCase()} is-final ${extraClass}" ${dataAttr} style="--t-c:${tm.color};--t-bg:${tm.bg};--t-bd:${tm.bd}">
+      <div class="pc-mc-top">
+        <span class="pc-mc-tier">${tm.label} · ${p.isSub ? '替补' : (p.withdrawnS3 ? 'S2参' : `#${p.tierRank}`)}</span>
+        <span class="pc-mc-final">✓ 最终版</span>
+        ${p.crossTier ? '<span class="dr-hot-tag" style="font-size:10px;padding:0 4px">跨档</span>' : ''}
+        <span class="pc-mc-rt mono">${p.rating.toFixed(2)}</span>
+      </div>
+      <div class="pc-mc-hero">
+        ${playerAvatar(p, 'md', p.teamColor)}
+        <div style="flex:1;min-width:0">
+          <div class="pc-mc-name">${esc(p.displayName)}</div>
+          <div class="txt-muted" style="font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.teamName)} · ${esc(p.role.label)}${showPrice ? ` · ${priceTag}` : ''}</div>
+        </div>
+      </div>
+      <div class="pc-mc-stats mono">
+        <span>ADR <b>${p.adr.toFixed(0)}</b></span>
+        <span>KAST <b>${p.kast.toFixed(0)}%</b></span>
+        <span>K/D <b>${p.kd.toFixed(2)}</b></span>
+        <span>残局 <b>${p.withdrawnS3 ? '—' : p.clutches_won}</b></span>
+      </div>
+      ${traits.length ? `<div class="pc-mc-traits">${renderTraitPillsHtml(traits, { compact: true })}</div>` : ''}
+      ${c.note ? `<div class="pc-mc-note" title="${esc(c.note)}">“${esc(c.note)}”</div>` : ''}
+      ${actionHtml ? `<div class="pc-mc-foot">${actionHtml}</div>` : ''}
+    </div>
+  `;
+}
+
+let activeCardModalEl = null;
+let activeCardModalEsc = null;
+
+export function closeFinalPlayerCardModal() {
+  if (activeCardModalEsc && typeof document !== 'undefined') {
+    document.removeEventListener('keydown', activeCardModalEsc);
+    activeCardModalEsc = null;
+  }
+  if (activeCardModalEl) {
+    activeCardModalEl.remove();
+    activeCardModalEl = null;
+  }
+}
+
+export function openFinalPlayerCardModal(p, cfg = EMPTY_FINAL_CFG) {
+  if (!p || typeof document === 'undefined') return;
+  closeFinalPlayerCardModal();
+
+  const c = cfg || EMPTY_FINAL_CFG;
+  const traits = Array.isArray(c.traits) ? c.traits : [];
+  const wb = weaponBreakdown(p);
+  const selectedByGroup = PLAYER_TRAIT_GROUPS
+    .map(grp => ({
+      ...grp,
+      items: traits.map(id => PLAYER_TRAIT_MAP[id]).filter(tr => tr && tr.group === grp.id),
+    }))
+    .filter(g => g.items.length > 0);
+
+  const backdrop = document.createElement('div');
+  backdrop.className = 'pc-modal-backdrop';
+  backdrop.setAttribute('role', 'dialog');
+  backdrop.setAttribute('aria-modal', 'true');
+  backdrop.innerHTML = `
+    <div class="box pc-modal-dialog">
+      <div class="card-h">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3>${esc(p.displayName)} · 最终版球员卡</h3>
+          <span class="pc-locked-badge">✓ 最终版定稿</span>
+        </div>
+        <button type="button" class="btn sm" id="pcModalCloseBtn" aria-label="关闭弹窗">✕ 关闭</button>
+      </div>
+      <div class="card-b">
+        <div class="pc-studio-grid">
+          <div class="pc-preview-col">
+            ${renderFinalProCardHtml(p, c)}
+            <div class="pc-preview-actions">
+              <button type="button" class="btn primary" id="pcModalDlPngBtn" style="flex:1;justify-content:center">⬇ 下载高清 PNG</button>
+              <a href="${esc(p.profileHref)}" class="btn sm" id="pcModalProfileLink">${p.hasS3Profile ? '选手详情页 →' : '查看公告 →'}</a>
+            </div>
+          </div>
+          <div class="pc-editor-col">
+            <div class="pc-ref-bar">
+              ${p.withdrawnS3 ? `
+                <div class="pc-ref-lbl">2026 S2 历史战绩参考（S3 赛前退赛）：</div>
+                <div class="pc-ref-chips mono">
+                  <span>S2 Rating <strong>${p.rating.toFixed(2)}</strong></span>
+                  <span>S2 ADR <strong>${p.adr.toFixed(1)}</strong></span>
+                  <span>S2 KAST <strong>${p.kast.toFixed(1)}%</strong></span>
+                  <span>S2 K/D <strong>${p.kd.toFixed(2)}</strong></span>
+                </div>
+              ` : `
+                <div class="pc-ref-lbl">S3 正赛实时数据：</div>
+                <div class="pc-ref-chips mono">
+                  <span>Rating <strong>${p.rating.toFixed(2)}</strong></span>
+                  <span>AWP <strong>${wb.awp}杀</strong></span>
+                  <span>步枪 <strong>${wb.rifle}杀</strong></span>
+                  <span>吹风机 <strong>${wb.smg}杀</strong></span>
+                  <span>手枪 <strong>${wb.pistol}杀</strong></span>
+                  <span>喷子 <strong>${wb.shotgun}杀</strong></span>
+                  <span>残局 <strong>${p.clutches_won}/${p.clutches_att}</strong></span>
+                  <span>3K/4K/5K <strong>${p.multi_kills.k3}/${p.multi_kills.k4}/${p.multi_kills.k5}</strong></span>
+                  <span>道具伤 <strong>${p.ud_per_round.toFixed(1)}/r</strong></span>
+                </div>
+              `}
+            </div>
+            <div class="pc-readonly-note-box">
+              <div class="pc-ro-lbl"><strong>定稿球探短评</strong><span class="txt-muted">最终版锁定</span></div>
+              <div class="pc-ro-note-text">${c.note ? `“${esc(c.note)}”` : '<span class="txt-muted">暂无短评</span>'}</div>
+            </div>
+            <div class="pc-readonly-traits">
+              <div class="pc-ro-lbl"><strong>定稿性格与专精词条</strong><span class="mono txt-muted">共 ${traits.length} 项</span></div>
+              ${selectedByGroup.length ? `
+                <div class="pc-trait-groups">
+                  ${selectedByGroup.map(grp => `
+                    <div class="pc-tgrp">
+                      <div class="pc-tgrp-h"><strong>${esc(grp.label)}</strong><span class="txt-muted">${esc(grp.sub)}</span></div>
+                      <div class="pc-ro-trait-list">
+                        ${grp.items.map(tr => `
+                          <div class="pc-ro-trait-item">${traitPillHtml(tr.id)}<span class="pc-ro-trait-desc">${esc(tr.desc)}</span></div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : '<div class="pc-ro-empty txt-muted">该选手在最终版中未附加特定性格词条。</div>'}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  backdrop.addEventListener('click', e => {
+    if (e.target === backdrop) closeFinalPlayerCardModal();
+  });
+  backdrop.querySelector('#pcModalCloseBtn')?.addEventListener('click', closeFinalPlayerCardModal);
+  backdrop.querySelector('#pcModalProfileLink')?.addEventListener('click', closeFinalPlayerCardModal);
+  backdrop.querySelector('#pcModalDlPngBtn')?.addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    if (btn) btn.textContent = '正在生成高清 PNG…';
+    await exportPlayerCardPng(p, c);
+    if (btn && btn.isConnected) {
+      btn.textContent = '✓ 已下载 PNG';
+      setTimeout(() => { if (btn.isConnected) btn.textContent = '⬇ 下载高清 PNG'; }, 1600);
+    }
+  });
+
+  activeCardModalEsc = e => {
+    if (e.key === 'Escape') closeFinalPlayerCardModal();
+  };
+  document.addEventListener('keydown', activeCardModalEsc);
+  document.body.appendChild(backdrop);
+  activeCardModalEl = backdrop;
 }
 
 function weaponBreakdown(p) {
@@ -269,7 +512,7 @@ function loadImgAsync(src) {
   });
 }
 
-async function exportPlayerCardPng(p, cardCfg) {
+export async function exportPlayerCardPng(p, cardCfg) {
   const W = 720, H = 1040;
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -617,72 +860,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
   }
 
   function renderProCardPreview(p, cfg) {
-    const tm = TIER_META[p.tier] || TIER_META.D;
-    const topW = (p.weapons || []).slice(0, 3);
-    const tierSub = p.isSub ? 'S3替补' : (p.withdrawnS3 ? 'S2参考' : `${p.tier}#${p.tierRank}`);
-    const priceTag = p.isSub
-      ? 'S3 替补出战'
-      : (p.withdrawnS3 ? '原选人 · S2参考' : (p.estPrice > 0 ? `估 ${fmtCoins(p.estPrice)}` : '免费顺选'));
-    return `
-      <div class="pc-pro-card is-${p.tier.toLowerCase()} is-final" style="--t-c:${tm.color};--t-bg:${tm.bg};--t-bd:${tm.bd}">
-        <div class="pc-pro-top">
-          <div class="pc-pro-tier-badge">
-            <span class="pc-pro-tier-lbl">${tm.label}</span>
-            <span class="pc-pro-rank mono">${esc(tierSub)}</span>
-          </div>
-          <div class="pc-pro-rating-box">
-            <span class="pc-pro-rating-num mono">${p.rating.toFixed(2)}</span>
-            <span class="pc-pro-rating-sub">${p.withdrawnS3 ? 'S2 RATING' : 'MEI RATING'}</span>
-          </div>
-        </div>
-
-        <div class="pc-pro-hero">
-          <div class="pc-pro-av-wrap">
-            ${playerAvatar(p, 'lg', p.teamColor)}
-            <span class="pc-final-stamp">✓ 最终版</span>
-          </div>
-          <div class="pc-pro-identity">
-            <div class="pc-pro-name">${esc(p.displayName)}</div>
-            <div class="pc-pro-team">${esc(p.teamName)} · 队长 ${esc(p.captain)}</div>
-            <div class="pc-pro-tags-row">
-              ${roleBadge(p.role)}
-              <span class="pc-est-tag mono">${esc(priceTag)}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="pc-pro-stats">
-          <div class="pc-st-cell"><span>ADR</span><strong class="mono">${p.adr.toFixed(1)}</strong></div>
-          <div class="pc-st-cell"><span>KAST%</span><strong class="mono">${p.kast.toFixed(1)}%</strong></div>
-          <div class="pc-st-cell"><span>K/D</span><strong class="mono">${p.kd.toFixed(2)}</strong></div>
-          <div class="pc-st-cell"><span>HS%</span><strong class="mono">${p.withdrawnS3 ? '—' : `${p.hs_pct.toFixed(1)}%`}</strong></div>
-          <div class="pc-st-cell"><span>首杀差</span><strong class="mono">${p.withdrawnS3 ? '—' : diffHtml(p.fk_diff)}</strong></div>
-          <div class="pc-st-cell"><span>残局胜</span><strong class="mono">${p.withdrawnS3 ? '—' : `${p.clutches_won}/${p.clutches_att}`}</strong></div>
-        </div>
-
-        ${topW.length ? `
-          <div class="pc-pro-wpns">
-            <span class="txt-muted">常用武器</span>
-            <span class="mono">${topW.map(w => `${esc(w.weapon)} ${w.kills}`).join(' · ')}</span>
-          </div>
-        ` : ''}
-
-        <div class="pc-pro-traits">
-          <div class="pc-pro-traits-h">
-            <span>队员性格与专精</span>
-            <span class="mono txt-muted">${cfg.traits.length} 项</span>
-          </div>
-          <div class="pc-pro-traits-list">
-            ${cfg.traits.length
-              ? cfg.traits.map(id => traitPillHtml(id)).join('')
-              : '<span class="txt-muted" style="font-size:12px">暂无特定性格词条</span>'}
-          </div>
-          ${cfg.note ? `<div class="pc-pro-note">“${esc(cfg.note)}”</div>` : ''}
-        </div>
-
-        <div class="pc-pro-foot mono">MJTV · 2026 鱼姚妹JOR S3 · FINAL EDITION</div>
-      </div>
-    `;
+    return renderFinalProCardHtml(p, cfg);
   }
 
   function renderSpotlight(filtered) {
