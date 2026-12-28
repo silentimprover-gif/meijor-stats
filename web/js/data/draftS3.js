@@ -1,0 +1,250 @@
+/**
+ * draftS3.js — 2026 鱼姚妹JOR S3 官方 60 人正式五档名单、12 位队长信息与选人大会规则配置
+ * 所有实战数据（MEI Rating、ADR、KAST、定位与头像）均动态关联本站实时解析的 S3 正赛数据库。
+ */
+
+export const DRAFT_S3_RULES = {
+  budget: 5000,
+  unit: '币',
+  tiers: ['S', 'A', 'B', 'C', 'D'],
+  stages: [
+    {
+      tier: 'S',
+      label: 'S 档',
+      mode: 'open_auction',
+      modeLabel: 'S 明拍',
+      modeTag: '明拍竞价',
+      minBid: 1500,
+      bidStep: 100,
+      reserveAfter: 600, // 必留 B(500) + C(100)
+      summary: '1,500 起拍',
+      desc: '12 位 S 档核心依次上台公开明拍，起拍价 1,500 币、每次加价 ≥ 100 币，价高者得；每队须至少预留 600 币（B 档 500 + C 档 100），单人最高出价上限 4,400 币。',
+    },
+    {
+      tier: 'A',
+      label: 'A 档',
+      mode: 'free_order',
+      modeLabel: 'A 顺选',
+      modeTag: '免费顺选',
+      minBid: 0,
+      bidStep: 0,
+      reserveAfter: 600,
+      summary: '免费',
+      desc: 'A 档选手全部免费（0 币）顺选。按 S 档明拍结束后的剩余预算由高到低排定 1–12 号顺位（同余额按赛前 Roll 点先后），S 档省钱越多，A 档顺位越靠前。',
+    },
+    {
+      tier: 'B',
+      label: 'B 档',
+      mode: 'sealed_auction',
+      modeLabel: 'B 暗拍',
+      modeTag: '暗拍盲标',
+      minBid: 500,
+      bidStep: 50,
+      reserveAfter: 100, // 必留 C(100)
+      summary: '500 起拍',
+      desc: '12 位 B 档选手逐位暗拍，未选 B 档的队长同时秘密报价（≥ 500 币或放弃），同时开标价高者得（同价以剩余预算高/Roll 点靠前者胜）；须至少预留 100 币给 C 档。',
+    },
+    {
+      tier: 'C',
+      label: 'C 档',
+      mode: 'sealed_auction',
+      modeLabel: 'C 暗拍',
+      modeTag: '暗拍盲标',
+      minBid: 100,
+      bidStep: 50,
+      reserveAfter: 0,
+      summary: '100 起拍',
+      desc: '12 位 C 档选手逐位暗拍，起拍价 100 币，出价上限为全部剩余余额。若想在 D 档拿到靠前免费顺位，仍需注意控制 C 档花费留存余额。',
+    },
+    {
+      tier: 'D',
+      label: 'D 档',
+      mode: 'free_order',
+      modeLabel: 'D 顺选',
+      modeTag: '免费顺选',
+      minBid: 0,
+      bidStep: 0,
+      reserveAfter: 0,
+      summary: '免费',
+      desc: 'D 档选手全部免费（0 币）顺选。按前四轮结束后的剩余预算由高到低排定顺位依次挑选，补齐 5 人正赛首发阵容，剩余余额保留不作它用。',
+    },
+  ],
+  highlights: [
+    '每队初始预算 5,000 币，需在 S / A / B / C / D 五个正式分档中各签下 1 名选手，组成 5 人正赛阵容。',
+    '核心博弈点：S 档明拍花得越省，A 档免费顺位越高；B / C 档暗拍控好预算，D 档可抢下高顺位捡漏王牌。',
+    '资金保底红线：S 档竞拍时须保留 ≥ 600 币（B 500 + C 100），B 档暗拍时须保留 ≥ 100 币；当本档仅剩最后 1 队未选时按底价保底成交。',
+    '替补说明：PLMM 原选人大会 B 档成员「炸毛南书」因不可抗力于 12 月 17 日赛前退赛，由「蓝色短裙」临时替补 B 档出战正赛。',
+  ],
+};
+
+export const TIER_META = {
+  S: { label: 'S 档', full: 'S 档 · 核心王牌', mode: '明拍 1,500起', color: '#f59e0b', bg: 'rgba(245,158,11,0.16)', bd: 'rgba(245,158,11,0.45)' },
+  A: { label: 'A 档', full: 'A 档 · 二号主力', mode: '免费顺选', color: '#a78bfa', bg: 'rgba(167,139,250,0.16)', bd: 'rgba(167,139,250,0.45)' },
+  B: { label: 'B 档', full: 'B 档 · 中坚火力', mode: '暗拍 500起', color: '#38bdf8', bg: 'rgba(56,189,248,0.16)', bd: 'rgba(56,189,248,0.45)' },
+  C: { label: 'C 档', full: 'C 档 · 战术拼图', mode: '暗拍 100起', color: '#34d399', bg: 'rgba(52,211,153,0.16)', bd: 'rgba(52,211,153,0.45)' },
+  D: { label: 'D 档', full: 'D 档 · 潜力奇兵', mode: '免费顺选', color: '#94a3b8', bg: 'rgba(148,163,184,0.16)', bd: 'rgba(148,163,184,0.45)' },
+};
+
+/**
+ * 2026 鱼姚妹JOR S3 官方 60 人正式五档名单（严格按官方分档表顺序，12 人 × 5 档 = 60 人）
+ */
+export const OFFICIAL_S3_TIERS = [
+  // ==================== S 档 (12) ====================
+  { tier: 'S', order: 1, officialName: '小悦神', playerId: 's_76561198397558601', teamId: 'mmgg' },
+  { tier: 'S', order: 2, officialName: '刀妹', playerId: 's_76561199094190567', teamId: 'wld' },
+  { tier: 'S', order: 3, officialName: '超超', playerId: 's_76561199878899502', teamId: 'pero' },
+  { tier: 'S', order: 4, officialName: '颜七Ysang', playerId: 's_76561199681471628', teamId: 'fup' },
+  { tier: 'S', order: 5, officialName: '瓜妹', playerId: 's_76561198332065719', teamId: 'ycw' },
+  { tier: 'S', order: 6, officialName: '薯条', playerId: 's_76561198161751479', teamId: 'sft' },
+  { tier: 'S', order: 7, officialName: 'BBT', playerId: 's_76561198392252183', teamId: 'ctg' },
+  { tier: 'S', order: 8, officialName: '流星', playerId: 's_76561199056383984', teamId: 'hnyz' },
+  { tier: 'S', order: 9, officialName: '秋秋', playerId: 's_76561198412713860', teamId: 'plmm' },
+  { tier: 'S', order: 10, officialName: '希文', playerId: 's_76561198330978356', teamId: 'fchh' },
+  { tier: 'S', order: 11, officialName: '飞鸟', playerId: 's_76561198868564076', teamId: 'jdnn' },
+  { tier: 'S', order: 12, officialName: '张乐欣', playerId: 's_76561199046002977', teamId: 'ndwb' },
+
+  // ==================== A 档 (12) ====================
+  { tier: 'A', order: 1, officialName: '地狱小猫', playerId: 's_76561199384682599', teamId: 'plmm' },
+  { tier: 'A', order: 2, officialName: '橘子可', playerId: 's_76561198418592079', teamId: 'sft' },
+  { tier: 'A', order: 3, officialName: 'KUMO', playerId: 's_76561199090770667', teamId: 'ndwb' },
+  { tier: 'A', order: 4, officialName: '童夕', playerId: 's_76561198328690662', teamId: 'fup' },
+  { tier: 'A', order: 5, officialName: '圆圆子', playerId: 's_76561198970396712', teamId: 'fchh' },
+  { tier: 'A', order: 6, officialName: '零斯几', playerId: 's_76561198317420490', teamId: 'ctg' },
+  { tier: 'A', order: 7, officialName: '好运', playerId: 's_76561199416779785', teamId: 'hnyz' },
+  { tier: 'A', order: 8, officialName: '肉松', playerId: 's_76561199031784403', teamId: 'jdnn' },
+  { tier: 'A', order: 9, officialName: '森宝', playerId: 's_76561198418316784', teamId: 'pero' },
+  { tier: 'A', order: 10, officialName: '小青青', playerId: 's_76561199678675152', teamId: 'mmgg' },
+  { tier: 'A', order: 11, officialName: '栖月', playerId: 's_76561198808372790', teamId: 'ycw' },
+  { tier: 'A', order: 12, officialName: '雪碧', playerId: 's_76561198431087650', teamId: 'wld' },
+
+  // ==================== B 档 (12) ====================
+  { tier: 'B', order: 1, officialName: 'Tulip', playerId: 's_76561199089186666', teamId: 'ndwb' },
+  { tier: 'B', order: 2, officialName: 'bula', playerId: 's_76561199165837697', teamId: 'ctg' },
+  { tier: 'B', order: 3, officialName: '小300TwT', playerId: 's_76561198423101682', teamId: 'mmgg' },
+  { tier: 'B', order: 4, officialName: '万万', playerId: 's_76561199151268970', teamId: 'ycw' },
+  { tier: 'B', order: 5, officialName: '雪糕', playerId: 's_76561199047612321', teamId: 'hnyz' },
+  { tier: 'B', order: 6, officialName: '洛宝', playerId: 's_76561199013608639', teamId: 'sft' },
+  { tier: 'B', order: 7, officialName: '喵七七', playerId: 's_76561198951405222', teamId: 'pero' },
+  {
+    tier: 'B', order: 8, officialName: '南书', playerId: 's_76561199062742698', teamId: 'plmm',
+    subName: '蓝色短裙',
+    subNote: '原选人 B 档「炸毛南书」因不可抗力赛前退赛，由「蓝色短裙」替补出战正赛',
+    newsId: 'roster-2026-12-17-nanshu-laseduanqun',
+  },
+  { tier: 'B', order: 9, officialName: '李多蛋', playerId: 's_76561198620156263', teamId: 'wld' },
+  { tier: 'B', order: 10, officialName: '慌慌', playerId: 's_76561198841240375', teamId: 'fup' },
+  { tier: 'B', order: 11, officialName: '兔子璐璐', playerId: 's_76561198874016443', teamId: 'fchh' },
+  { tier: 'B', order: 12, officialName: '竹宝', playerId: 's_76561199041696011', teamId: 'jdnn' },
+
+  // ==================== C 档 (12) ====================
+  { tier: 'C', order: 1, officialName: '古堡龙姬', playerId: 's_76561198862347326', teamId: 'mmgg' },
+  { tier: 'C', order: 2, officialName: '柔妹', playerId: 's_76561198430230136', teamId: 'pero' },
+  { tier: 'C', order: 3, officialName: '钓钓', playerId: 's_76561198417081493', teamId: 'sft' },
+  { tier: 'C', order: 4, officialName: '朵拉', playerId: 's_76561198400455123', teamId: 'fup' },
+  { tier: 'C', order: 5, officialName: '滋滋', playerId: 's_76561199007294099', teamId: 'plmm' },
+  { tier: 'C', order: 6, officialName: '立花花', playerId: 's_76561198816199109', teamId: 'jdnn' },
+  { tier: 'C', order: 7, officialName: '小龟', playerId: 's_76561199089281109', teamId: 'ndwb' },
+  { tier: 'C', order: 8, officialName: '噗噗', playerId: 's_76561199008456224', teamId: 'fchh' },
+  { tier: 'C', order: 9, officialName: '憨憨', playerId: 's_76561199042097833', teamId: 'wld' },
+  { tier: 'C', order: 10, officialName: '爆米花', playerId: 's_76561198957570367', teamId: 'ycw' },
+  { tier: 'C', order: 11, officialName: '毛毛菜', playerId: 's_76561199261281750', teamId: 'ctg' },
+  { tier: 'C', order: 12, officialName: '小笨蛋', playerId: 's_76561199182212849', teamId: 'hnyz' },
+
+  // ==================== D 档 (12) ====================
+  { tier: 'D', order: 1, officialName: '永恒娘', playerId: 's_76561199227517354', teamId: 'pero' },
+  { tier: 'D', order: 2, officialName: '电饭宝', playerId: 's_76561199039451434', teamId: 'jdnn' },
+  { tier: 'D', order: 3, officialName: '小欣欣', playerId: 's_76561198767229622', teamId: 'mmgg' },
+  { tier: 'D', order: 4, officialName: '全智梨', playerId: 's_76561198970803755', teamId: 'plmm' },
+  { tier: 'D', order: 5, officialName: '三吃', playerId: 's_76561198967738542', teamId: 'wld' },
+  { tier: 'D', order: 6, officialName: '毛毛ma', playerId: 's_76561198764163920', teamId: 'fchh' },
+  { tier: 'D', order: 7, officialName: '小鱼', playerId: 's_76561198430888946', teamId: 'ctg' },
+  { tier: 'D', order: 8, officialName: '绵绵', playerId: 's_76561198827255590', teamId: 'sft' },
+  { tier: 'D', order: 9, officialName: '少侠29', playerId: 's_76561198393827791', teamId: 'hnyz' },
+  { tier: 'D', order: 10, officialName: '甜瓜', playerId: 's_76561198435302155', teamId: 'fup' },
+  { tier: 'D', order: 11, officialName: '李逵', playerId: 's_76561198940249662', teamId: 'ndwb' },
+  { tier: 'D', order: 12, officialName: '酸甜酱', playerId: 's_76561198433327649', teamId: 'ycw' },
+];
+
+/**
+ * 结合实时 S3 正赛数据，构建完整 60 人选人池、各档均值、档内排名与参考估值
+ */
+export function buildDraftPool(s3Db) {
+  const byTier = { S: [], A: [], B: [], C: [], D: [] };
+  const all = [];
+
+  for (const row of OFFICIAL_S3_TIERS) {
+    const live = s3Db.playerById.get(row.playerId);
+    const team = s3Db.teamById.get(row.teamId);
+    const item = {
+      ...row,
+      id: row.playerId,
+      name: live?.name || row.subName || row.officialName,
+      displayName: row.subName ? `${row.subName}（代${row.officialName}）` : row.officialName,
+      gameName: live?.name || row.officialName,
+      avatar: live?.avatar || null,
+      team,
+      teamName: team?.name || row.teamId,
+      teamColor: team?.color || '#5ca6eb',
+      captain: team?.captain || '',
+      rating: Number(live?.rating ?? 0.9),
+      adr: Number(live?.adr ?? 70),
+      kast: Number(live?.kast ?? 70),
+      kd: Number(live?.kd ?? 0.9),
+      swing: Number(live?.swing ?? 0),
+      fk_diff: Number(live?.fk_diff ?? 0),
+      ud_per_round: Number(live?.ud_per_round ?? 0),
+      t_rating: Number(live?.sides?.T?.rating ?? live?.rating ?? 0.9),
+      ct_rating: Number(live?.sides?.CT?.rating ?? live?.rating ?? 0.9),
+      rounds: Number(live?.rounds ?? 0),
+      matches: Number(live?.matches ?? 0),
+      role: live?.role || { code: 'RIFLE', label: '核心步枪' },
+      live,
+    };
+    byTier[row.tier].push(item);
+    all.push(item);
+  }
+
+  // 计算每档均值、标准差与档内实战排名 (#1..#12)
+  const tierStats = {};
+  for (const t of DRAFT_S3_RULES.tiers) {
+    const list = byTier[t];
+    const sorted = list.slice().sort((a, b) => (b.rating - a.rating) || (b.adr - a.adr));
+    const minR = sorted[sorted.length - 1]?.rating ?? 0.5;
+    const maxR = sorted[0]?.rating ?? 1.5;
+    const avgR = list.reduce((s, p) => s + p.rating, 0) / Math.max(1, list.length);
+    const avgAdr = list.reduce((s, p) => s + p.adr, 0) / Math.max(1, list.length);
+    tierStats[t] = { avgRating: avgR, avgAdr, minRating: minR, maxRating: maxR };
+
+    sorted.forEach((p, idx) => {
+      p.tierRank = idx + 1;
+      p.vsTierAvg = Number((p.rating - avgR).toFixed(2));
+      const norm = maxR > minR ? (p.rating - minR) / (maxR - minR) : 0.5;
+      // 基于 5,000 预算规则与实战表现测算参考身价（仅供自由组队默认估价与 AI 评估参考）
+      if (t === 'S') {
+        p.estPrice = Math.round((1500 + norm * 2100) / 100) * 100; // 1,500 ~ 3,600
+      } else if (t === 'B') {
+        p.estPrice = Math.round((500 + norm * 1100) / 50) * 50;    // 500 ~ 1,600
+      } else if (t === 'C') {
+        p.estPrice = Math.round((100 + norm * 750) / 50) * 50;     // 100 ~ 850
+      } else {
+        p.estPrice = 0; // A / D 免费顺选
+      }
+    });
+  }
+
+  // 标记「跨档超值爆发」选手（实战 Rating 达到或超过上一档均值）
+  const prevTierMap = { A: 'S', B: 'A', C: 'B', D: 'C' };
+  for (const p of all) {
+    const upper = prevTierMap[p.tier];
+    p.crossTier = Boolean(upper && Number(p.rating.toFixed(2)) >= Number(tierStats[upper].avgRating.toFixed(2)));
+  }
+
+  const byId = new Map(all.map(p => [p.id, p]));
+  const byTeamTier = {};
+  for (const p of all) {
+    if (!byTeamTier[p.teamId]) byTeamTier[p.teamId] = {};
+    byTeamTier[p.teamId][p.tier] = p;
+  }
+
+  return { all, byTier, byId, byTeamTier, tierStats };
+}
