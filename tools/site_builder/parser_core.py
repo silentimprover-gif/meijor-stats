@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 import numpy as np
 import pandas as pd
 from demoparser2 import DemoParser
-from rating_engine import equip_power, duel_eco_weight
+from rating_engine import equip_power, duel_eco_weight, map_side_bias
 
 RIFLES = {"AK-47", "M4A4", "M4A1-S", "SG 553", "AUG", "Galil AR", "FAMAS", "AWP", "SSG 08", "G3SG1", "SCAR-20"}
 FULL_RIFLES = {"AK-47", "M4A4", "M4A1-S", "SG 553", "AUG", "AWP"}
@@ -419,8 +419,8 @@ def _new_pstat():
     }
 
 
-# Empirical CS2 MR12 T-side round win probability by (alive equipment powers, bomb_planted)
-def _t_win_prob_v3(t_powers, ct_powers, planted: bool) -> float:
+# Empirical CS2 MR12 T-side round win probability by (alive equipment powers, bomb_planted, map_name)
+def _t_win_prob_v3(t_powers, ct_powers, planted: bool, map_name: str = "") -> float:
     t_n = len(t_powers)
     ct_n = len(ct_powers)
     if t_n <= 0 and ct_n <= 0:
@@ -435,7 +435,7 @@ def _t_win_prob_v3(t_powers, ct_powers, planted: bool) -> float:
     ct_mean = sum(ct_powers) / ct_n
     man_diff = t_n - ct_n
     scale = 1.12 if (t_n + ct_n) <= 4 else 0.90
-    side_bias = -0.06  # CS2 MR12 slight CT baseline (~48.5% T / 51.5% CT on equal 5v5)
+    side_bias = map_side_bias(map_name)
     eq_shift = (t_mean - ct_mean) * 2.35
     base = 1.0 / (1.0 + np.exp(-(side_bias + man_diff * scale + eq_shift)))
     if planted:
@@ -743,19 +743,18 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         defuse_tick = int(defuse_by_r[rnum]["tick"]) if rnum in defuse_by_r else None
         defuser_name = str(defuse_by_r[rnum]["user_name"] or "").strip() if rnum in defuse_by_r else ""
 
+        # Round-local swing ledger (enables HLTV 3.0 lost-round positive swing suppression with exact zero-sum conservation)
+        rnd_swing = {nm: 0.0 for nm in all_start_players}
+
         def add_swing(nm: str, delta: float):
             if not nm or nm not in all_start_players or abs(delta) < 1e-12:
                 return
-            player_stats[nm]["swing_sum"] += delta
-            if nm in t_alive_start:
-                player_stats[nm]["t_swing_sum"] += delta
-            elif nm in ct_alive_start:
-                player_stats[nm]["ct_swing_sum"] += delta
+            rnd_swing[nm] += delta
 
         t_live_pow = {nm: start_power_map.get(nm, 0.5) for nm in t_alive_start}
         ct_live_pow = {nm: start_power_map.get(nm, 0.5) for nm in ct_alive_start}
         is_planted_now = False
-        p_cur = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), False)
+        p_cur = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), False, mp)
 
         # Build unified chronological event list: (tick, prio, kind, payload)
         timeline = []
@@ -779,7 +778,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         for ev_tick, _, ev_kind, payload in timeline:
             if ev_kind == "plant":
                 is_planted_now = True
-                p_after = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), True)
+                p_after = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), True, mp)
                 delta_p = (p_after - p_cur) * 100.0
                 if abs(delta_p) > 1e-9:
                     # Planter gets 60%, alive teammates share 40%
@@ -892,7 +891,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                     ct_live_pow.pop(vic, None)
                 died_set.add(vic)
 
-            p_after = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), is_planted_now)
+            p_after = _t_win_prob_v3(t_live_pow.values(), ct_live_pow.values(), is_planted_now, mp)
             delta_t = (p_after - p_cur) * 100.0
             p_cur = p_after
 
@@ -1029,6 +1028,32 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
                         add_swing(d1["vic"], refund)
                         add_swing(d2["atk"], -refund)
                     break
+
+        # HLTV 3.0 Lost-Round Positive Swing Suppression (with exact zero-sum team conservation):
+        # On a lost round, individual net Swing cannot be positive (capped at 0.0%), preventing
+        # empty 1v3 multi-kill / exit-frag Swing inflation while keeping exact round-level zero-sum.
+        losers_set = ct_alive_start if rm["winner"] == "T" else t_alive_start
+        if losers_set and any(rnd_swing.get(x, 0.0) > 1e-12 for x in losers_set):
+            l_sum = sum(rnd_swing.get(x, 0.0) for x in losers_set)
+            for x in losers_set:
+                if rnd_swing.get(x, 0.0) > 0.0:
+                    rnd_swing[x] = 0.0
+            n_sum = sum(rnd_swing.get(x, 0.0) for x in losers_set)
+            if l_sum < -1e-9 and n_sum < -1e-9:
+                scale_l = l_sum / n_sum
+                for x in losers_set:
+                    if rnd_swing.get(x, 0.0) < 0.0:
+                        rnd_swing[x] *= scale_l
+
+        # Commit round-local swings to player cumulative totals
+        for nm, delta in rnd_swing.items():
+            if abs(delta) < 1e-12:
+                continue
+            player_stats[nm]["swing_sum"] += delta
+            if nm in t_alive_start:
+                player_stats[nm]["t_swing_sum"] += delta
+            elif nm in ct_alive_start:
+                player_stats[nm]["ct_swing_sum"] += delta
 
         # KAST (Raw + Eco-Adjusted: passive lost-round save discount & pure-eco rush grace)
         t_start_avg_p = (sum(start_power_map.get(x, 0.5) for x in t_alive_start) / len(t_alive_start)) if t_alive_start else 0.5
@@ -1309,7 +1334,7 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
     km_clean = {a: dict(v) for a, v in kill_matrix.items()}
 
     return {
-        "schema_ver": 6,
+        "schema_ver": 7,
         "dem_name": dem_name,
         "source_file": source_file,
         "map": mp,

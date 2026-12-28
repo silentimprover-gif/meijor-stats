@@ -20,13 +20,15 @@ export function renderAbout(root, db) {
 <strong>效率与生存维度（40%）</strong>：<br/>
   22% Survival（经济修正阵亡控制 eDPR） + 18% KAST（经济修正参与率 eKAST）<br/><br/>
 Sub_i = 1.00 + (经济修正指标 - T/CT 分边基准) / 归一化尺度<br/>
-MEI Rating 3.0 = Σ (Weight_i × Sub_i)
+R_raw = Σ (Weight_i × Sub_i)<br/>
+MEI Rating 3.0 = R_raw（≤ 1.50）；1.50 + tanh(R_raw - 1.50)（&gt; 1.50 高分段软压缩，渐近上限 2.50）
           </div>
 
           <h3>2. 六大核心机制（对齐 CS2 MR12 与 HLTV 3.0）</h3>
           <ul>
             <li><strong>六档经济加权对枪（Eco-Adjustment）</strong>：实时读取每次击杀与伤害瞬间的双方装备价值、护甲与持枪档位（初始手枪 / 升级手枪 / 微冲霰弹 / 次级步枪 / 全起长枪 / AWP），手枪局（R1/R13）权重恒为 <code>1.00</code>；全起长枪刷无甲 Eco 权重压低至 <code>~0.47</code>，AWP 对全起长枪轻度平衡至 <code>~0.94</code>，劣势手枪反杀全起最高奖励至 <code>1.48</code>，击杀与阵亡权重零和对称。</li>
-            <li><strong>零和全上下文 Round Swing %</strong>：基于双方存活人数、装备战力差与安包状态构建 CS2 胜率模型，追踪每一次击杀、安包、拆包及回合终局结算（炸包/超时）的胜率变动；伤害贡献 ≥15 HP 及闪光助攻队友最高分享 40% 摆动分账，5 秒内成功补枪返还 20% 阵亡惩罚；保枪与垃圾时间刷屏在回合终局结算时自动抵消，全赛事均值严格归零（<code>0.00%</code>）。</li>
+            <li><strong>零和全上下文 Round Swing %（含分地图偏置 + 败局正向清零）</strong>：基于双方存活人数、装备战力差、安包状态与<strong>CS2 MR12 分地图 T/CT 均势偏置</strong>（如 Anubis 偏攻 <code>+0.12</code>、Nuke 偏守 <code>-0.22</code>、Mirage <code>-0.12</code>、Ancient <code>-0.08</code>、Inferno <code>-0.06</code>、Dust II <code>-0.02</code>、Cache <code>+0.06</code>）构建胜率模型，追踪每一次击杀、安包、拆包及回合终局结算的胜率变动；伤害贡献 ≥15 HP 及闪光助攻队友最高分享 40% 摆动分账，5 秒内成功补枪返还 20% 阵亡惩罚；<strong>对齐 HLTV 3.0 败局规则：输掉回合的选手单回合净 Swing 封顶为 <code>0.00%</code></strong>（杜绝空砍残局与出口刷人头抬升 Swing，并通过组内按比例缩放保持全赛事均值严格零和 <code>0.00%</code>）。</li>
+            <li><strong>高分段平滑软压缩（对标 HLTV 3.0 极值收敛）</strong>：<code>≤ 1.50</code> 保持 100% 纯线性，<code>&gt; 1.50</code> 启用一阶连续平滑双曲正切压缩 <code>1.50 + tanh(R_raw - 1.50)</code>（严格单调递增、渐近上限 <code>2.50</code>），消除社区跨档赛事单图飙出 <code>3.0+</code> 的失真极端分，同时完全不影响常规分段区分度。</li>
             <li><strong>真实非溢出伤害（True ADR）与 40+ 伤害助攻</strong>：按受害者实时剩余血量精确截断击杀溢出伤害（彻底杜绝 AWP 爆头残血虚算 100 伤），并按 HLTV 3.0 标准将对被击杀目标造成 <strong>≥40 有效伤害</strong>及有效闪光助攻计入助攻与 KAST。</li>
             <li><strong>经济修正 KAST 与多杀（eKAST / eMK）</strong>：败局零贡献纯保枪温和折算为 <code>0.75</code> KAST（抑制消极保枪刷分），纯 Eco 局送死给予 <code>0.25</code> 容错；多杀回合（2K/3K/4K/5K）按当回合击杀经济权重折算，杜绝刷 Eco 三杀虚高。</li>
             <li><strong>T / CT 分边独立 1.00 基准</strong>：针对 CS2 MR12 攻防节奏差异分别标定 T 方与 CT 方基准线，总 Rating 严格等于按个人 T/CT 出场回合加权的攻防合成值，避免防守方天然虚高。</li>

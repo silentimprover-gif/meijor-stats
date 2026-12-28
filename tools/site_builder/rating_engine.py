@@ -4,14 +4,18 @@ rating_engine.py — MEI Rating 3.0 (对标 HLTV Rating 3.0 六维经济加权 +
 
 核心架构（60% 进攻产出 + 40% 效率/生存稳定性，T/CT 分边 1.00 校准）：
   - Output (60%):
-      24% Round Swing (胜率摆动 · 含经济/人数/安包/补枪分账/残局结算)
+      24% Round Swing (胜率摆动 · 含分地图攻防偏置/经济/人数/安包/补枪分账/败局正向清零)
       15% Kills       (经济修正击杀 eKPR)
       13% Damage      (经济修正有效伤害 eADR · 已剔除溢出伤害)
        8% Multi-Kill  (经济修正多杀强度 eMK)
   - Efficiency & Survival (40%):
       22% Survival    (经济修正阵亡控制 eDPR)
       18% KAST        (经济修正参与率 eKAST · 40+伤害助攻 + 5s补枪 + 保枪折扣)
+  - High-End Soft Compression:
+      <= 1.50 保持纯线性；> 1.50 平滑双曲正切软压缩 (1.50 + tanh(r - 1.50))，渐近上限 2.50。
 """
+
+import math
 
 # ---------------------------------------------------------------------------
 # CS2 MR12 分边基准常量（固定公开常量，确保单场与跨场 Rating 稳定且不漂移）
@@ -52,6 +56,43 @@ SCALES_V3 = {
     "kast": 19.5,
     "multi_kill": 0.18,
 }
+
+# 高分段平滑软压缩参数（<= 1.50 纯线性；> 1.50 一阶平滑压缩，渐近上限 2.50，防止跨档炸鱼飙出 3.0+ 极端值）
+HIGH_SOFT_KNEE = 1.50
+HIGH_SOFT_SPAN = 1.00
+
+# CS2 MR12 分地图 T/CT 初始均势 log-odds 偏置（sigmoid(bias) = 5v5 均势 T 胜率）
+DEFAULT_MAP_SIDE_BIAS = -0.06  # 通用兜底 (~48.5% T / 51.5% CT)
+MAP_SIDE_BIAS = {
+    "de_anubis": 0.12,    # ~53.0% T / 47.0% CT（强攻图）
+    "de_cache": 0.06,     # ~51.5% T / 48.5% CT（微攻图）
+    "de_vertigo": 0.00,   # ~50.0% T / 50.0% CT（均衡图）
+    "de_dust2": -0.02,    # ~49.5% T / 50.5% CT（均衡微守）
+    "de_inferno": -0.06,  # ~48.5% T / 51.5% CT（微守图）
+    "de_ancient": -0.08,  # ~48.0% T / 52.0% CT（中守图）
+    "de_mirage": -0.12,   # ~47.0% T / 53.0% CT（偏守图）
+    "de_overpass": -0.14, # ~46.5% T / 53.5% CT（偏守图）
+    "de_nuke": -0.22,     # ~44.5% T / 55.5% CT（强守图）
+    "de_train": -0.22,    # ~44.5% T / 55.5% CT（强守图）
+}
+
+
+def map_side_bias(map_name: str = "") -> float:
+    """返回指定 CS2 地图的 5v5 均势 T/CT log-odds 偏置。"""
+    return MAP_SIDE_BIAS.get(str(map_name or "").strip().lower(), DEFAULT_MAP_SIDE_BIAS)
+
+
+def soft_compress_rating(raw_val: float) -> float:
+    """
+    高分段平滑软压缩（C1 连续、严格单调）：
+      - raw_val <= 1.50：完全保持原线性值，确保常规分段与赛事均值不受影响
+      - raw_val >  1.50：1.50 + tanh(raw_val - 1.50)，渐近上限 2.50，对齐 HLTV 3.0 极值观感
+    """
+    if raw_val <= 0.0:
+        return 0.0
+    if raw_val <= HIGH_SOFT_KNEE:
+        return raw_val
+    return HIGH_SOFT_KNEE + HIGH_SOFT_SPAN * math.tanh((raw_val - HIGH_SOFT_KNEE) / HIGH_SOFT_SPAN)
 
 # 6 级装备战力表（用于 Eco-Adjustment 经济加权对枪）
 EQUIP_TIER_POWER = {
@@ -197,13 +238,14 @@ def compute_mei_rating_3(
         + WEIGHTS_V3["kast"] * sub_kast
         + WEIGHTS_V3["multi_kill"] * sub_mk
     )
-    # Impact 兼容指标：由 Round Swing (65%) + Multi-Kill (35%) 合成
-    impact_v3 = 0.65 * sub_swing + 0.35 * sub_mk
+    rating_final = soft_compress_rating(rating_raw)
+    # Impact 兼容指标：由 Round Swing (65%) + Multi-Kill (35%) 合成（同步高分段软压缩）
+    impact_v3 = soft_compress_rating(0.65 * sub_swing + 0.35 * sub_mk)
     kd = kills / deaths if deaths > 0 else float(kills)
 
     return {
-        "rating": round(max(0.0, rating_raw), 2),
-        "impact": round(max(0.0, impact_v3), 2),
+        "rating": round(rating_final, 2),
+        "impact": round(impact_v3, 2),
         "swing": round(swing, 2),
         "kpr": round(kpr, 2),
         "dpr": round(dpr, 2),

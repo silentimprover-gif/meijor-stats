@@ -41,7 +41,7 @@ def file_sha256_fast(path: str) -> str:
     return h.hexdigest()[:16]
 
 
-CACHE_SCHEMA_VER = 6
+CACHE_SCHEMA_VER = 7
 
 
 def discover_demos(demo_dir: str, cache_dir: str) -> tuple[list, list]:
