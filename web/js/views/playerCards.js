@@ -7,7 +7,7 @@ import { esc, ratingBadge, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
   DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, PRESET_PLAYER_TRAITS,
-} from '../data/draftS3.js?v=3';
+} from '../data/draftS3.js?v=4';
 
 const CARDS_STORAGE_KEY = 'meijor_player_cards_v1';
 const TIERS = DRAFT_S3_RULES.tiers;
