@@ -797,7 +797,8 @@
       "bo": "BO3",
       "home": "QF3胜者",
       "away": "QF4胜者",
-      "home_id": "plmm"
+      "home_id": "plmm",
+      "away_id": "wld"
     },
     {
       "no": 41,
