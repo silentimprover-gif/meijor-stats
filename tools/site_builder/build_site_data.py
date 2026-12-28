@@ -808,7 +808,10 @@ def main():
             enriched_matches.append(sm_list[0])
             continue
 
-        sm_list.sort(key=lambda x: (x["map_hint_idx"] or 99, x["dem_name"]))
+        if all(x["map_hint_idx"] > 0 for x in sm_list):
+            sm_list.sort(key=lambda x: (x["map_hint_idx"], x["dem_name"]))
+        else:
+            sm_list.sort(key=lambda x: x["dem_name"])
         base = sm_list[0]
         ta_id, tb_id = base["team_a_id"], base["team_b_id"]
         bo_str = base["bo"]

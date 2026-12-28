@@ -23,7 +23,7 @@
       "data_prefix": "data",
       "matches": 36,
       "total_scheduled": 42,
-      "rounds": 1002,
+      "rounds": 1020,
       "teams": 12,
       "players": 60,
       "champion": ""
@@ -57,7 +57,7 @@
       "data_prefix": "data/seasons/2026-all",
       "matches": 58,
       "total_scheduled": 64,
-      "rounds": 1761,
+      "rounds": 1779,
       "teams": 20,
       "players": 69,
       "champion": ""
