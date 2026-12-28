@@ -89,7 +89,15 @@ function initSeasonSelectors() {
 }
 
 function setActiveNav(key) {
-  navLinks.forEach(a => a.classList.toggle('is-active', a.dataset.route === key));
+  let activeEl = null;
+  navLinks.forEach(a => {
+    const isAct = a.dataset.route === key;
+    a.classList.toggle('is-active', isAct);
+    if (isAct) activeEl = a;
+  });
+  if (activeEl && window.innerWidth <= 900) {
+    try { activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch { /* ignore */ }
+  }
 }
 
 function parseRoute() {
@@ -171,6 +179,12 @@ async function renderCurrentRoute() {
       renderOverview(root, db);
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
+    if (window.innerWidth <= 900) {
+      const subAct = root.querySelector('.subnav .is-active');
+      if (subAct) {
+        try { subAct.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' }); } catch { /* ignore */ }
+      }
+    }
   } catch (err) {
     root.innerHTML = `
       <div class="box">
