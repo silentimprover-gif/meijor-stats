@@ -16,7 +16,7 @@ const LEGACY_KEYS = ['meijor_cards_auth_v1', 'meijor_player_cards_v1'];
 
 let activeGuardCleanup = null;
 
-function purgeLegacyStorage() {
+export function purgeCardsLegacyStorage() {
   for (const key of LEGACY_KEYS) {
     try { sessionStorage.removeItem(key); } catch { /* ignore */ }
     try { localStorage.removeItem(key); } catch { /* ignore */ }
@@ -516,20 +516,20 @@ async function exportPlayerCardPng(p, cardCfg) {
 
 /* ==================== RENDER ALWAYS-LOCKED FINAL EDITION PLAYER CARDS SUBVIEW ==================== */
 
-export function renderPlayerCardsTab(mount, s3Db, pool) {
+export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initialConfigs = null, onLockNow = null } = {}) {
   // 清理上一次挂载的监听器并清除所有历史免密缓存
   if (activeGuardCleanup) {
     activeGuardCleanup();
     activeGuardCleanup = null;
   }
-  purgeLegacyStorage();
+  purgeCardsLegacyStorage();
 
   const cardList = pool.cardAll || pool.all;
   const cardById = pool.cardById || pool.byId;
   const totalCount = cardList.length;
 
   // 解密后的只读定稿对象仅短暂驻留在当前访问闭包中，永不落盘/永不跨访问保留
-  let unlockedConfigs = null;
+  let unlockedConfigs = initialConfigs || null;
   let traitCounts = {};
 
   let viewMode = 'detail'; // 'detail' (单卡展柜 + 全部卡墙) | 'wall' (纯队员卡墙)
@@ -542,35 +542,51 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
 
   const getCfg = pid => (unlockedConfigs && unlockedConfigs[pid]) || EMPTY_FINAL_CFG;
 
+  function rebuildTraitCounts() {
+    traitCounts = {};
+    if (!unlockedConfigs) return;
+    for (const p of cardList) {
+      for (const tid of getCfg(p.id).traits) {
+        traitCounts[tid] = (traitCounts[tid] || 0) + 1;
+      }
+    }
+  }
+
   function lockNow({ rerender = true } = {}) {
     unlockedConfigs = null;
     traitCounts = {};
-    purgeLegacyStorage();
+    purgeCardsLegacyStorage();
+    if (typeof onLockNow === 'function') {
+      if (rerender) onLockNow();
+      return;
+    }
     if (rerender && mount.isConnected) {
       renderLockGate();
     }
   }
 
-  // 切出标签页、最小化/锁屏、跳转路由或离开页面时立即销毁内存数据并重新锁屏
-  const onVisibilityChange = () => {
-    if (document.hidden && unlockedConfigs) {
-      lockNow({ rerender: true });
-    }
-  };
-  const onRouteOrPageLeave = () => {
-    lockNow({ rerender: false });
-    cleanupGuards();
-  };
-  const cleanupGuards = () => {
-    document.removeEventListener('visibilitychange', onVisibilityChange);
-    window.removeEventListener('hashchange', onRouteOrPageLeave);
-    window.removeEventListener('pagehide', onRouteOrPageLeave);
-    if (activeGuardCleanup === cleanupGuards) activeGuardCleanup = null;
-  };
-  document.addEventListener('visibilitychange', onVisibilityChange);
-  window.addEventListener('hashchange', onRouteOrPageLeave);
-  window.addEventListener('pagehide', onRouteOrPageLeave);
-  activeGuardCleanup = cleanupGuards;
+  // 若独立调用（未由外层模拟选人总闸托管），启用本组件级自动锁屏守卫
+  if (typeof onLockNow !== 'function') {
+    const onVisibilityChange = () => {
+      if (document.hidden && unlockedConfigs) {
+        lockNow({ rerender: true });
+      }
+    };
+    const onRouteOrPageLeave = () => {
+      lockNow({ rerender: false });
+      cleanupGuards();
+    };
+    const cleanupGuards = () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('hashchange', onRouteOrPageLeave);
+      window.removeEventListener('pagehide', onRouteOrPageLeave);
+      if (activeGuardCleanup === cleanupGuards) activeGuardCleanup = null;
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('hashchange', onRouteOrPageLeave);
+    window.addEventListener('pagehide', onRouteOrPageLeave);
+    activeGuardCleanup = cleanupGuards;
+  }
 
   function getFilteredPool() {
     const q = searchQ.trim().toLowerCase();
@@ -1053,12 +1069,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
       const decrypted = unlockFinalCardConfigs(val);
       if (decrypted) {
         unlockedConfigs = decrypted;
-        traitCounts = {};
-        for (const p of cardList) {
-          for (const tid of getCfg(p.id).traits) {
-            traitCounts[tid] = (traitCounts[tid] || 0) + 1;
-          }
-        }
+        rebuildTraitCounts();
         render();
       } else {
         if (errEl) errEl.textContent = '密码错误，请重新输入';
@@ -1075,6 +1086,10 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     });
   }
 
-  // 每次进入无条件先显示密码锁屏
-  renderLockGate();
+  if (unlockedConfigs) {
+    rebuildTraitCounts();
+    render();
+  } else {
+    renderLockGate();
+  }
 }

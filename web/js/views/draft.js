@@ -11,7 +11,7 @@ import {
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=9';
-import { renderPlayerCardsTab } from './playerCards.js?v=9';
+import { renderPlayerCardsTab, unlockFinalCardConfigs, purgeCardsLegacyStorage } from './playerCards.js?v=10';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -44,7 +44,7 @@ function renderSubnav(active) {
     { key: 'builder', label: '自由组队测算', href: '#/draft/builder' },
     { key: 'recap', label: '真实选人复盘', href: '#/draft/recap' },
     { key: 'tiers', label: '队长与正式分档', href: '#/draft/tiers' },
-    { key: 'cards', label: '🔒 队员卡', href: '#/draft/cards' },
+    { key: 'cards', label: '最终版队员卡', href: '#/draft/cards' },
   ];
   return `
     <nav class="subnav" aria-label="模拟选人子版块">
@@ -2130,12 +2130,148 @@ function renderTiersTab(mount, s3Db, pool) {
 }
 
 /* ============================================================================
+ *  WHOLE-HUB PASSWORD LOCK GATE: 整个「模拟选人」大板块严格访问加密（永不记忆免密）
+ * ============================================================================ */
+
+let draftUnlockedCards = null; // 仅驻留内存；离开 #/draft、刷新页面、切出标签页立即清空
+let activeDraftCtx = null;
+let draftGuardsBound = false;
+
+function isDraftHash() {
+  return /^#\/draft(\/|$|\?)/.test(location.hash || '');
+}
+
+function lockDraftHub({ rerender = false } = {}) {
+  draftUnlockedCards = null;
+  purgeCardsLegacyStorage();
+  if (rerender && activeDraftCtx && activeDraftCtx.root?.isConnected && isDraftHash()) {
+    renderDraftLockGate(activeDraftCtx.root, activeDraftCtx.db, activeDraftCtx.subTab);
+  }
+}
+
+function ensureDraftGuards() {
+  if (draftGuardsBound || typeof window === 'undefined' || typeof document === 'undefined') return;
+  draftGuardsBound = true;
+  window.addEventListener('hashchange', () => {
+    if (!isDraftHash()) {
+      activeDraftCtx = null;
+      lockDraftHub({ rerender: false });
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && draftUnlockedCards) {
+      lockDraftHub({ rerender: true });
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    activeDraftCtx = null;
+    lockDraftHub({ rerender: false });
+  });
+}
+
+function renderDraftLockGate(root, db, subTab) {
+  root.innerHTML = `
+    <div class="pc-lock-wrap">
+      <div class="box pc-lock-card" id="drLockCard">
+        <div class="pc-lock-icon" aria-hidden="true">🔒</div>
+        <h2 class="pc-lock-title">模拟选人中心 · 访问加密</h2>
+        <p class="pc-lock-desc">
+          「模拟选人」整个板块（含模拟选人大会、自由组队测算、真实选人复盘、队长与正式分档及最终版队员卡）已开启严格密码保护。每次进入、刷新、离开返回或切出标签页均需重新输入访问密码。
+        </p>
+        <form class="pc-lock-form" id="drLockForm" autocomplete="off">
+          <div class="pc-lock-input-row">
+            <input
+              type="password"
+              id="drLockInput"
+              class="pc-lock-input mono"
+              inputmode="numeric"
+              autocomplete="off"
+              placeholder="请输入 6 位访问密码…"
+              maxlength="24"
+              required
+            />
+            <button type="button" class="btn sm pc-lock-eye" id="drLockEyeBtn" title="显示 / 隐藏密码" aria-label="显示或隐藏密码">👁</button>
+          </div>
+          <div class="pc-lock-err" id="drLockErr" role="alert" aria-live="polite"></div>
+          <button type="submit" class="btn primary pc-lock-submit" id="drLockSubmitBtn">🔓 验证密码并进入模拟选人</button>
+        </form>
+        <div class="pc-lock-foot">
+          <span class="txt-muted">不保留解锁状态 · 任何时候进入均需验证密码</span>
+          <a href="#/" class="inline-link">← 返回赛事首页</a>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const form = root.querySelector('#drLockForm');
+  const inp = root.querySelector('#drLockInput');
+  const errEl = root.querySelector('#drLockErr');
+  const cardEl = root.querySelector('#drLockCard');
+  const eyeBtn = root.querySelector('#drLockEyeBtn');
+
+  if (inp) setTimeout(() => inp.focus(), 30);
+
+  eyeBtn?.addEventListener('click', () => {
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    eyeBtn.textContent = show ? '🙈' : '👁';
+    inp.focus();
+  });
+
+  inp?.addEventListener('input', () => {
+    if (errEl) errEl.textContent = '';
+  });
+
+  form?.addEventListener('submit', e => {
+    e.preventDefault();
+    const val = inp ? inp.value.trim() : '';
+    if (!val) {
+      if (errEl) errEl.textContent = '请输入访问密码';
+      inp?.focus();
+      return;
+    }
+    const decrypted = unlockFinalCardConfigs(val);
+    if (decrypted) {
+      draftUnlockedCards = decrypted;
+      renderDraftHub(root, db, subTab);
+    } else {
+      if (errEl) errEl.textContent = '密码错误，请重新输入';
+      if (cardEl) {
+        cardEl.classList.remove('is-shake');
+        void cardEl.offsetWidth;
+        cardEl.classList.add('is-shake');
+      }
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+    }
+  });
+}
+
+/* ============================================================================
  *  MAIN ENTRYPOINT: renderDraftHub(root, db, subTab)
  * ============================================================================ */
 
 export async function renderDraftHub(root, db, subTab = 'simulator') {
+  ensureDraftGuards();
+  purgeCardsLegacyStorage();
+
   const active = ['simulator', 'builder', 'recap', 'tiers', 'cards'].includes(subTab) ? subTab : 'simulator';
+  activeDraftCtx = { root, db, subTab: active };
+
+  // 未通过本次密码验证时，整个「模拟选人」界面完全上锁，不渲染任何内部板块
+  if (!draftUnlockedCards) {
+    renderDraftLockGate(root, db, active);
+    return;
+  }
+
   const s3Db = db.seasonId === '2026-s3' ? db : await loadCore('2026-s3');
+  if (!draftUnlockedCards || !isDraftHash()) {
+    if (isDraftHash()) renderDraftLockGate(root, db, active);
+    return;
+  }
   const pool = buildDraftPool(s3Db);
 
   // 支持从队长墙直接跳转 #/draft/simulator?captain=xxx
@@ -2155,13 +2291,20 @@ export async function renderDraftHub(root, db, subTab = 'simulator') {
           <h1 class="dr-page-title">鱼姚妹JOR S3 · 模拟选人中心</h1>
           <div class="txt-muted" style="font-size:12.5px">12 位队长 · 60 人正式五档 · 5,000 币明拍 / 暗拍 / 免费顺选全流程模拟（实时关联 S3 正赛 ${s3Db.overview.summary.parsed_matches} 场实测数据）</div>
         </div>
-        ${db.seasonId !== '2026-s3' ? '<span class="dr-s3-note">当前展示 2026 鱼姚妹JOR S3 选人数据</span>' : ''}
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          ${db.seasonId !== '2026-s3' ? '<span class="dr-s3-note">当前展示 2026 鱼姚妹JOR S3 选人数据</span>' : ''}
+          <button type="button" class="btn sm" id="drLockNowBtn" title="立即锁定模拟选人中心，再次进入需重新输入密码">🔒 立即锁定</button>
+        </div>
       </div>
       ${renderSubnav(active)}
       ${renderRuleStrip()}
       <div id="draftMount"></div>
     </div>
   `;
+
+  root.querySelector('#drLockNowBtn')?.addEventListener('click', () => {
+    lockDraftHub({ rerender: true });
+  });
 
   // 规则折叠条交互
   const toggleBtn = root.querySelector('#drToggleRulesBtn');
@@ -2180,7 +2323,10 @@ export async function renderDraftHub(root, db, subTab = 'simulator') {
   } else if (active === 'tiers') {
     renderTiersTab(mount, s3Db, pool);
   } else if (active === 'cards') {
-    renderPlayerCardsTab(mount, s3Db, pool);
+    renderPlayerCardsTab(mount, s3Db, pool, {
+      unlockedConfigs: draftUnlockedCards,
+      onLockNow: () => lockDraftHub({ rerender: true }),
+    });
   } else {
     renderSimulatorTab(mount, s3Db, pool, initialCaptainId);
   }
