@@ -57,6 +57,7 @@ def main() -> None:
     ap.add_argument("--dir", default=DEFAULT_WEB_DIR, help="待上传静态目录（默认 web）")
     ap.add_argument("--branch", default="main", help="目标分支（默认 main，即生产环境）")
     ap.add_argument("--message", default="Deploy MEIJOR S3 Stats", help="本次部署说明")
+    ap.add_argument("--account-id", default="", help="可选：显式指定 Cloudflare Account ID")
     args = ap.parse_args()
 
     env = _build_env()
@@ -79,19 +80,26 @@ def main() -> None:
 
     info = json.loads(who.stdout)
     accounts = info.get("accounts") or []
-    if not accounts:
+    account_id = (args.account_id or "").strip() or (accounts[0]["id"] if accounts else "")
+    if not account_id:
         # Fallback: query `cloudflare accounts list` directly (whoami occasionally omits accounts)
-        acc_res = subprocess.run([cf_cmd, "accounts", "list"], capture_output=True, text=True, env=env, encoding="utf-8", errors="ignore")
-        if acc_res.returncode == 0 and "[" in acc_res.stdout:
-            try:
-                arr_txt = acc_res.stdout[acc_res.stdout.index("["):]
-                accounts = json.loads(arr_txt) or []
-            except Exception:
-                accounts = []
-    if not accounts:
+        for _attempt in range(2):
+            acc_res = subprocess.run([cf_cmd, "accounts", "list"], capture_output=True, text=True, env=env, encoding="utf-8", errors="ignore")
+            raw_acc = acc_res.stdout or ""
+            if acc_res.returncode == 0 and "[" in raw_acc and "]" in raw_acc:
+                try:
+                    start = raw_acc.find("\n[")
+                    start = start + 1 if start >= 0 else raw_acc.index("[")
+                    end = raw_acc.rindex("]") + 1
+                    parsed_acc = json.loads(raw_acc[start:end]) or []
+                    if parsed_acc and isinstance(parsed_acc[0], dict) and parsed_acc[0].get("id"):
+                        account_id = parsed_acc[0]["id"]
+                        break
+                except Exception:
+                    pass
+    if not account_id:
         print("[ERR] 未查到可用 Cloudflare 账号。")
         sys.exit(1)
-    account_id = accounts[0]["id"]
 
     if not os.path.isfile(CF_CFG_PATH):
         print(f"[ERR] 未找到 Cloudflare CLI 凭据文件：{CF_CFG_PATH}")
