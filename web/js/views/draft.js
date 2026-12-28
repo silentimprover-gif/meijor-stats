@@ -10,8 +10,8 @@ import {
   loadCore, esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
-import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=8';
-import { renderPlayerCardsTab } from './playerCards.js?v=8';
+import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=9';
+import { renderPlayerCardsTab } from './playerCards.js?v=9';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';

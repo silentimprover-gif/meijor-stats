@@ -1,104 +1,193 @@
 /**
  * playerCards.js — 「模拟选人 → 队员卡」子界面 (#/draft/cards)
- * 官方最终版定稿（已锁定，全站只读不可修改）：
- * 全部 61 位选手（60 人选人池含南书 + 替补蓝色短裙）的性格词条与球探短评已永久固化，
- * 保留访问密码锁、多维筛选检索、高清展柜预览与 2× 高清 PNG 导出功能。
+ * 官方最终版定稿（已加密固化锁定，全站只读不可修改）：
+ *  - 全部 61 位选手的性格词条与短评以密码派生密钥加密存储，不以明文暴露；
+ *  - 不持久化任何解锁状态（禁用 sessionStorage / localStorage 记忆），
+ *    每次进入、刷新页面、切换路由返回或切出标签页，均需重新输入访问密码方可解密查看。
  */
 import { esc, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
-  DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, PRESET_PLAYER_TRAITS,
-} from '../data/draftS3.js?v=8';
+  DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, ENCRYPTED_PLAYER_CARDS,
+} from '../data/draftS3.js?v=9';
 
-const CARDS_AUTH_SESSION_KEY = 'meijor_cards_auth_v1';
-const CARDS_PW_SALT = 'mjtv-cards-gate-v1::';
-const CARDS_PW_HASH = '70e1110e554764da0cd513cd099deea3fbeadf91f8cddea826f7cdea72d34c0c';
 const TIERS = DRAFT_S3_RULES.tiers;
+const LEGACY_KEYS = ['meijor_cards_auth_v1', 'meijor_player_cards_v1'];
 
-function sha256PureJs(ascii) {
-  const rr = (v, a) => (v >>> a) | (v << (32 - a));
-  const maxW = Math.pow(2, 32);
-  let res = '';
-  const words = [];
-  const bitLen = ascii.length * 8;
-  const hash = [];
-  const k = [];
-  let primeCounter = 0;
-  const isComposite = {};
-  for (let cand = 2; primeCounter < 64; cand++) {
-    if (!isComposite[cand]) {
-      for (let i = 0; i < 313; i += cand) isComposite[i] = cand;
-      hash[primeCounter] = (Math.pow(cand, 0.5) * maxW) | 0;
-      k[primeCounter++] = (Math.pow(cand, 1 / 3) * maxW) | 0;
-    }
+let activeGuardCleanup = null;
+
+function purgeLegacyStorage() {
+  for (const key of LEGACY_KEYS) {
+    try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
   }
-  ascii += '\x80';
-  while ((ascii.length % 64) - 56) ascii += '\x00';
-  for (let i = 0; i < ascii.length; i++) {
-    const j = ascii.charCodeAt(i);
-    words[i >> 2] |= j << (((3 - i) % 4) * 8);
-  }
-  words[words.length] = (bitLen / maxW) | 0;
-  words[words.length] = bitLen;
-  for (let j = 0; j < words.length;) {
-    const w = words.slice(j, (j += 16));
-    const oldH = hash.slice(0, 8);
-    for (let i = 0; i < 64; i++) {
+}
+
+/* ==================== PURE-JS FIPS 180-4 SHA-256 & STREAM DECRYPTION ==================== */
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function sha256Bytes(msg) {
+  const len = msg.length;
+  const totalLen = Math.ceil((len + 9) / 64) * 64;
+  const padded = new Uint8Array(totalLen);
+  padded.set(msg);
+  padded[len] = 0x80;
+
+  const bitLenHi = Math.floor(len / 0x20000000);
+  const bitLenLo = (len << 3) >>> 0;
+  const dv = new DataView(padded.buffer);
+  dv.setUint32(totalLen - 8, bitLenHi, false);
+  dv.setUint32(totalLen - 4, bitLenLo, false);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+
+  for (let off = 0; off < totalLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
+    for (let i = 16; i < 64; i++) {
       const w15 = w[i - 15], w2 = w[i - 2];
-      const a = hash[0], e = hash[4];
-      const t1 = hash[7]
-        + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25))
-        + ((e & hash[5]) ^ ((~e) & hash[6]))
-        + k[i]
-        + (w[i] = (i < 16) ? w[i] : (
-          w[i - 16]
-          + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3))
-          + w[i - 7]
-          + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))
-        ) | 0);
-      const t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
-      hash.unshift((t1 + t2) | 0);
-      hash[4] = (hash[4] + t1) | 0;
-      hash.length = 8;
+      const s0 = ((w15 >>> 7) | (w15 << 25)) ^ ((w15 >>> 18) | (w15 << 14)) ^ (w15 >>> 3);
+      const s1 = ((w2 >>> 17) | (w2 << 15)) ^ ((w2 >>> 19) | (w2 << 13)) ^ (w2 >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
     }
-    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldH[i]) | 0;
-  }
-  for (let i = 0; i < 8; i++) {
-    for (let j = 3; j >= 0; j--) {
-      const b = (hash[i] >> (j * 8)) & 255;
-      res += (b < 16 ? '0' : '') + b.toString(16);
+
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ ((~e) & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
     }
+
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
   }
-  return res;
+
+  const out = new Uint8Array(32);
+  const odv = new DataView(out.buffer);
+  odv.setUint32(0, h0, false); odv.setUint32(4, h1, false);
+  odv.setUint32(8, h2, false); odv.setUint32(12, h3, false);
+  odv.setUint32(16, h4, false); odv.setUint32(20, h5, false);
+  odv.setUint32(24, h6, false); odv.setUint32(28, h7, false);
+  return out;
 }
 
-async function verifyCardsPassword(input) {
-  const payload = CARDS_PW_SALT + String(input || '').trim();
-  try {
-    if (globalThis.crypto && globalThis.crypto.subtle) {
-      const bytes = new TextEncoder().encode(payload);
-      const buf = await globalThis.crypto.subtle.digest('SHA-256', bytes);
-      const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-      return hex === CARDS_PW_HASH;
-    }
-  } catch { /* fallback below */ }
-  const utf8Ascii = unescape(encodeURIComponent(payload));
-  return sha256PureJs(utf8Ascii) === CARDS_PW_HASH;
+function concatBytes(...arrays) {
+  const total = arrays.reduce((sum, a) => sum + a.length, 0);
+  const out = new Uint8Array(total);
+  let pos = 0;
+  for (const a of arrays) { out.set(a, pos); pos += a.length; }
+  return out;
 }
 
-function isCardsUnlocked() {
+function bytesToHex(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, '0');
+  return s;
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+function base64ToBytes(b64) {
+  if (typeof atob === 'function') {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  return new Uint8Array(Buffer.from(b64, 'base64'));
+}
+
+function constantTimeEq(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+const UTF8_ENC = new TextEncoder();
+const UTF8_DEC = new TextDecoder('utf-8');
+const EMPTY_FINAL_CFG = Object.freeze({ traits: Object.freeze([]), finalized: true, note: '' });
+
+/**
+ * 校验访问密码并实时解密 61 位选手的定稿队员卡配置；密码错误返回 null。
+ */
+export function unlockFinalCardConfigs(input) {
+  const pw = String(input || '').trim();
+  if (!pw || !ENCRYPTED_PLAYER_CARDS || !ENCRYPTED_PLAYER_CARDS.data) return null;
+
+  const saltStr = ENCRYPTED_PLAYER_CARDS.salt;
+  const saltBytes = UTF8_ENC.encode(saltStr);
+  let h = sha256Bytes(UTF8_ENC.encode(saltStr + pw));
+  const rounds = Number(ENCRYPTED_PLAYER_CARDS.rounds || 2000);
+  const stepBuf = new Uint8Array(32 + saltBytes.length);
+  stepBuf.set(saltBytes, 32);
+  for (let i = 0; i < rounds; i++) {
+    stepBuf.set(h, 0);
+    h = sha256Bytes(stepBuf);
+  }
+
+  const encKey = sha256Bytes(concatBytes(UTF8_ENC.encode('enc:'), h));
+  const macKey = sha256Bytes(concatBytes(UTF8_ENC.encode('mac:'), h));
+  const nonce = hexToBytes(ENCRYPTED_PLAYER_CARDS.nonce);
+  const ct = base64ToBytes(ENCRYPTED_PLAYER_CARDS.data);
+
+  const computedMac = bytesToHex(sha256Bytes(concatBytes(macKey, nonce, ct)));
+  if (!constantTimeEq(computedMac, ENCRYPTED_PLAYER_CARDS.mac)) {
+    return null;
+  }
+
+  const pt = new Uint8Array(ct.length);
+  const ctrBuf = new Uint8Array(32 + nonce.length + 4);
+  ctrBuf.set(encKey, 0);
+  ctrBuf.set(nonce, 32);
+  const ctrDv = new DataView(ctrBuf.buffer);
+  let counter = 0;
+  for (let offset = 0; offset < ct.length; offset += 32) {
+    ctrDv.setUint32(32 + nonce.length, counter, false);
+    const ks = sha256Bytes(ctrBuf);
+    const end = Math.min(32, ct.length - offset);
+    for (let i = 0; i < end; i++) pt[offset + i] = ct[offset + i] ^ ks[i];
+    counter += 1;
+  }
+
   try {
-    return sessionStorage.getItem(CARDS_AUTH_SESSION_KEY) === CARDS_PW_HASH.slice(0, 16);
+    const parsed = JSON.parse(UTF8_DEC.decode(pt));
+    if (!parsed || typeof parsed !== 'object') return null;
+    const locked = {};
+    for (const [pid, cfg] of Object.entries(parsed)) {
+      if (cfg && typeof cfg === 'object') {
+        locked[pid] = Object.freeze({
+          traits: Object.freeze(Array.isArray(cfg.traits) ? cfg.traits.filter(id => PLAYER_TRAIT_MAP[id]) : []),
+          finalized: true,
+          note: String(cfg.note || '').trim(),
+        });
+      }
+    }
+    return Object.freeze(locked);
   } catch {
-    return false;
+    return null;
   }
-}
-
-function setCardsUnlocked(unlocked) {
-  try {
-    if (unlocked) sessionStorage.setItem(CARDS_AUTH_SESSION_KEY, CARDS_PW_HASH.slice(0, 16));
-    else sessionStorage.removeItem(CARDS_AUTH_SESSION_KEY);
-  } catch { /* ignore */ }
 }
 
 const PISTOL_WPNS = new Set(['USP-S', 'Glock-18', 'P2000', 'Desert Eagle', 'P250', 'Five-SeveN', 'Tec-9', 'CZ75-Auto', 'Dual Berettas', 'R8 Revolver']);
@@ -109,25 +198,6 @@ const RIFLE_WPNS = new Set(['AK-47', 'M4A1-S', 'M4A4', 'Galil AR', 'FAMAS', 'AUG
 function fmtCoins(n) {
   return Number(n || 0).toLocaleString('en-US');
 }
-
-/**
- * 仅从固化定稿表 PRESET_PLAYER_TRAITS 读取（彻底忽略 localStorage，确保全站只读不可篡改）
- */
-function loadLockedFinalConfigs() {
-  const locked = {};
-  for (const [pid, cfg] of Object.entries(PRESET_PLAYER_TRAITS || {})) {
-    if (cfg && typeof cfg === 'object') {
-      locked[pid] = Object.freeze({
-        traits: Object.freeze(Array.isArray(cfg.traits) ? cfg.traits.filter(id => PLAYER_TRAIT_MAP[id]) : []),
-        finalized: true,
-        note: String(cfg.note || '').trim(),
-      });
-    }
-  }
-  return Object.freeze(locked);
-}
-
-const EMPTY_FINAL_CFG = Object.freeze({ traits: Object.freeze([]), finalized: true, note: '' });
 
 function traitPillHtml(traitId, { compact = false } = {}) {
   const t = PLAYER_TRAIT_MAP[traitId];
@@ -444,24 +514,23 @@ async function exportPlayerCardPng(p, cardCfg) {
   a.remove();
 }
 
-/* ==================== RENDER LOCKED FINAL EDITION PLAYER CARDS SUBVIEW ==================== */
+/* ==================== RENDER ALWAYS-LOCKED FINAL EDITION PLAYER CARDS SUBVIEW ==================== */
 
 export function renderPlayerCardsTab(mount, s3Db, pool) {
+  // 清理上一次挂载的监听器并清除所有历史免密缓存
+  if (activeGuardCleanup) {
+    activeGuardCleanup();
+    activeGuardCleanup = null;
+  }
+  purgeLegacyStorage();
+
   const cardList = pool.cardAll || pool.all;
   const cardById = pool.cardById || pool.byId;
   const totalCount = cardList.length;
 
-  // 永久定稿配置（只读冻结，不支持任何修改）
-  const lockedConfigs = loadLockedFinalConfigs();
-  const getCfg = pid => lockedConfigs[pid] || EMPTY_FINAL_CFG;
-
-  // 统计每个性格词条在 61 人中的出现次数，供只读筛选使用
-  const traitCounts = {};
-  for (const p of cardList) {
-    for (const tid of getCfg(p.id).traits) {
-      traitCounts[tid] = (traitCounts[tid] || 0) + 1;
-    }
-  }
+  // 解密后的只读定稿对象仅短暂驻留在当前访问闭包中，永不落盘/永不跨访问保留
+  let unlockedConfigs = null;
+  let traitCounts = {};
 
   let viewMode = 'detail'; // 'detail' (单卡展柜 + 全部卡墙) | 'wall' (纯队员卡墙)
   let filterTier = 'ALL';
@@ -470,6 +539,38 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
   let sortMode = 'tier'; // 'tier' | 'rating' | 'team'
   let searchQ = '';
   let selectedId = pool.byTier.S[0]?.id || cardList[0]?.id;
+
+  const getCfg = pid => (unlockedConfigs && unlockedConfigs[pid]) || EMPTY_FINAL_CFG;
+
+  function lockNow({ rerender = true } = {}) {
+    unlockedConfigs = null;
+    traitCounts = {};
+    purgeLegacyStorage();
+    if (rerender && mount.isConnected) {
+      renderLockGate();
+    }
+  }
+
+  // 切出标签页、最小化/锁屏、跳转路由或离开页面时立即销毁内存数据并重新锁屏
+  const onVisibilityChange = () => {
+    if (document.hidden && unlockedConfigs) {
+      lockNow({ rerender: true });
+    }
+  };
+  const onRouteOrPageLeave = () => {
+    lockNow({ rerender: false });
+    cleanupGuards();
+  };
+  const cleanupGuards = () => {
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('hashchange', onRouteOrPageLeave);
+    window.removeEventListener('pagehide', onRouteOrPageLeave);
+    if (activeGuardCleanup === cleanupGuards) activeGuardCleanup = null;
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('hashchange', onRouteOrPageLeave);
+  window.addEventListener('pagehide', onRouteOrPageLeave);
+  activeGuardCleanup = cleanupGuards;
 
   function getFilteredPool() {
     const q = searchQ.trim().toLowerCase();
@@ -577,7 +678,6 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     const navList = filtered.length ? filtered : cardList;
     const curIdx = Math.max(0, navList.findIndex(x => x.id === p.id));
 
-    // 按维度归类该选手已定稿的词条（只读展示）
     const selectedByGroup = PLAYER_TRAIT_GROUPS
       .map(grp => ({
         ...grp,
@@ -693,7 +793,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
               </div>
 
               <div class="txt-muted" style="font-size:12px;margin-top:2px">
-                说明：本页全部 ${totalCount} 张队员卡的性格词条与短评已作为官方最终版永久定稿锁定，全站只读展示、不可修改；卡面战绩数据将随 S3 正赛 Demo 解析自动同步。当前筛选列表第 ${curIdx + 1} / ${navList.length} 位。
+                说明：本页全部 ${totalCount} 张队员卡已作为官方最终版加密定稿锁定、不可修改；刷新、离开页面或切出标签页将自动重新锁屏。当前筛选列表第 ${curIdx + 1} / ${navList.length} 位。
               </div>
             </div>
           </div>
@@ -703,6 +803,11 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
   }
 
   function render() {
+    if (!unlockedConfigs) {
+      renderLockGate();
+      return;
+    }
+
     const filtered = getFilteredPool();
     const totalTagged = cardList.filter(p => getCfg(p.id).traits.length > 0).length;
     const totalNoted = cardList.filter(p => Boolean(getCfg(p.id).note)).length;
@@ -727,7 +832,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
               <button type="button" class="${viewMode === 'detail' ? 'is-active' : ''}" data-vmode="detail">单卡高清展柜</button>
               <button type="button" class="${viewMode === 'wall' ? 'is-active' : ''}" data-vmode="wall">纯队员卡墙</button>
             </div>
-            <button type="button" class="btn sm" id="pcLockNowBtn" title="立即重新锁定队员卡访问密码">🔒 重新锁定</button>
+            <button type="button" class="btn sm" id="pcLockNowBtn" title="立即重新锁定队员卡">🔒 立即锁定</button>
           </div>
         </div>
       </div>
@@ -832,21 +937,19 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     mount.querySelector('#pcDownloadPngBtn')?.addEventListener('click', async e => {
       const btnEl = e.currentTarget;
       const p = cardById.get(selectedId);
-      if (!p) return;
+      if (!p || !unlockedConfigs) return;
       if (btnEl) btnEl.textContent = '正在生成高清 PNG…';
       await exportPlayerCardPng(p, getCfg(p.id));
       if (btnEl) {
         btnEl.textContent = '✓ 已下载 PNG';
-        setTimeout(() => { btnEl.textContent = '⬇ 下载本张最终版队员卡 PNG'; }, 1600);
+        setTimeout(() => { if (btnEl.isConnected) btnEl.textContent = '⬇ 下载本张最终版队员卡 PNG'; }, 1600);
       }
     });
 
     mount.querySelector('#pcLockNowBtn')?.addEventListener('click', () => {
-      setCardsUnlocked(false);
-      renderLockGate();
+      lockNow({ rerender: true });
     });
 
-    // 只读筛选事件
     mount.querySelectorAll('#pcTierSeg button').forEach(btn => {
       btn.addEventListener('click', () => { filterTier = btn.dataset.ptier; render(); });
     });
@@ -861,7 +964,6 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
       if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
     });
 
-    // 点击卡片 / 查看高清卡
     const openSpotlight = pid => {
       selectedId = pid;
       viewMode = 'detail';
@@ -880,7 +982,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     mount.querySelectorAll('[data-dl-card]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const p = cardById.get(btn.dataset.dlCard);
-        if (!p) return;
+        if (!p || !unlockedConfigs) return;
         await exportPlayerCardPng(p, getCfg(p.id));
       });
     });
@@ -891,9 +993,9 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
       <div class="pc-lock-wrap">
         <div class="box pc-lock-card" id="pcLockCard">
           <div class="pc-lock-icon" aria-hidden="true">🔒</div>
-          <h2 class="pc-lock-title">最终版队员卡 · 访问加密</h2>
+          <h2 class="pc-lock-title">最终版队员卡 · 严格访问加密</h2>
           <p class="pc-lock-desc">
-            该子界面已单独开启密码保护。请输入访问密码解锁查看全部 <strong>${totalCount}</strong> 位选手最终版队员卡（内容已定稿锁定，不可修改；模拟选人其他板块仍对外公开）。
+            全部 <strong>${totalCount}</strong> 位选手最终版队员卡已定稿加密锁定（只读不可修改）。每次进入、刷新、切换页面返回或切出标签页均需重新输入访问密码方可查看。
           </p>
           <form class="pc-lock-form" id="pcLockForm" autocomplete="off">
             <div class="pc-lock-input-row">
@@ -902,7 +1004,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
                 id="pcLockInput"
                 class="pc-lock-input mono"
                 inputmode="numeric"
-                autocomplete="new-password"
+                autocomplete="off"
                 placeholder="请输入 6 位访问密码…"
                 maxlength="24"
                 required
@@ -910,10 +1012,10 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
               <button type="button" class="btn sm pc-lock-eye" id="pcLockEyeBtn" title="显示 / 隐藏密码" aria-label="显示或隐藏密码">👁</button>
             </div>
             <div class="pc-lock-err" id="pcLockErr" role="alert" aria-live="polite"></div>
-            <button type="submit" class="btn primary pc-lock-submit" id="pcLockSubmitBtn">🔓 解锁查看最终版队员卡</button>
+            <button type="submit" class="btn primary pc-lock-submit" id="pcLockSubmitBtn">🔓 验证密码并查看队员卡</button>
           </form>
           <div class="pc-lock-foot">
-            <span class="txt-muted">当前标签页关闭后将自动重新锁定</span>
+            <span class="txt-muted">不保留登录态 · 任何时候访问均需验证密码</span>
             <a href="#/draft" class="inline-link">← 返回模拟选人大会</a>
           </div>
         </div>
@@ -940,7 +1042,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
       if (errEl) errEl.textContent = '';
     });
 
-    form?.addEventListener('submit', async e => {
+    form?.addEventListener('submit', e => {
       e.preventDefault();
       const val = inp ? inp.value.trim() : '';
       if (!val) {
@@ -948,9 +1050,15 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
         inp?.focus();
         return;
       }
-      const ok = await verifyCardsPassword(val);
-      if (ok) {
-        setCardsUnlocked(true);
+      const decrypted = unlockFinalCardConfigs(val);
+      if (decrypted) {
+        unlockedConfigs = decrypted;
+        traitCounts = {};
+        for (const p of cardList) {
+          for (const tid of getCfg(p.id).traits) {
+            traitCounts[tid] = (traitCounts[tid] || 0) + 1;
+          }
+        }
         render();
       } else {
         if (errEl) errEl.textContent = '密码错误，请重新输入';
@@ -967,9 +1075,6 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     });
   }
 
-  if (isCardsUnlocked()) {
-    render();
-  } else {
-    renderLockGate();
-  }
+  // 每次进入无条件先显示密码锁屏
+  renderLockGate();
 }

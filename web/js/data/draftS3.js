@@ -124,78 +124,113 @@ export const PLAYER_TRAITS = [
 export const PLAYER_TRAIT_MAP = Object.fromEntries(PLAYER_TRAITS.map(t => [t.id, t]));
 
 /**
- * 官方最终版队员卡固化性格与球探短评配置（已定稿锁定，全站只读不可修改，共 61 人）
- * 格式：{ [playerId]: { traits: [...], finalized: true, note: "..." } }
+ * 官方最终版队员卡加密固化载荷（全部 61 人已定稿锁定，全站只读不可修改，需输入正确访问密码实时解密）
  */
 export const PLAYER_CARDS_LOCKED_FINAL = true;
-export const PRESET_PLAYER_TRAITS = Object.freeze({
-  // --- S 档 ---
-  "s_76561198397558601": Object.freeze({ traits: Object.freeze(["rifle", "pistol", "clutch", "big_heart", "diligent"]), finalized: true, note: "指挥能力一般" }), // 小悦神
-  "s_76561199094190567": Object.freeze({ traits: Object.freeze(["awp", "big_heart", "diligent", "rifle"]), finalized: true, note: "说话叼叼的，但指挥也会脑死亡，不懂中期调度。" }), // 刀妹
-  "s_76561199878899502": Object.freeze({ traits: Object.freeze(["rifle", "pistol", "fragile"]), finalized: true, note: "本质天梯选手，毫无纪律性。" }), // 超超
-  "s_76561199681471628": Object.freeze({ traits: Object.freeze(["big_heart", "resilient", "clutch", "aggressive"]), finalized: true, note: "作弊的。" }), // 颜七Ysang
-  "s_76561198332065719": Object.freeze({ traits: Object.freeze(["big_heart", "aggressive", "awp", "rifle", "choker"]), finalized: true, note: "沙2绝活姐。" }), // 瓜妹
-  "s_76561198161751479": Object.freeze({ traits: Object.freeze(["glue", "diligent", "clutch", "aggressive", "awp", "rifle", "choker", "impatient"]), finalized: true, note: "脑死亡。" }), // 薯条
-  "s_76561198392252183": Object.freeze({ traits: Object.freeze(["diligent", "loyal", "rifle", "clutch", "choker"]), finalized: true, note: "超绝小心脏。" }), // BBT
-  "s_76561199056383984": Object.freeze({ traits: Object.freeze(["diligent", "awp", "choker", "impatient"]), finalized: true, note: "顺风donk，逆风nexa。更衣室毒瘤。" }), // 流星
-  "s_76561198412713860": Object.freeze({ traits: Object.freeze(["resilient", "clutch", "rifle", "choker"]), finalized: true, note: "纯老六。" }), // 秋秋
-  "s_76561198330978356": Object.freeze({ traits: Object.freeze(["diligent", "glue", "loyal", "midround", "passive", "rifle", "impatient", "fragile", "clutch", "smg"]), finalized: true, note: "指挥届GOAT，没有之一，只要队友会交流，可以边指挥边杀人。" }), // 希文
-  "s_76561198868564076": Object.freeze({ traits: Object.freeze(["diligent", "awp", "toxic", "passive"]), finalized: true, note: "作为队长，比赛完直接退语音开爆，实在是没有大将风范。" }), // 飞鸟
-  "s_76561199046002977": Object.freeze({ traits: Object.freeze(["rifle", "impatient", "arrogant", "choker", "toxic"]), finalized: true, note: "很夸张" }), // 张乐欣
-  // --- A 档 ---
-  "s_76561199384682599": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 地狱小猫
-  "s_76561198418592079": Object.freeze({ traits: Object.freeze(["rifle", "impatient", "arrogant", "choker", "fragile", "toxic"]), finalized: true, note: "负面拉满" }), // 橘子可
-  "s_76561199090770667": Object.freeze({ traits: Object.freeze(["loyal", "diligent", "rifle", "impatient", "choker", "toxic"]), finalized: true, note: "小狗需要一个能指挥她的大脑。" }), // KUMO
-  "s_76561198328690662": Object.freeze({ traits: Object.freeze(["diligent", "awp", "choker", "shotgun", "rifle"]), finalized: true, note: "打手生态位。" }), // 童夕
-  "s_76561198970396712": Object.freeze({ traits: Object.freeze(["rifle", "arrogant", "toxic", "choker"]), finalized: true, note: "没脑子，本质天梯选手，大赛软脚虾。" }), // 圆圆子
-  "s_76561198317420490": Object.freeze({ traits: Object.freeze(["toxic", "fragile", "rifle"]), finalized: true, note: "弹幕规则碾压（刀大姐），一言不合真骂你。" }), // 零斯几
-  "s_76561199416779785": Object.freeze({ traits: Object.freeze(["diligent", "passive", "choker"]), finalized: true, note: "更衣室小透明，打法相对老6，会被数据影响心态。" }), // 好运
-  "s_76561199031784403": Object.freeze({ traits: Object.freeze(["rifle"]), finalized: true, note: "小透明，下2档。" }), // 肉松
-  "s_76561198418316784": Object.freeze({ traits: Object.freeze(["awp", "rifle", "choker", "fragile"]), finalized: true, note: "老了，狙也慢了，中2档。" }), // 森宝
-  "s_76561199678675152": Object.freeze({ traits: Object.freeze(["rifle", "loyal", "awp"]), finalized: true, note: "纯武将，没脑子，听指挥，需要驾驶员。" }), // 小青青
-  "s_76561198808372790": Object.freeze({ traits: Object.freeze(["rifle", "arrogant", "impatient", "choker"]), finalized: true, note: "强2。" }), // 栖月
-  "s_76561198431087650": Object.freeze({ traits: Object.freeze(["rifle", "toxic"]), finalized: true, note: "强2，听指挥。" }), // 雪碧
-  // --- B 档 ---
-  "s_76561199089186666": Object.freeze({ traits: Object.freeze(["impatient", "arrogant", "choker", "fragile", "toxic"]), finalized: true, note: "毒瘤" }), // Tulip
-  "s_76561199165837697": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // bula
-  "s_76561198423101682": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "伪3，中4很合理，存在更衣室爆炸隐患，撸小妹。" }), // 小300TwT
-  "s_76561199151268970": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "小透明" }), // 万万
-  "s_76561199047612321": Object.freeze({ traits: Object.freeze(["diligent", "glue", "rifle", "impatient"]), finalized: true, note: "伪指挥，做战术布置可以，阅读比赛能力一般，更衣室粘合剂。" }), // 雪糕
-  "s_76561199013608639": Object.freeze({ traits: Object.freeze(["loyal", "rifle", "fragile", "impatient", "smg"]), finalized: true, note: "有一些急躁，冲起来很厉害，更衣室粘合剂。" }), // 洛宝
-  "s_76561198951405222": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "还不错" }), // 喵七七
-  "s2p_cg_pl_manual_735": Object.freeze({ traits: Object.freeze(["diligent", "rifle", "loyal"]), finalized: true, note: "妈妈的好闺女，天天打cs选手，主防很强。" }), // 南书
-  "s_76561198620156263": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 李多蛋
-  "s_76561198841240375": Object.freeze({ traits: Object.freeze(["rifle"]), finalized: true, note: "很听指挥。" }), // 慌慌
-  "s_76561198874016443": Object.freeze({ traits: Object.freeze(["rifle", "diligent", "impatient", "fragile", "toxic"]), finalized: true, note: "上限高下限低，时长短，孩子傻，孩子劲大。有点公主病。" }), // 兔子璐璐
-  "s_76561199041696011": Object.freeze({ traits: Object.freeze(["rifle", "smg", "clutch"]), finalized: true, note: "不了解" }), // 竹宝
-  // --- C 档 ---
-  "s_76561198862347326": Object.freeze({ traits: Object.freeze(["rifle", "clutch"]), finalized: true, note: "枪法很好，心态不错。" }), // 古堡龙姬
-  "s_76561198430230136": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 柔妹
-  "s_76561198417081493": Object.freeze({ traits: Object.freeze(["smg", "pistol"]), finalized: true, note: "三角洲选手" }), // 钓钓
-  "s_76561198400455123": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "正常人" }), // 朵拉
-  "s_76561199007294099": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "更衣室毒瘤。" }), // 滋滋
-  "s_76561198816199109": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "各方面都不错" }), // 立花花
-  "s_76561199089281109": Object.freeze({ traits: Object.freeze(["diligent", "rifle"]), finalized: true, note: "强4" }), // 小龟
-  "s_76561199008456224": Object.freeze({ traits: Object.freeze(["rifle", "toxic"]), finalized: true, note: "公主病，态度不好，吃不了苦，不能换位思考。" }), // 噗噗
-  "s_76561199042097833": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "刀大姐，敢骂yyf的女人。" }), // 憨憨
-  "s_76561198957570367": Object.freeze({ traits: Object.freeze(["smg", "impatient"]), finalized: true, note: "不认识" }), // 爆米花
-  "s_76561199261281750": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "太菜了，傻瓜一个。" }), // 毛毛菜
-  "s_76561199182212849": Object.freeze({ traits: Object.freeze(["diligent"]), finalized: true, note: "内格夫专精。主防还可以。" }), // 小笨蛋
-  // --- D 档 ---
-  "s_76561199227517354": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "体力不足，精力不足，完美世界公务员。" }), // 永恒娘
-  "s_76561199039451434": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "有点送" }), // 电饭宝
-  "s_76561198767229622": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 小欣欣
-  "s_76561198970803755": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "上五档。" }), // 全智梨
-  "s_76561198967738542": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "心机woman。" }), // 三吃
-  "s_76561198764163920": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "可爱毛僵。" }), // 毛毛ma
-  "s_76561198430888946": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 小鱼
-  "s_76561198827255590": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "最强5档。" }), // 绵绵
-  "s_76561198393827791": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "灵光一闪29酱，不是不指挥，是完全听不懂，所有游戏都有自己的理解。" }), // 少侠29
-  "s_76561198435302155": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "更衣室毒瘤" }), // 甜瓜
-  "s_76561198940249662": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "不认识" }), // 李逵
-  "s_76561198433327649": Object.freeze({ traits: Object.freeze([]), finalized: true, note: "小透明" }), // 酸甜酱
-  // --- B 档 ---
-  "s_76561199062742698": Object.freeze({ traits: Object.freeze(["rifle", "loyal"]), finalized: true, note: "2档中上" }), // 蓝色短裙
+export const ENCRYPTED_PLAYER_CARDS = Object.freeze({
+  v: 2,
+  rounds: 2000,
+  salt: "mjtv-s3-cards-final-v2::",
+  nonce: "d6790070275deea68ff64bea2107205d",
+  mac: "1cd7df1f7eed2d5913c8ee874db5730b6fd9dbd5b9427e4d4324671d57450c10",
+  count: 61,
+  data:
+    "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" +
+    "n4ie1Wq9YAHUJ0MGZk0fxiuVl8c=",
 });
 
 /**
