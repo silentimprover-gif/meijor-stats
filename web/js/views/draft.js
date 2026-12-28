@@ -11,7 +11,7 @@ import {
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=7';
-import { renderPlayerCardsTab } from './playerCards.js?v=6';
+import { renderPlayerCardsTab } from './playerCards.js?v=7';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -44,7 +44,7 @@ function renderSubnav(active) {
     { key: 'builder', label: '自由组队测算', href: '#/draft/builder' },
     { key: 'recap', label: '真实选人复盘', href: '#/draft/recap' },
     { key: 'tiers', label: '队长与正式分档', href: '#/draft/tiers' },
-    { key: 'cards', label: '队员卡', href: '#/draft/cards' },
+    { key: 'cards', label: '🔒 队员卡', href: '#/draft/cards' },
   ];
   return `
     <nav class="subnav" aria-label="模拟选人子版块">

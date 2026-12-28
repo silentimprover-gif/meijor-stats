@@ -4925,6 +4925,107 @@ body.theme-day .pp-mate-photo {
   .pc-cards-grid { grid-template-columns: 1fr; }
 }
 
+/* ==================== 队员卡独立访问密码锁屏 ==================== */
+.pc-lock-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 42px 14px 56px;
+}
+.pc-lock-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 28px 26px 22px;
+  text-align: center;
+  border-top: 3px solid var(--accent-link);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+body.theme-day .pc-lock-card {
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.10);
+}
+.pc-lock-card.is-shake {
+  animation: pcLockShake 0.34s ease;
+}
+@keyframes pcLockShake {
+  0%, 100% { transform: translateX(0); }
+  22% { transform: translateX(-7px); }
+  45% { transform: translateX(7px); }
+  68% { transform: translateX(-5px); }
+  85% { transform: translateX(4px); }
+}
+.pc-lock-icon {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  background: rgba(45, 108, 164, 0.16);
+  border: 1px solid rgba(115, 176, 232, 0.38);
+}
+.pc-lock-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-strong);
+}
+.pc-lock-desc {
+  margin: 8px 0 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+.pc-lock-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pc-lock-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pc-lock-input {
+  flex: 1;
+  height: 38px !important;
+  padding: 0 12px !important;
+  font-size: 15px !important;
+  letter-spacing: 2px;
+  text-align: center;
+}
+.pc-lock-eye {
+  height: 38px;
+  min-width: 38px;
+  padding: 0 8px;
+  justify-content: center;
+}
+.pc-lock-err {
+  min-height: 18px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--bad, #f87171);
+}
+.pc-lock-submit {
+  height: 38px;
+  width: 100%;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+}
+.pc-lock-foot {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-light);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+
 .site-footer {
   border-top: 1px solid var(--border);
   background: var(--bg-box-alt);

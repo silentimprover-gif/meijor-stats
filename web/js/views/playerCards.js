@@ -10,7 +10,96 @@ import {
 } from '../data/draftS3.js?v=7';
 
 const CARDS_STORAGE_KEY = 'meijor_player_cards_v1';
+const CARDS_AUTH_SESSION_KEY = 'meijor_cards_auth_v1';
+const CARDS_PW_SALT = 'mjtv-cards-gate-v1::';
+const CARDS_PW_HASH = '70e1110e554764da0cd513cd099deea3fbeadf91f8cddea826f7cdea72d34c0c';
 const TIERS = DRAFT_S3_RULES.tiers;
+
+function sha256PureJs(ascii) {
+  const rr = (v, a) => (v >>> a) | (v << (32 - a));
+  const maxW = Math.pow(2, 32);
+  let res = '';
+  const words = [];
+  const bitLen = ascii.length * 8;
+  const hash = [];
+  const k = [];
+  let primeCounter = 0;
+  const isComposite = {};
+  for (let cand = 2; primeCounter < 64; cand++) {
+    if (!isComposite[cand]) {
+      for (let i = 0; i < 313; i += cand) isComposite[i] = cand;
+      hash[primeCounter] = (Math.pow(cand, 0.5) * maxW) | 0;
+      k[primeCounter++] = (Math.pow(cand, 1 / 3) * maxW) | 0;
+    }
+  }
+  ascii += '\x80';
+  while ((ascii.length % 64) - 56) ascii += '\x00';
+  for (let i = 0; i < ascii.length; i++) {
+    const j = ascii.charCodeAt(i);
+    words[i >> 2] |= j << (((3 - i) % 4) * 8);
+  }
+  words[words.length] = (bitLen / maxW) | 0;
+  words[words.length] = bitLen;
+  for (let j = 0; j < words.length;) {
+    const w = words.slice(j, (j += 16));
+    const oldH = hash.slice(0, 8);
+    for (let i = 0; i < 64; i++) {
+      const w15 = w[i - 15], w2 = w[i - 2];
+      const a = hash[0], e = hash[4];
+      const t1 = hash[7]
+        + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25))
+        + ((e & hash[5]) ^ ((~e) & hash[6]))
+        + k[i]
+        + (w[i] = (i < 16) ? w[i] : (
+          w[i - 16]
+          + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3))
+          + w[i - 7]
+          + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))
+        ) | 0);
+      const t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+      hash.unshift((t1 + t2) | 0);
+      hash[4] = (hash[4] + t1) | 0;
+      hash.length = 8;
+    }
+    for (let i = 0; i < 8; i++) hash[i] = (hash[i] + oldH[i]) | 0;
+  }
+  for (let i = 0; i < 8; i++) {
+    for (let j = 3; j >= 0; j--) {
+      const b = (hash[i] >> (j * 8)) & 255;
+      res += (b < 16 ? '0' : '') + b.toString(16);
+    }
+  }
+  return res;
+}
+
+async function verifyCardsPassword(input) {
+  const payload = CARDS_PW_SALT + String(input || '').trim();
+  try {
+    if (globalThis.crypto && globalThis.crypto.subtle) {
+      const bytes = new TextEncoder().encode(payload);
+      const buf = await globalThis.crypto.subtle.digest('SHA-256', bytes);
+      const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+      return hex === CARDS_PW_HASH;
+    }
+  } catch { /* fallback below */ }
+  const utf8Ascii = unescape(encodeURIComponent(payload));
+  return sha256PureJs(utf8Ascii) === CARDS_PW_HASH;
+}
+
+function isCardsUnlocked() {
+  try {
+    return sessionStorage.getItem(CARDS_AUTH_SESSION_KEY) === CARDS_PW_HASH.slice(0, 16);
+  } catch {
+    return false;
+  }
+}
+
+function setCardsUnlocked(unlocked) {
+  try {
+    if (unlocked) sessionStorage.setItem(CARDS_AUTH_SESSION_KEY, CARDS_PW_HASH.slice(0, 16));
+    else sessionStorage.removeItem(CARDS_AUTH_SESSION_KEY);
+  } catch { /* ignore */ }
+}
 
 const PISTOL_WPNS = new Set(['USP-S', 'Glock-18', 'P2000', 'Desert Eagle', 'P250', 'Five-SeveN', 'Tec-9', 'CZ75-Auto', 'Dual Berettas', 'R8 Revolver']);
 const SHOTGUN_WPNS = new Set(['XM1014', 'MAG-7', 'Nova', 'Sawed-Off']);
@@ -631,6 +720,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
             <button type="button" class="btn primary sm" id="pcExportJsonBtn">📋 导出定稿配置 JSON</button>
             <button type="button" class="btn sm" id="pcToggleImportBtn">📥 导入 JSON</button>
             <button type="button" class="btn sm" id="pcResetAllBtn">重置</button>
+            <button type="button" class="btn sm" id="pcLockNowBtn" title="立即重新锁定队员卡界面">🔒 锁定</button>
           </div>
         </div>
         ${importOpen ? `
@@ -906,6 +996,11 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
       render();
     });
 
+    mount.querySelector('#pcLockNowBtn')?.addEventListener('click', () => {
+      setCardsUnlocked(false);
+      renderLockGate();
+    });
+
     // 筛选事件
     mount.querySelectorAll('#pcTierSeg button').forEach(btn => {
       btn.addEventListener('click', () => { filterTier = btn.dataset.ptier; render(); });
@@ -950,5 +1045,90 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     });
   }
 
-  render();
+  function renderLockGate() {
+    mount.innerHTML = `
+      <div class="pc-lock-wrap">
+        <div class="box pc-lock-card" id="pcLockCard">
+          <div class="pc-lock-icon" aria-hidden="true">🔒</div>
+          <h2 class="pc-lock-title">队员卡 · 访问加密</h2>
+          <p class="pc-lock-desc">
+            该子界面已单独开启密码保护。请输入访问密码解锁查看与编辑全部 <strong>${totalCount}</strong> 位选手队员卡（模拟选人其他板块仍对外公开）。
+          </p>
+          <form class="pc-lock-form" id="pcLockForm" autocomplete="off">
+            <div class="pc-lock-input-row">
+              <input
+                type="password"
+                id="pcLockInput"
+                class="pc-lock-input mono"
+                inputmode="numeric"
+                autocomplete="new-password"
+                placeholder="请输入 6 位访问密码…"
+                maxlength="24"
+                required
+              />
+              <button type="button" class="btn sm pc-lock-eye" id="pcLockEyeBtn" title="显示 / 隐藏密码" aria-label="显示或隐藏密码">👁</button>
+            </div>
+            <div class="pc-lock-err" id="pcLockErr" role="alert" aria-live="polite"></div>
+            <button type="submit" class="btn primary pc-lock-submit" id="pcLockSubmitBtn">🔓 解锁进入队员卡</button>
+          </form>
+          <div class="pc-lock-foot">
+            <span class="txt-muted">当前标签页关闭后将自动重新锁定</span>
+            <a href="#/draft" class="inline-link">← 返回模拟选人大会</a>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const form = mount.querySelector('#pcLockForm');
+    const inp = mount.querySelector('#pcLockInput');
+    const errEl = mount.querySelector('#pcLockErr');
+    const cardEl = mount.querySelector('#pcLockCard');
+    const eyeBtn = mount.querySelector('#pcLockEyeBtn');
+
+    if (inp) setTimeout(() => inp.focus(), 30);
+
+    eyeBtn?.addEventListener('click', () => {
+      if (!inp) return;
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      eyeBtn.textContent = show ? '🙈' : '👁';
+      inp.focus();
+    });
+
+    inp?.addEventListener('input', () => {
+      if (errEl) errEl.textContent = '';
+    });
+
+    form?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const val = inp ? inp.value.trim() : '';
+      if (!val) {
+        if (errEl) errEl.textContent = '请输入访问密码';
+        inp?.focus();
+        return;
+      }
+      const ok = await verifyCardsPassword(val);
+      if (ok) {
+        setCardsUnlocked(true);
+        render();
+      } else {
+        if (errEl) errEl.textContent = '密码错误，请重新输入';
+        if (cardEl) {
+          cardEl.classList.remove('is-shake');
+          void cardEl.offsetWidth;
+          cardEl.classList.add('is-shake');
+        }
+        if (inp) {
+          inp.value = '';
+          inp.focus();
+        }
+      }
+    });
+  }
+
+  if (isCardsUnlocked()) {
+    render();
+  } else {
+    renderLockGate();
+  }
 }
