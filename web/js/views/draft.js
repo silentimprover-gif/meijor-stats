@@ -15,7 +15,7 @@ import {
   renderPlayerCardsTab, unlockFinalCardConfigs, purgeCardsLegacyStorage,
   renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=13';
+} from './playerCards.js?v=14';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -2179,7 +2179,7 @@ function renderTiersTab(mount, s3Db, pool) {
  *  WHOLE-HUB PASSWORD LOCK GATE: 整个「模拟选人」大板块严格访问加密（永不记忆免密）
  * ============================================================================ */
 
-let draftUnlockedCards = null; // 仅驻留内存；离开 #/draft、刷新页面、切出标签页立即清空
+let draftUnlockedCards = null; // 仅驻留内存；离开 #/draft 或刷新页面时立即清空（切屏不锁屏）
 let activeDraftCtx = null;
 let draftGuardsBound = false;
 
@@ -2205,11 +2205,6 @@ function ensureDraftGuards() {
       lockDraftHub({ rerender: false });
     }
   });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && draftUnlockedCards) {
-      lockDraftHub({ rerender: true });
-    }
-  });
   window.addEventListener('pagehide', () => {
     activeDraftCtx = null;
     lockDraftHub({ rerender: false });
@@ -2223,7 +2218,7 @@ function renderDraftLockGate(root, db, subTab) {
         <div class="pc-lock-icon" aria-hidden="true">🔒</div>
         <h2 class="pc-lock-title">模拟选人中心 · 访问加密</h2>
         <p class="pc-lock-desc">
-          「模拟选人」整个板块（含模拟选人大会、自由组队测算、真实选人复盘、队长与正式分档及最终版队员卡）已开启严格密码保护。每次进入、刷新、离开返回或切出标签页均需重新输入访问密码。
+          「模拟选人」整个板块（含模拟选人大会、自由组队测算、真实选人复盘、队长与正式分档及最终版队员卡）已开启密码保护。每次进入、刷新或离开板块返回均需重新输入访问密码（切屏不会锁屏）。
         </p>
         <form class="pc-lock-form" id="drLockForm" autocomplete="off">
           <div class="pc-lock-input-row">

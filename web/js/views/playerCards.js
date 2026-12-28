@@ -3,7 +3,7 @@
  * 官方最终版定稿（已加密固化锁定，全站只读不可修改）：
  *  - 全部 61 位选手的性格词条与短评以密码派生密钥加密存储，不以明文暴露；
  *  - 不持久化任何解锁状态（禁用 sessionStorage / localStorage 记忆），
- *    每次进入、刷新页面、切换路由返回或切出标签页，均需重新输入访问密码方可解密查看。
+ *    每次进入、刷新页面或切换路由返回，均需重新输入访问密码方可解密查看（切屏不锁屏）。
  */
 import { esc, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
@@ -808,24 +808,17 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
     }
   }
 
-  // 若独立调用（未由外层模拟选人总闸托管），启用本组件级自动锁屏守卫
+  // 若独立调用（未由外层模拟选人总闸托管），启用本组件级自动锁屏守卫（切屏不锁屏）
   if (typeof onLockNow !== 'function') {
-    const onVisibilityChange = () => {
-      if (document.hidden && unlockedConfigs) {
-        lockNow({ rerender: true });
-      }
-    };
     const onRouteOrPageLeave = () => {
       lockNow({ rerender: false });
       cleanupGuards();
     };
     const cleanupGuards = () => {
-      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('hashchange', onRouteOrPageLeave);
       window.removeEventListener('pagehide', onRouteOrPageLeave);
       if (activeGuardCleanup === cleanupGuards) activeGuardCleanup = null;
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('hashchange', onRouteOrPageLeave);
     window.addEventListener('pagehide', onRouteOrPageLeave);
     activeGuardCleanup = cleanupGuards;
@@ -987,7 +980,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
               </div>
 
               <div class="txt-muted" style="font-size:12px;margin-top:2px">
-                说明：本页全部 ${totalCount} 张队员卡已作为官方最终版加密定稿锁定、不可修改；刷新、离开页面或切出标签页将自动重新锁屏。当前筛选列表第 ${curIdx + 1} / ${navList.length} 位。
+                说明：本页全部 ${totalCount} 张队员卡已作为官方最终版加密定稿锁定、不可修改；刷新或离开模拟选人板块将自动重新锁屏。当前筛选列表第 ${curIdx + 1} / ${navList.length} 位。
               </div>
             </div>
           </div>
@@ -1189,7 +1182,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
           <div class="pc-lock-icon" aria-hidden="true">🔒</div>
           <h2 class="pc-lock-title">最终版队员卡 · 严格访问加密</h2>
           <p class="pc-lock-desc">
-            全部 <strong>${totalCount}</strong> 位选手最终版队员卡已定稿加密锁定（只读不可修改）。每次进入、刷新、切换页面返回或切出标签页均需重新输入访问密码方可查看。
+            全部 <strong>${totalCount}</strong> 位选手最终版队员卡已定稿加密锁定（只读不可修改）。每次进入、刷新或离开返回均需重新输入访问密码方可查看。
           </p>
           <form class="pc-lock-form" id="pcLockForm" autocomplete="off">
             <div class="pc-lock-input-row">
