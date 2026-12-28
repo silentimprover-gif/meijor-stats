@@ -9,7 +9,7 @@ import { esc, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
   DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, ENCRYPTED_PLAYER_CARDS,
-} from '../data/draftS3.js?v=10';
+} from '../data/draftS3.js?v=11';
 
 const TIERS = DRAFT_S3_RULES.tiers;
 const LEGACY_KEYS = ['meijor_cards_auth_v1', 'meijor_player_cards_v1'];
