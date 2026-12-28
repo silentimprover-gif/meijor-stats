@@ -11,7 +11,7 @@ import {
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=7';
-import { renderPlayerCardsTab } from './playerCards.js?v=5';
+import { renderPlayerCardsTab } from './playerCards.js?v=6';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';

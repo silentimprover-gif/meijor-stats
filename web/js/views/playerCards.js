@@ -1,7 +1,7 @@
 /**
  * playerCards.js — 「模拟选人 → 队员卡」子界面 (#/draft/cards)
- * 支持查看 60 位 S3 选手实测数据与队员性格、逐位手动勾选 13 项性格并确定锁定生成「最终版球员卡」，
- * 并支持单张最终版球员卡高清 PNG 导出 + 全部已定稿性格配置 JSON 导出/导入（便于后续全站固化上线）。
+ * 支持查看 60 位 S3 选手实测数据与队员性格、逐位手动勾选 13 项性格并确定锁定生成「最终版队员卡」，
+ * 并支持单张最终版队员卡高清 PNG 导出 + 全部已定稿性格配置 JSON 导出/导入（便于后续全站固化上线）。
  */
 import { esc, ratingBadge, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
@@ -228,7 +228,7 @@ async function exportPlayerCardPng(p, cardCfg) {
     ctx.font = `800 14px ${fontStack}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('✓ 最终版球员卡', avX + avSize - 16 + 58, avY + avSize - 17);
+    ctx.fillText('✓ 最终版队员卡', avX + avSize - 16 + 58, avY + avSize - 17);
   }
 
   // Player Name & Team Subtitle
@@ -349,7 +349,7 @@ async function exportPlayerCardPng(p, cardCfg) {
   const url = canvas.toDataURL('image/png');
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${p.officialName}_MJTV_S3_球员卡.png`;
+  a.download = `${p.officialName}_MJTV_S3_队员卡.png`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -493,7 +493,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     return `
       <div class="box pc-studio-box" id="pcStudioBox">
         <div class="card-h">
-          <h3>球员卡性格工坊 · 手动设定性格并制作最终版球员卡</h3>
+          <h3>队员卡性格工坊 · 手动设定性格并制作最终版队员卡</h3>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn sm" id="pcPrevBtn">← 上一位</button>
             <select id="pcQuickJump" style="height:26px;max-width:230px">
@@ -508,11 +508,11 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
         </div>
         <div class="card-b">
           <div class="pc-studio-grid">
-            <!-- 左侧：实时高清球员卡预览 -->
+            <!-- 左侧：实时高清队员卡预览 -->
             <div class="pc-preview-col">
               ${renderProCardPreview(p, cfg)}
               <div class="pc-preview-actions">
-                <button type="button" class="btn primary" id="pcDownloadPngBtn" style="flex:1;justify-content:center">⬇ 下载本张最终版球员卡 PNG</button>
+                <button type="button" class="btn primary" id="pcDownloadPngBtn" style="flex:1;justify-content:center">⬇ 下载本张最终版队员卡 PNG</button>
                 <a href="${esc(p.profileHref)}" class="btn sm">${p.hasS3Profile ? '查看详情页 →' : '查看退赛公告 →'}</a>
               </div>
             </div>
@@ -526,7 +526,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
                   ${p.withdrawnS3 ? '<span class="dr-sub-badge" style="margin-left:6px">原选人·赛前退赛</span>' : ''}
                   <span class="txt-muted" style="margin-left:6px;font-size:12.5px">${esc(p.teamName)} · ${p.tier} 档 · ${p.withdrawnS3 ? `S2 历史 ${p.rounds} 回合` : `S3 出战 ${p.rounds} 回合`}</span>
                 </div>
-                <span class="pc-status-pill ${cfg.finalized ? 'is-done' : ''}">${cfg.finalized ? '✓ 已制作最终版球员卡' : '待确认定稿'}</span>
+                <span class="pc-status-pill ${cfg.finalized ? 'is-done' : ''}">${cfg.finalized ? '✓ 已制作最终版队员卡' : '待确认定稿'}</span>
               </div>
 
               <!-- 实测数据参考条（辅助手动判断性格） -->
@@ -588,14 +588,14 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
               </div>
 
               <div class="pc-confirm-bar">
-                <button type="button" class="btn primary" id="pcFinalizeBtn">${cfg.finalized ? '✓ 更新最终版球员卡' : '✓ 确定制作最终版球员卡'}</button>
+                <button type="button" class="btn primary" id="pcFinalizeBtn">${cfg.finalized ? '✓ 更新最终版队员卡' : '✓ 确定制作最终版队员卡'}</button>
                 <button type="button" class="btn" id="pcFinalizeNextBtn">✓ 确定并编辑下一位 →</button>
                 <button type="button" class="btn sm" id="pcAutoSuggestBtn" title="仅按正赛 Demo 数据自动预勾参考，勾选后仍可自由增删">✨ 按数据预勾参考</button>
                 <button type="button" class="btn sm" id="pcClearCurBtn" style="margin-left:auto">清空本卡性格</button>
               </div>
               ${statusFlash ? `<div class="pc-flash-ok">${esc(statusFlash)}</div>` : ''}
               <div class="txt-muted" style="font-size:12px;margin-top:6px">
-                提示：你在此选择的性格会自动保存在本地浏览器；全部设定确认后，可点击上方「导出性格定稿 JSON」发给我，我会直接将你的定稿永久写入全站最终版球员卡。当前筛选列表第 ${curIdx + 1} / ${navList.length} 位。
+                提示：你在此选择的性格会自动保存在本地浏览器；全部设定确认后，可点击上方「导出性格定稿 JSON」发给我，我会直接将你的定稿永久写入全站最终版队员卡。当前筛选列表第 ${curIdx + 1} / ${navList.length} 位。
               </div>
             </div>
           </div>
@@ -615,7 +615,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
         <div class="card-b pc-top-bar">
           <div class="pc-progress-blk">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-              <strong>最终版球员卡制作进度</strong>
+              <strong>最终版队员卡制作进度</strong>
               <span class="mono" style="color:var(--good);font-weight:800">已定稿 ${totalFinal} / ${totalCount} 人</span>
               <span class="txt-muted" style="font-size:12px">（60 位选人池含南书 + 替补蓝色短裙 · 已选性格 ${totalTagged} 人）</span>
             </div>
@@ -626,7 +626,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
           <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
             <div class="seg" id="pcViewModeSeg">
               <button type="button" class="${viewMode === 'studio' ? 'is-active' : ''}" data-vmode="studio">性格编辑工坊</button>
-              <button type="button" class="${viewMode === 'showcase' ? 'is-active' : ''}" data-vmode="showcase">最终版球员卡墙</button>
+              <button type="button" class="${viewMode === 'showcase' ? 'is-active' : ''}" data-vmode="showcase">最终版队员卡墙</button>
             </div>
             <button type="button" class="btn primary sm" id="pcExportJsonBtn">📋 导出定稿配置 JSON</button>
             <button type="button" class="btn sm" id="pcToggleImportBtn">📥 导入 JSON</button>
@@ -635,7 +635,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
         </div>
         ${importOpen ? `
           <div class="card-b" style="border-top:1px solid var(--border);background:var(--bg-box-alt)">
-            <div style="font-size:12.5px;margin-bottom:6px;color:var(--text-secondary)">粘贴之前导出的球员卡性格 JSON 配置并点击应用：</div>
+            <div style="font-size:12.5px;margin-bottom:6px;color:var(--text-secondary)">粘贴之前导出的队员卡性格 JSON 配置并点击应用：</div>
             <textarea id="pcImportText" rows="3" class="pc-import-ta" placeholder='{"s_76561199681471628":{"traits":["awp","big_heart"],"finalized":true,"note":""}}'></textarea>
             <div style="display:flex;gap:8px;margin-top:6px">
               <button type="button" class="btn primary sm" id="pcApplyImportBtn">确认导入配置</button>
@@ -647,7 +647,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
 
       ${viewMode === 'studio' ? renderStudio(filtered) : ''}
 
-      <!-- 61 人球员卡总览墙（含南书 + 替补蓝色短裙） -->
+      <!-- 61 人队员卡总览墙（含南书 + 替补蓝色短裙） -->
       <div class="box" style="margin-top:10px">
         <div class="card-h">
           <h3>队员卡总览（${filtered.length}/${totalCount}）</h3>
@@ -782,7 +782,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     mount.querySelector('#pcFinalizeBtn')?.addEventListener('click', () => {
       const p = cardById.get(selectedId);
       setCfg(selectedId, { finalized: true });
-      statusFlash = `✓ 已成功制作并锁定【${p?.displayName}】最终版球员卡！可点击左侧按钮下载高清 PNG，或继续编辑下一位。`;
+      statusFlash = `✓ 已成功制作并锁定【${p?.displayName}】最终版队员卡！可点击左侧按钮下载高清 PNG，或继续编辑下一位。`;
       render();
     });
 
@@ -821,7 +821,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
       await exportPlayerCardPng(p, getCfg(p.id));
       if (btnEl) {
         btnEl.textContent = '✓ 已下载 PNG';
-        setTimeout(() => { btnEl.textContent = '⬇ 下载本张最终版球员卡 PNG'; }, 1600);
+        setTimeout(() => { btnEl.textContent = '⬇ 下载本张最终版队员卡 PNG'; }, 1600);
       }
     });
 

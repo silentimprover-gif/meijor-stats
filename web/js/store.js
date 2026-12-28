@@ -187,50 +187,13 @@ export async function loadMatch(matchId) {
   return matchCache.get(matchId);
 }
 
-export function renderSeasonFilterBar(db, { note = '' } = {}) {
-  const mf = db.manifest || getManifest();
-  const curYear = getActiveYearId();
-  const curSeason = db.seasonId || getActiveSeasonId();
-  const visibleSeasons = getSeasonsForYear(curYear);
-
-  return `
-    <div class="season-filter-bar" role="region" aria-label="按年份与赛事届次筛选">
-      <div class="sf-group">
-        <span class="sf-lbl">年份</span>
-        <div class="sf-pills">
-          ${mf.years.map(y => `
-            <button type="button" class="sf-pill ${curYear === y.id ? 'is-active' : ''}" data-set-year="${esc(y.id)}">${esc(y.label)}</button>
-          `).join('')}
-        </div>
-      </div>
-      <div class="sf-divider"></div>
-      <div class="sf-group" style="flex:1;min-width:0">
-        <span class="sf-lbl">赛事</span>
-        <div class="sf-pills">
-          ${visibleSeasons.map(s => {
-            const bCls = s.status === 'live' ? 'is-live' : (s.status === 'archive' ? 'is-all' : 'is-done');
-            return `
-              <button type="button" class="sf-pill ${curSeason === s.id ? 'is-active' : ''}" data-set-season="${esc(s.id)}" title="${esc(s.dates)} · ${s.matches || 0} 场 / ${s.rounds || 0} 回合">
-                <span class="sf-badge ${bCls}">${esc(s.status_label || '')}</span>
-                <span>${esc(s.label)}</span>
-              </button>
-            `;
-          }).join('')}
-        </div>
-      </div>
-      ${note ? `<span class="sf-note txt-muted">${esc(note)}</span>` : ''}
-    </div>
-  `;
+export function renderSeasonFilterBar() {
+  // 顶栏 .event-strip 已承载全局年份与赛事届次切换，页内不再重复渲染第二行筛选条
+  return '';
 }
 
-export function bindSeasonFilterBar(container) {
-  if (!container) return;
-  container.querySelectorAll('[data-set-year]').forEach(btn => {
-    btn.addEventListener('click', () => setActiveYearId(btn.dataset.setYear));
-  });
-  container.querySelectorAll('[data-set-season]').forEach(btn => {
-    btn.addEventListener('click', () => setActiveSeasonId(btn.dataset.setSeason));
-  });
+export function bindSeasonFilterBar() {
+  // no-op
 }
 
 export function esc(s) {

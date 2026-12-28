@@ -124,7 +124,7 @@ export const PLAYER_TRAITS = [
 export const PLAYER_TRAIT_MAP = Object.fromEntries(PLAYER_TRAITS.map(t => [t.id, t]));
 
 /**
- * 官方最终版球员卡固化性格配置（待用户手动挑选确认定稿后可整体固化写入此处，供全网访客默认查看）
+ * 官方最终版队员卡固化性格配置（待用户手动挑选确认定稿后可整体固化写入此处，供全网访客默认查看）
  * 格式：{ [playerId]: { traits: ['big_heart', 'awp'], finalized: true, note: '' } }
  */
 export const PRESET_PLAYER_TRAITS = {};
