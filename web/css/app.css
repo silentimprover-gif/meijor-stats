@@ -3367,7 +3367,9 @@ body.theme-day .pp-mate-photo {
 }
 .dr-hub select,
 .dr-hub input[type="search"],
-.dr-hub input[type="number"] {
+.dr-hub input[type="number"],
+.dr-hub input[type="password"],
+.dr-hub input[type="text"] {
   background: var(--bg-box);
   color: var(--text-strong);
   border: 1px solid var(--border);
@@ -3383,10 +3385,14 @@ body.theme-day .pp-mate-photo {
 .dr-hub select:hover,
 .dr-hub select:focus,
 .dr-hub input[type="search"]:focus,
-.dr-hub input[type="number"]:focus {
+.dr-hub input[type="number"]:focus,
+.dr-hub input[type="password"]:focus,
+.dr-hub input[type="text"]:focus {
   border-color: var(--accent-link);
 }
-.dr-hub input[type="search"]::placeholder { color: var(--text-muted); }
+.dr-hub input[type="search"]::placeholder,
+.dr-hub input[type="password"]::placeholder,
+.dr-hub input[type="text"]::placeholder { color: var(--text-muted); }
 .dr-hub .btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -4991,9 +4997,39 @@ body.theme-day .pc-lock-card {
   flex: 1;
   height: 38px !important;
   padding: 0 12px !important;
-  font-size: 15px !important;
-  letter-spacing: 2px;
+  font-size: 16px !important;
+  font-weight: 700;
+  letter-spacing: 3px;
   text-align: center;
+  background: var(--bg-box-alt) !important;
+  color: #ffffff !important;
+  caret-color: var(--accent-link);
+  border: 1px solid rgba(115, 176, 232, 0.45) !important;
+  border-radius: 3px;
+  outline: none;
+}
+.pc-lock-input:focus {
+  border-color: var(--accent-link) !important;
+  box-shadow: 0 0 0 2px rgba(74, 158, 255, 0.22);
+}
+.pc-lock-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+  letter-spacing: 0.5px;
+  font-size: 13.5px;
+}
+.pc-lock-input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--bg-box-alt) inset !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+body.theme-day .pc-lock-input {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  border-color: var(--border) !important;
+}
+body.theme-day .pc-lock-input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #0f172a !important;
 }
 .pc-lock-eye {
   height: 38px;
