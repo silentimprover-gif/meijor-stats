@@ -783,7 +783,8 @@
       "bo": "BO3",
       "home": "QF1胜者",
       "away": "QF2胜者",
-      "home_id": "fup"
+      "home_id": "fup",
+      "away_id": "sft"
     },
     {
       "no": 40,
