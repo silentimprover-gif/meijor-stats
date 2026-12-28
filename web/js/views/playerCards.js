@@ -7,7 +7,7 @@ import { esc, ratingBadge, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
   DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, PRESET_PLAYER_TRAITS,
-} from '../data/draftS3.js?v=6';
+} from '../data/draftS3.js?v=7';
 
 const CARDS_STORAGE_KEY = 'meijor_player_cards_v1';
 const TIERS = DRAFT_S3_RULES.tiers;
@@ -169,7 +169,10 @@ async function exportPlayerCardPng(p, cardCfg) {
   ctx.fillText(`MJTV · 2026 鱼姚妹JOR S3`, 188, 67);
   ctx.fillStyle = '#6f849a';
   ctx.font = `600 15px ${fontStack}`;
-  ctx.fillText(`${p.tier} 档实战 #${p.tierRank} · ${p.estPrice > 0 ? `参考估值 ${fmtCoins(p.estPrice)} 币` : '免费顺选档'}`, 188, 90);
+  const subTag = p.isSub
+    ? `S3 赛前替补（代${p.subFor || '南书'}）`
+    : (p.withdrawnS3 ? '原选人 B 档 · 数据参考 2026 S2' : `${p.tier} 档实战 #${p.tierRank} · ${p.estPrice > 0 ? `参考估值 ${fmtCoins(p.estPrice)} 币` : '免费顺选档'}`);
+  ctx.fillText(subTag, 188, 90);
 
   // Big Rating block top-right
   ctx.textAlign = 'right';
@@ -355,6 +358,10 @@ async function exportPlayerCardPng(p, cardCfg) {
 /* ==================== RENDER PLAYER CARDS SUBVIEW ==================== */
 
 export function renderPlayerCardsTab(mount, s3Db, pool) {
+  const cardList = pool.cardAll || pool.all;
+  const cardById = pool.cardById || pool.byId;
+  const totalCount = cardList.length;
+
   let configs = loadCardConfigs();
   let viewMode = 'studio'; // 'studio' | 'showcase'
   let filterTier = 'ALL';
@@ -362,7 +369,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
   let filterStatus = 'ALL'; // 'ALL' | 'finalized' | 'pending'
   let sortMode = 'tier'; // 'tier' | 'rating' | 'team'
   let searchQ = '';
-  let selectedId = pool.byTier.S[3]?.id || pool.all[0]?.id; // 默认定位颜七或首位
+  let selectedId = pool.byTier.S[3]?.id || cardList[0]?.id; // 默认定位颜七或首位
   let statusFlash = '';
   let importOpen = false;
 
@@ -375,7 +382,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
 
   function getFilteredPool() {
     const q = searchQ.trim().toLowerCase();
-    return pool.all
+    return cardList
       .filter(p => filterTier === 'ALL' || p.tier === filterTier)
       .filter(p => filterTeam === 'ALL' || p.teamId === filterTeam)
       .filter(p => {
@@ -400,7 +407,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
       .slice()
       .sort((a, b) => {
         if (sortMode === 'rating') return (b.rating - a.rating) || (b.adr - a.adr);
-        if (sortMode === 'team') return a.teamId.localeCompare(b.teamId) || (TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier));
+        if (sortMode === 'team') return a.teamId.localeCompare(b.teamId) || (TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier)) || (a.order - b.order);
         return (TIERS.indexOf(a.tier) - TIERS.indexOf(b.tier)) || (a.order - b.order);
       });
   }
@@ -408,16 +415,20 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
   function renderProCardPreview(p, cfg) {
     const tm = TIER_META[p.tier] || TIER_META.D;
     const topW = (p.weapons || []).slice(0, 3);
+    const tierSub = p.isSub ? 'S3替补' : (p.withdrawnS3 ? 'S2参考' : `${p.tier}#${p.tierRank}`);
+    const priceTag = p.isSub
+      ? 'S3 替补出战'
+      : (p.withdrawnS3 ? '原选人 · S2参考' : (p.estPrice > 0 ? `估 ${fmtCoins(p.estPrice)}` : '免费顺选'));
     return `
       <div class="pc-pro-card is-${p.tier.toLowerCase()} ${cfg.finalized ? 'is-final' : ''}" style="--t-c:${tm.color};--t-bg:${tm.bg};--t-bd:${tm.bd}">
         <div class="pc-pro-top">
           <div class="pc-pro-tier-badge">
             <span class="pc-pro-tier-lbl">${tm.label}</span>
-            <span class="pc-pro-rank mono">${p.tier}#${p.tierRank}</span>
+            <span class="pc-pro-rank mono">${esc(tierSub)}</span>
           </div>
           <div class="pc-pro-rating-box">
             <span class="pc-pro-rating-num mono">${p.rating.toFixed(2)}</span>
-            <span class="pc-pro-rating-sub">MEI RATING</span>
+            <span class="pc-pro-rating-sub">${p.withdrawnS3 ? 'S2 RATING' : 'MEI RATING'}</span>
           </div>
         </div>
 
@@ -431,7 +442,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
             <div class="pc-pro-team">${esc(p.teamName)} · 队长 ${esc(p.captain)}</div>
             <div class="pc-pro-tags-row">
               ${roleBadge(p.role)}
-              <span class="pc-est-tag mono">${p.estPrice > 0 ? `估 ${fmtCoins(p.estPrice)}` : '免费顺选'}</span>
+              <span class="pc-est-tag mono">${esc(priceTag)}</span>
             </div>
           </div>
         </div>
@@ -440,9 +451,9 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
           <div class="pc-st-cell"><span>ADR</span><strong class="mono">${p.adr.toFixed(1)}</strong></div>
           <div class="pc-st-cell"><span>KAST%</span><strong class="mono">${p.kast.toFixed(1)}%</strong></div>
           <div class="pc-st-cell"><span>K/D</span><strong class="mono">${p.kd.toFixed(2)}</strong></div>
-          <div class="pc-st-cell"><span>HS%</span><strong class="mono">${p.hs_pct.toFixed(1)}%</strong></div>
-          <div class="pc-st-cell"><span>首杀差</span><strong class="mono">${diffHtml(p.fk_diff)}</strong></div>
-          <div class="pc-st-cell"><span>残局胜</span><strong class="mono">${p.clutches_won}/${p.clutches_att}</strong></div>
+          <div class="pc-st-cell"><span>HS%</span><strong class="mono">${p.withdrawnS3 ? '—' : `${p.hs_pct.toFixed(1)}%`}</strong></div>
+          <div class="pc-st-cell"><span>首杀差</span><strong class="mono">${p.withdrawnS3 ? '—' : diffHtml(p.fk_diff)}</strong></div>
+          <div class="pc-st-cell"><span>残局胜</span><strong class="mono">${p.withdrawnS3 ? '—' : `${p.clutches_won}/${p.clutches_att}`}</strong></div>
         </div>
 
         ${topW.length ? `
@@ -471,12 +482,12 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
   }
 
   function renderStudio(filtered) {
-    const p = pool.byId.get(selectedId) || filtered[0] || pool.all[0];
+    const p = cardById.get(selectedId) || filtered[0] || cardList[0];
     if (!p) return '';
     selectedId = p.id;
     const cfg = getCfg(p.id);
     const wb = weaponBreakdown(p);
-    const navList = filtered.length ? filtered : pool.all;
+    const navList = filtered.length ? filtered : cardList;
     const curIdx = Math.max(0, navList.findIndex(x => x.id === p.id));
 
     return `
@@ -485,10 +496,11 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
           <h3>球员卡性格工坊 · 手动设定性格并制作最终版球员卡</h3>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn sm" id="pcPrevBtn">← 上一位</button>
-            <select id="pcQuickJump" style="height:26px;max-width:210px">
-              ${pool.all.map(x => {
+            <select id="pcQuickJump" style="height:26px;max-width:230px">
+              ${cardList.map(x => {
                 const f = getCfg(x.id).finalized ? '✓ ' : '';
-                return `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${f}[${x.tier}档] ${esc(x.displayName)} (${x.rating.toFixed(2)})</option>`;
+                const tag = x.isSub ? '·替补' : (x.withdrawnS3 ? '·退赛' : '');
+                return `<option value="${esc(x.id)}" ${x.id === p.id ? 'selected' : ''}>${f}[${x.tier}档${tag}] ${esc(x.displayName)} (${x.rating.toFixed(2)})</option>`;
               }).join('')}
             </select>
             <button type="button" class="btn sm" id="pcNextBtn">下一位 →</button>
@@ -501,34 +513,47 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
               ${renderProCardPreview(p, cfg)}
               <div class="pc-preview-actions">
                 <button type="button" class="btn primary" id="pcDownloadPngBtn" style="flex:1;justify-content:center">⬇ 下载本张最终版球员卡 PNG</button>
-                <a href="#/player/${encodeURIComponent(p.id)}" class="btn sm">查看详情页 →</a>
+                <a href="${esc(p.profileHref)}" class="btn sm">${p.hasS3Profile ? '查看详情页 →' : '查看退赛公告 →'}</a>
               </div>
             </div>
 
-            <!-- 右侧：数据参考 + 13 项性格手动选择器 -->
+            <!-- 右侧：数据参考 + 19 项性格手动选择器 -->
             <div class="pc-editor-col">
               <div class="pc-editor-head">
                 <div>
                   <strong style="font-size:16px;color:var(--text-strong)">${esc(p.displayName)}</strong>
-                  <span class="txt-muted" style="margin-left:6px;font-size:12.5px">${esc(p.teamName)} · ${p.tier} 档 #${p.tierRank} · 出战 ${p.rounds} 回合</span>
+                  ${p.isSub ? '<span class="dr-sub-badge" style="margin-left:6px">S3替补·仅卡池</span>' : ''}
+                  ${p.withdrawnS3 ? '<span class="dr-sub-badge" style="margin-left:6px">原选人·赛前退赛</span>' : ''}
+                  <span class="txt-muted" style="margin-left:6px;font-size:12.5px">${esc(p.teamName)} · ${p.tier} 档 · ${p.withdrawnS3 ? `S2 历史 ${p.rounds} 回合` : `S3 出战 ${p.rounds} 回合`}</span>
                 </div>
                 <span class="pc-status-pill ${cfg.finalized ? 'is-done' : ''}">${cfg.finalized ? '✓ 已制作最终版球员卡' : '待确认定稿'}</span>
               </div>
 
               <!-- 实测数据参考条（辅助手动判断性格） -->
               <div class="pc-ref-bar">
-                <div class="pc-ref-lbl">S3 正赛实测参考：</div>
-                <div class="pc-ref-chips mono">
-                  <span>Rating <strong>${p.rating.toFixed(2)}</strong></span>
-                  <span>AWP <strong>${wb.awp}杀</strong></span>
-                  <span>步枪 <strong>${wb.rifle}杀</strong></span>
-                  <span>吹风机 <strong>${wb.smg}杀</strong></span>
-                  <span>手枪 <strong>${wb.pistol}杀</strong></span>
-                  <span>喷子 <strong>${wb.shotgun}杀</strong></span>
-                  <span>残局 <strong>${p.clutches_won}/${p.clutches_att}</strong></span>
-                  <span>3K/4K/5K <strong>${p.multi_kills.k3}/${p.multi_kills.k4}/${p.multi_kills.k5}</strong></span>
-                  <span>道具伤 <strong>${p.ud_per_round.toFixed(1)}/r</strong></span>
-                </div>
+                ${p.withdrawnS3 ? `
+                  <div class="pc-ref-lbl">2026 S2 历史战绩参考（S3 赛前因不可抗力退赛，保留在 60 人选人池与队员卡池）：</div>
+                  <div class="pc-ref-chips mono">
+                    <span>S2 Rating <strong>${p.rating.toFixed(2)}</strong></span>
+                    <span>S2 ADR <strong>${p.adr.toFixed(1)}</strong></span>
+                    <span>S2 KAST <strong>${p.kast.toFixed(1)}%</strong></span>
+                    <span>S2 K/D <strong>${p.kd.toFixed(2)}</strong></span>
+                    <span>S2 场次 <strong>${p.matches}场 / ${p.rounds}R</strong></span>
+                  </div>
+                ` : `
+                  <div class="pc-ref-lbl">${p.isSub ? 'S3 正赛替补实测参考（顶替南书出战，保留在队员卡池、不入选人池）：' : 'S3 正赛实测参考：'}</div>
+                  <div class="pc-ref-chips mono">
+                    <span>Rating <strong>${p.rating.toFixed(2)}</strong></span>
+                    <span>AWP <strong>${wb.awp}杀</strong></span>
+                    <span>步枪 <strong>${wb.rifle}杀</strong></span>
+                    <span>吹风机 <strong>${wb.smg}杀</strong></span>
+                    <span>手枪 <strong>${wb.pistol}杀</strong></span>
+                    <span>喷子 <strong>${wb.shotgun}杀</strong></span>
+                    <span>残局 <strong>${p.clutches_won}/${p.clutches_att}</strong></span>
+                    <span>3K/4K/5K <strong>${p.multi_kills.k3}/${p.multi_kills.k4}/${p.multi_kills.k5}</strong></span>
+                    <span>道具伤 <strong>${p.ud_per_round.toFixed(1)}/r</strong></span>
+                  </div>
+                `}
               </div>
 
               <!-- 三大性格分类点选区 -->
@@ -581,8 +606,8 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
 
   function render() {
     const filtered = getFilteredPool();
-    const totalFinal = pool.all.filter(p => getCfg(p.id).finalized).length;
-    const totalTagged = pool.all.filter(p => getCfg(p.id).traits.length > 0).length;
+    const totalFinal = cardList.filter(p => getCfg(p.id).finalized).length;
+    const totalTagged = cardList.filter(p => getCfg(p.id).traits.length > 0).length;
 
     mount.innerHTML = `
       <!-- 顶部进度与模式控制条 -->
@@ -591,11 +616,11 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
           <div class="pc-progress-blk">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <strong>最终版球员卡制作进度</strong>
-              <span class="mono" style="color:var(--good);font-weight:800">已定稿 ${totalFinal} / 60 人</span>
-              <span class="txt-muted" style="font-size:12px">（已选性格 ${totalTagged} 人）</span>
+              <span class="mono" style="color:var(--good);font-weight:800">已定稿 ${totalFinal} / ${totalCount} 人</span>
+              <span class="txt-muted" style="font-size:12px">（60 位选人池含南书 + 替补蓝色短裙 · 已选性格 ${totalTagged} 人）</span>
             </div>
             <div class="dr-budget-bar" style="margin:5px 0 0;height:6px">
-              <div class="dr-budget-fill" style="width:${(totalFinal / 60 * 100).toFixed(1)}%;background:linear-gradient(90deg,#10b981,#34d399)"></div>
+              <div class="dr-budget-fill" style="width:${(totalFinal / Math.max(1, totalCount) * 100).toFixed(1)}%;background:linear-gradient(90deg,#10b981,#34d399)"></div>
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
@@ -622,10 +647,10 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
 
       ${viewMode === 'studio' ? renderStudio(filtered) : ''}
 
-      <!-- 60 人球员卡总览墙 -->
+      <!-- 61 人球员卡总览墙（含南书 + 替补蓝色短裙） -->
       <div class="box" style="margin-top:10px">
         <div class="card-h">
-          <h3>60 人队员卡总览（${filtered.length}/60）</h3>
+          <h3>队员卡总览（${filtered.length}/${totalCount}）</h3>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <div class="seg" id="pcTierSeg">
               <button type="button" class="${filterTier === 'ALL' ? 'is-active' : ''}" data-ptier="ALL">全部</button>
@@ -638,7 +663,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
             <select id="pcStatusSel" style="height:26px">
               <option value="ALL" ${filterStatus === 'ALL' ? 'selected' : ''}>全部状态</option>
               <option value="finalized" ${filterStatus === 'finalized' ? 'selected' : ''}>已定稿 (${totalFinal})</option>
-              <option value="pending" ${filterStatus === 'pending' ? 'selected' : ''}>待设定 (${60 - totalFinal})</option>
+              <option value="pending" ${filterStatus === 'pending' ? 'selected' : ''}>待设定 (${totalCount - totalFinal})</option>
             </select>
             <select id="pcSortSel" style="height:26px">
               <option value="tier" ${sortMode === 'tier' ? 'selected' : ''}>按正式分档</option>
@@ -658,7 +683,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
                 return `
                   <div class="pc-mini-card is-${p.tier.toLowerCase()} ${cfg.finalized ? 'is-final' : ''} ${isSel ? 'is-active' : ''}" data-select-card="${esc(p.id)}" style="--t-c:${tm.color};--t-bg:${tm.bg};--t-bd:${tm.bd}">
                     <div class="pc-mc-top">
-                      <span class="pc-mc-tier">${tm.label} · #${p.tierRank}</span>
+                      <span class="pc-mc-tier">${tm.label} · ${p.isSub ? '替补' : (p.withdrawnS3 ? 'S2参' : `#${p.tierRank}`)}</span>
                       ${cfg.finalized ? '<span class="pc-mc-final">✓ 最终版</span>' : '<span class="pc-mc-pending">待设定</span>'}
                       <span class="pc-mc-rt mono">${p.rating.toFixed(2)}</span>
                     </div>
@@ -699,7 +724,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
   }
 
   function bindEvents(filtered) {
-    const navList = filtered.length ? filtered : pool.all;
+    const navList = filtered.length ? filtered : cardList;
     const stepPlayer = delta => {
       const idx = Math.max(0, navList.findIndex(x => x.id === selectedId));
       const next = navList[(idx + delta + navList.length) % navList.length];
@@ -755,14 +780,14 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     });
 
     mount.querySelector('#pcFinalizeBtn')?.addEventListener('click', () => {
-      const p = pool.byId.get(selectedId);
+      const p = cardById.get(selectedId);
       setCfg(selectedId, { finalized: true });
       statusFlash = `✓ 已成功制作并锁定【${p?.displayName}】最终版球员卡！可点击左侧按钮下载高清 PNG，或继续编辑下一位。`;
       render();
     });
 
     mount.querySelector('#pcFinalizeNextBtn')?.addEventListener('click', () => {
-      const p = pool.byId.get(selectedId);
+      const p = cardById.get(selectedId);
       setCfg(selectedId, { finalized: true });
       const idx = Math.max(0, navList.findIndex(x => x.id === selectedId));
       const next = navList[(idx + 1) % navList.length];
@@ -772,12 +797,12 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     });
 
     mount.querySelector('#pcAutoSuggestBtn')?.addEventListener('click', () => {
-      const p = pool.byId.get(selectedId);
+      const p = cardById.get(selectedId);
       if (!p) return;
       const suggested = suggestTraitsFromData(p);
       setCfg(selectedId, { traits: suggested });
       statusFlash = suggested.length
-        ? `已按 S3 实战数据预勾 ${suggested.length} 项参考性格，你可自由增删后再点确定。`
+        ? `已按实战数据预勾 ${suggested.length} 项参考性格，你可自由增删后再点确定。`
         : '该选手数据较为均衡，请直接按你的印象手动点选性格。';
       render();
     });
@@ -790,7 +815,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
 
     mount.querySelector('#pcDownloadPngBtn')?.addEventListener('click', async e => {
       const btnEl = e.currentTarget;
-      const p = pool.byId.get(selectedId);
+      const p = cardById.get(selectedId);
       if (!p) return;
       if (btnEl) btnEl.textContent = '正在生成高清 PNG…';
       await exportPlayerCardPng(p, getCfg(p.id));
@@ -804,7 +829,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     mount.querySelector('#pcExportJsonBtn')?.addEventListener('click', async e => {
       const btnEl = e.currentTarget;
       const out = {};
-      for (const p of pool.all) {
+      for (const p of cardList) {
         const c = getCfg(p.id);
         if (c.traits.length || c.finalized || c.note) {
           out[p.id] = {
@@ -854,7 +879,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
         const parsed = JSON.parse(txt);
         let importedCount = 0;
         for (const [pid, item] of Object.entries(parsed)) {
-          if (!pool.byId.has(pid) || !item || typeof item !== 'object') continue;
+          if (!cardById.has(pid) || !item || typeof item !== 'object') continue;
           const validTraits = Array.isArray(item.traits) ? item.traits.filter(id => PLAYER_TRAIT_MAP[id]) : [];
           configs[pid] = {
             traits: validTraits,
@@ -918,7 +943,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool) {
     });
     mount.querySelectorAll('[data-dl-card]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const p = pool.byId.get(btn.dataset.dlCard);
+        const p = cardById.get(btn.dataset.dlCard);
         if (!p) return;
         await exportPlayerCardPng(p, getCfg(p.id));
       });

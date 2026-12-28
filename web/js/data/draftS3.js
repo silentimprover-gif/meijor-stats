@@ -170,10 +170,22 @@ export const OFFICIAL_S3_TIERS = [
   { tier: 'B', order: 6, officialName: '洛宝', playerId: 's_76561199013608639', teamId: 'sft' },
   { tier: 'B', order: 7, officialName: '喵七七', playerId: 's_76561198951405222', teamId: 'pero' },
   {
-    tier: 'B', order: 8, officialName: '南书', playerId: 's_76561199062742698', teamId: 'plmm',
-    subName: '蓝色短裙',
-    subNote: '原选人 B 档「炸毛南书」因不可抗力赛前退赛，由「蓝色短裙」替补出战正赛',
+    tier: 'B', order: 8, officialName: '南书', playerId: 's2p_cg_pl_manual_735', teamId: 'plmm',
+    withdrawnS3: true,
+    statsSource: '2026 S2 参考',
+    subNote: '原 PLMM 选人大会 B 档成员，因不可抗力于 12 月 17 日赛前退赛；数据参考 2026 妹力对决 S2（9 场 330 回合 1.07 Rating）',
     newsId: 'roster-2026-12-17-nanshu-laseduanqun',
+    fallbackStats: {
+      name: '南书',
+      avatar: 'assets/avatars/silhouette_female.jpg',
+      rating: 1.07, adr: 81.5, kast: 78.5, kd: 1.18, hs_pct: 0, swing: 1.52,
+      opening_kills: 0, opening_deaths: 0, fk_diff: 0, awp_kills: 0,
+      clutches_won: 0, clutches_att: 0, ud_per_round: 0,
+      rounds: 330, matches: 9, t_rating: 1.07, ct_rating: 1.07,
+      multi_kills: { k2: 0, k3: 0, k4: 0, k5: 0 },
+      weapons: [],
+      role: { code: 'RIFLE', label: '核心步枪' },
+    },
   },
   { tier: 'B', order: 9, officialName: '李多蛋', playerId: 's_76561198620156263', teamId: 'wld' },
   { tier: 'B', order: 10, officialName: '慌慌', playerId: 's_76561198841240375', teamId: 'fup' },
@@ -210,56 +222,68 @@ export const OFFICIAL_S3_TIERS = [
 ];
 
 /**
- * 结合实时 S3 正赛数据，构建完整 60 人选人池、各档均值、档内排名与参考估值
+ * 赛前替补选手：不进入 60 人选人大会池，但保留在「队员卡」卡池（61 人）及「真实选人复盘」正赛实打阵容中
  */
-export function buildDraftPool(s3Db) {
-  const byTier = { S: [], A: [], B: [], C: [], D: [] };
-  const all = [];
+export const EXTRA_CARD_PLAYERS = [
+  {
+    tier: 'B', order: 13, officialName: '蓝色短裙', playerId: 's_76561199062742698', teamId: 'plmm',
+    inDraft: false,
+    isSub: true,
+    subFor: '南书',
+    subNote: 'S3 赛前临时替补（顶替退赛的 B 档「炸毛南书」代表 PLMM 出战正赛）',
+    newsId: 'roster-2026-12-17-nanshu-laseduanqun',
+  },
+];
 
-  for (const row of OFFICIAL_S3_TIERS) {
-    const live = s3Db.playerById.get(row.playerId);
-    const team = s3Db.teamById.get(row.teamId);
-    const item = {
-      ...row,
-      id: row.playerId,
-      name: live?.name || row.subName || row.officialName,
-      displayName: row.subName ? `${row.subName}（代${row.officialName}）` : row.officialName,
-      gameName: live?.name || row.officialName,
-      avatar: live?.avatar || null,
-      team,
-      teamName: team?.name || row.teamId,
-      teamColor: team?.color || '#5ca6eb',
-      captain: team?.captain || '',
-      rating: Number(live?.rating ?? 0.9),
-      adr: Number(live?.adr ?? 70),
-      kast: Number(live?.kast ?? 70),
-      kd: Number(live?.kd ?? 0.9),
-      hs_pct: Number(live?.hs_pct ?? 0),
-      swing: Number(live?.swing ?? 0),
-      opening_kills: Number(live?.opening_kills ?? 0),
-      opening_deaths: Number(live?.opening_deaths ?? 0),
-      fk_diff: Number(live?.fk_diff ?? 0),
-      awp_kills: Number(live?.awp_kills ?? 0),
-      clutches_won: Number(live?.clutches_won ?? 0),
-      clutches_att: Number(live?.clutches_att ?? 0),
-      multi_kills: live?.multi_kills || { k2: 0, k3: 0, k4: 0, k5: 0 },
-      weapons: Array.isArray(live?.weapons) ? live.weapons : [],
-      ud_per_round: Number(live?.ud_per_round ?? 0),
-      t_rating: Number(live?.sides?.T?.rating ?? live?.rating ?? 0.9),
-      ct_rating: Number(live?.sides?.CT?.rating ?? live?.rating ?? 0.9),
-      rounds: Number(live?.rounds ?? 0),
-      matches: Number(live?.matches ?? 0),
-      role: live?.role || { code: 'RIFLE', label: '核心步枪' },
-      live,
-    };
-    byTier[row.tier].push(item);
-    all.push(item);
-  }
+function hydrateEntry(row, s3Db) {
+  const live = s3Db.playerById.get(row.playerId) || null;
+  const fb = row.fallbackStats || null;
+  const src = live || fb;
+  const team = s3Db.teamById.get(row.teamId);
+  return {
+    ...row,
+    inDraft: row.inDraft !== false,
+    id: row.playerId,
+    name: src?.name || row.officialName,
+    displayName: row.officialName,
+    gameName: src?.name || row.officialName,
+    avatar: src?.avatar || null,
+    team,
+    teamName: team?.name || row.teamId,
+    teamColor: team?.color || '#5ca6eb',
+    captain: team?.captain || '',
+    rating: Number(src?.rating ?? 0.9),
+    adr: Number(src?.adr ?? 70),
+    kast: Number(src?.kast ?? 70),
+    kd: Number(src?.kd ?? 0.9),
+    hs_pct: Number(src?.hs_pct ?? 0),
+    swing: Number(src?.swing ?? 0),
+    opening_kills: Number(src?.opening_kills ?? 0),
+    opening_deaths: Number(src?.opening_deaths ?? 0),
+    fk_diff: Number(src?.fk_diff ?? 0),
+    awp_kills: Number(src?.awp_kills ?? 0),
+    clutches_won: Number(src?.clutches_won ?? 0),
+    clutches_att: Number(src?.clutches_att ?? 0),
+    multi_kills: src?.multi_kills || { k2: 0, k3: 0, k4: 0, k5: 0 },
+    weapons: Array.isArray(src?.weapons) ? src.weapons : [],
+    ud_per_round: Number(src?.ud_per_round ?? 0),
+    t_rating: Number(src?.sides?.T?.rating ?? src?.t_rating ?? src?.rating ?? 0.9),
+    ct_rating: Number(src?.sides?.CT?.rating ?? src?.ct_rating ?? src?.rating ?? 0.9),
+    rounds: Number(src?.rounds ?? 0),
+    matches: Number(src?.matches ?? 0),
+    role: src?.role || { code: 'RIFLE', label: '核心步枪' },
+    live,
+    hasS3Profile: Boolean(live),
+    profileHref: live
+      ? `#/player/${encodeURIComponent(row.playerId)}`
+      : (row.newsId ? `#/news/article/${encodeURIComponent(row.newsId)}` : '#/draft/cards'),
+  };
+}
 
-  // 计算每档均值、标准差与档内实战排名 (#1..#12)
+function enrichTierStats(listByTier, allList) {
   const tierStats = {};
   for (const t of DRAFT_S3_RULES.tiers) {
-    const list = byTier[t];
+    const list = listByTier[t];
     const sorted = list.slice().sort((a, b) => (b.rating - a.rating) || (b.adr - a.adr));
     const minR = sorted[sorted.length - 1]?.rating ?? 0.5;
     const maxR = sorted[0]?.rating ?? 1.5;
@@ -271,27 +295,74 @@ export function buildDraftPool(s3Db) {
       p.tierRank = idx + 1;
       p.vsTierAvg = Number((p.rating - avgR).toFixed(2));
       const norm = maxR > minR ? (p.rating - minR) / (maxR - minR) : 0.5;
-      // 若配置中指定了手动估值则优先采用，否则按 5,000 预算规则与实战表现动态测算参考身价
       if (typeof p.estPrice === 'number' && Number.isFinite(p.estPrice)) {
         // 保留自定义估值
       } else if (t === 'S') {
-        p.estPrice = Math.round((1500 + norm * 2100) / 100) * 100; // 1,500 ~ 3,600
+        p.estPrice = Math.round((1500 + norm * 2100) / 100) * 100;
       } else if (t === 'B') {
-        p.estPrice = Math.round((500 + norm * 1100) / 50) * 50;    // 500 ~ 1,600
+        p.estPrice = Math.round((500 + norm * 1100) / 50) * 50;
       } else if (t === 'C') {
-        p.estPrice = Math.round((100 + norm * 750) / 50) * 50;     // 100 ~ 850
+        p.estPrice = Math.round((100 + norm * 750) / 50) * 50;
       } else {
-        p.estPrice = 0; // A / D 免费顺选
+        p.estPrice = 0;
       }
     });
   }
 
-  // 标记「跨档超值爆发」选手（实战 Rating 达到或超过上一档均值）
   const prevTierMap = { A: 'S', B: 'A', C: 'B', D: 'C' };
-  for (const p of all) {
+  for (const p of allList) {
     const upper = prevTierMap[p.tier];
     p.crossTier = Boolean(upper && Number(p.rating.toFixed(2)) >= Number(tierStats[upper].avgRating.toFixed(2)));
   }
+  return tierStats;
+}
+
+/**
+ * 结合实时 S3 正赛数据，构建三套清晰分离的视图池：
+ *  - all / byTier / byId / byTeamTier: 60 人官方选人池（含南书，不含蓝色短裙）
+ *  - cardAll / cardById: 61 人队员卡池（含南书 + 保留替补蓝色短裙）
+ *  - recapAll / recapByTier / recapByTeamTier / recapTierStats: 60 人 S3 正赛实打复盘池（PLMM B 档为实际出战的蓝色短裙）
+ */
+export function buildDraftPool(s3Db) {
+  const byTier = { S: [], A: [], B: [], C: [], D: [] };
+  const all = [];
+  for (const row of OFFICIAL_S3_TIERS) {
+    const item = hydrateEntry(row, s3Db);
+    byTier[row.tier].push(item);
+    all.push(item);
+  }
+  const tierStats = enrichTierStats(byTier, all);
+
+  // 额外队员卡池成员（如 S3 正赛替补 蓝色短裙）
+  const extraCards = EXTRA_CARD_PLAYERS.map(row => {
+    const item = hydrateEntry(row, s3Db);
+    const ts = tierStats[row.tier];
+    const norm = ts && ts.maxRating > ts.minRating
+      ? Math.max(0, Math.min(1, (item.rating - ts.minRating) / (ts.maxRating - ts.minRating)))
+      : 0.5;
+    if (typeof item.estPrice !== 'number') {
+      item.estPrice = row.tier === 'B' ? Math.round((500 + norm * 1100) / 50) * 50 : 0;
+    }
+    const betterCnt = byTier[row.tier].filter(x => x.rating > item.rating).length;
+    item.tierRank = betterCnt + 1;
+    item.vsTierAvg = ts ? Number((item.rating - ts.avgRating).toFixed(2)) : 0;
+    item.crossTier = false;
+    return item;
+  });
+
+  // 真实正赛复盘池：将赛前退赛的南书替换为实际出战的蓝色短裙，确保 S3 战绩与队均 Rating 100% 准确
+  const recapByTier = { S: [], A: [], B: [], C: [], D: [] };
+  const recapAll = [];
+  const subByTeamTier = new Map(EXTRA_CARD_PLAYERS.map(r => [`${r.teamId}|${r.tier}`, r]));
+  for (const row of OFFICIAL_S3_TIERS) {
+    const useRow = (row.withdrawnS3 && subByTeamTier.has(`${row.teamId}|${row.tier}`))
+      ? { ...subByTeamTier.get(`${row.teamId}|${row.tier}`), order: row.order }
+      : row;
+    const item = hydrateEntry(useRow, s3Db);
+    recapByTier[useRow.tier].push(item);
+    recapAll.push(item);
+  }
+  const recapTierStats = enrichTierStats(recapByTier, recapAll);
 
   const byId = new Map(all.map(p => [p.id, p]));
   const byTeamTier = {};
@@ -300,5 +371,19 @@ export function buildDraftPool(s3Db) {
     byTeamTier[p.teamId][p.tier] = p;
   }
 
-  return { all, byTier, byId, byTeamTier, tierStats };
+  const recapByTeamTier = {};
+  for (const p of recapAll) {
+    if (!recapByTeamTier[p.teamId]) recapByTeamTier[p.teamId] = {};
+    recapByTeamTier[p.teamId][p.tier] = p;
+  }
+
+  // 队员卡池（61 人）：将蓝色短裙紧邻 PLMM / B 档呈现
+  const cardAll = [...all, ...extraCards];
+  const cardById = new Map(cardAll.map(p => [p.id, p]));
+
+  return {
+    all, byTier, byId, byTeamTier, tierStats,
+    extraCards, cardAll, cardById,
+    recapAll, recapByTier, recapByTeamTier, recapTierStats,
+  };
 }

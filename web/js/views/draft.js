@@ -10,10 +10,10 @@ import {
   loadCore, esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
-import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=6';
-import { renderPlayerCardsTab } from './playerCards.js?v=4';
+import { DRAFT_S3_RULES, TIER_META, buildDraftPool } from '../data/draftS3.js?v=7';
+import { renderPlayerCardsTab } from './playerCards.js?v=5';
 
-const SIM_STORAGE_KEY = 'meijor_draft_sim_v1';
+const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
 const TIERS = DRAFT_S3_RULES.tiers; // ['S','A','B','C','D']
 const STAGE_MAP = Object.fromEntries(DRAFT_S3_RULES.stages.map(s => [s.tier, s]));
@@ -1202,7 +1202,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
 
     const uRow = rows.find(r => r.team.isUser);
     const uRealTeam = uRow ? s3Db.teamById.get(uRow.team.id) : null;
-    const uRealPlayers = uRealTeam ? TIERS.map(t => pool.byTeamTier[uRealTeam.id]?.[t]).filter(Boolean) : [];
+    const uRealPlayers = uRealTeam ? TIERS.map(t => pool.recapByTeamTier[uRealTeam.id]?.[t]).filter(Boolean) : [];
     const uRealAvg = uRealPlayers.length ? uRealPlayers.reduce((s, p) => s + p.rating, 0) / uRealPlayers.length : 0;
     const uRank = uRow ? powerRank.get(uRow.team.id) : null;
     const grade = uRank <= 2 ? 'S+' : (uRank <= 4 ? 'S' : (uRank <= 7 ? 'A' : 'B'));
@@ -1238,7 +1238,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                     const p = pool.byId.get(uRow.team.picks[t]);
                     const cost = uRow.team.costs[t];
                     return `
-                      <a href="#/player/${encodeURIComponent(p.id)}" class="dr-cmp-p">
+                      <a href="${esc(p.profileHref)}" class="dr-cmp-p">
                         ${tierBadge(t, t)}
                         ${playerAvatar(p, 'xs', p.teamColor)}
                         <span class="dr-cmp-pname">${esc(p.displayName)}</span>
@@ -1265,12 +1265,12 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                 </div>
                 <div class="dr-cmp-roster">
                   ${TIERS.map(t => {
-                    const p = pool.byTeamTier[uRealTeam.id][t];
+                    const p = pool.recapByTeamTier[uRealTeam.id][t];
                     return `
-                      <a href="#/player/${encodeURIComponent(p.id)}" class="dr-cmp-p">
+                      <a href="${esc(p.profileHref)}" class="dr-cmp-p">
                         ${tierBadge(t, t)}
                         ${playerAvatar(p, 'xs', p.teamColor)}
-                        <span class="dr-cmp-pname">${esc(p.displayName)}</span>
+                        <span class="dr-cmp-pname">${esc(p.displayName)}${p.isSub ? '<em class="dr-sub-badge">替</em>' : ''}</span>
                         <span class="mono txt-muted" style="font-size:12px">${t}#${p.tierRank}</span>
                         ${ratingBadge(p.rating)}
                       </a>
@@ -1320,7 +1320,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                     const cost = team.costs[t];
                     return `
                       <td>
-                        <a href="#/player/${encodeURIComponent(p.id)}" class="dr-cell-p">
+                        <a href="${esc(p.profileHref)}" class="dr-cell-p">
                           <span class="dr-cell-name">${esc(p.displayName)}</span>
                           <span class="dr-cell-sub mono">${cost > 0 ? `${fmtCoins(cost)} · ` : ''}${p.rating.toFixed(2)}</span>
                         </a>
@@ -1400,7 +1400,10 @@ function loadBuilderState(pool) {
     const raw = localStorage.getItem(BUILDER_STORAGE_KEY);
     if (raw) {
       const st = JSON.parse(raw);
-      if (st && Array.isArray(st.slots) && st.slots.length === 5) return st;
+      if (st && Array.isArray(st.slots) && st.slots.length === 5) {
+        st.slots = st.slots.map(sl => (sl.playerId && !pool.byId.has(sl.playerId) ? { ...sl, playerId: null, price: 0 } : sl));
+        return st;
+      }
     }
   } catch { /* ignore */ }
   return defaultBuilderState(pool);
@@ -1437,7 +1440,7 @@ function renderBuilderTab(mount, s3Db, pool) {
   let searchQ = '';
 
   const realTeamAvgs = s3Db.teams.map(t => {
-    const ps = TIERS.map(k => pool.byTeamTier[t.id]?.[k]).filter(Boolean);
+    const ps = TIERS.map(k => pool.recapByTeamTier[t.id]?.[k]).filter(Boolean);
     const avg = ps.length ? ps.reduce((s, p) => s + p.rating, 0) / ps.length : 0;
     return { id: t.id, name: t.name, captain: t.captain, avg };
   }).sort((a, b) => b.avg - a.avg);
@@ -1538,8 +1541,8 @@ function renderBuilderTab(mount, s3Db, pool) {
                   ${p ? `
                     <div class="dr-bslot-body">
                       ${playerAvatar(p, 'md', p.teamColor)}
-                      <a href="#/player/${encodeURIComponent(p.id)}" class="dr-bslot-name">${esc(p.displayName)}</a>
-                      <div class="txt-muted" style="font-size:11.5px">${esc(p.role.label)} · ${esc(p.teamName)}</div>
+                      <a href="${esc(p.profileHref)}" class="dr-bslot-name">${esc(p.displayName)}</a>
+                      <div class="txt-muted" style="font-size:11.5px">${esc(p.role.label)} · ${esc(p.teamName)}${p.statsSource ? ` · ${esc(p.statsSource)}` : ''}</div>
                       <div class="dr-bslot-rt">${ratingBadge(p.rating)} <span class="mono txt-sec" style="font-size:12px">ADR ${p.adr.toFixed(0)}</span></div>
                     </div>
                     <div class="dr-bslot-price">
@@ -1794,7 +1797,7 @@ function renderRecapTab(mount, s3Db, pool) {
   let sortBy = 'official';
 
   const teamRecaps = s3Db.teams.map(tm => {
-    const byT = pool.byTeamTier[tm.id] || {};
+    const byT = pool.recapByTeamTier[tm.id] || {};
     const ps = TIERS.map(t => byT[t]).filter(Boolean);
     const avgAll = ps.length ? ps.reduce((s, p) => s + p.rating, 0) / ps.length : 0;
     const avgSA = (byT.S && byT.A) ? (byT.S.rating + byT.A.rating) / 2 : 0;
@@ -1805,7 +1808,7 @@ function renderRecapTab(mount, s3Db, pool) {
 
   const bestSA = teamRecaps.slice().sort((a, b) => b.avgSA - a.avgSA).slice(0, 3);
   const bestBCD = teamRecaps.slice().sort((a, b) => b.avgBCD - a.avgBCD).slice(0, 3);
-  const breakouts = pool.all.filter(p => p.crossTier).sort((a, b) => b.vsTierAvg - a.vsTierAvg);
+  const breakouts = pool.recapAll.filter(p => p.crossTier).sort((a, b) => b.vsTierAvg - a.vsTierAvg);
 
   function render() {
     const sorted = teamRecaps.slice().sort((a, b) => {
@@ -1826,8 +1829,8 @@ function renderRecapTab(mount, s3Db, pool) {
         <div class="card-b">
           <div class="dr-tier-kings">
             ${TIERS.map(t => {
-              const top3 = pool.byTier[t].slice().sort((a, b) => (b.rating - a.rating) || (b.adr - a.adr)).slice(0, 3);
-              const tAvg = pool.tierStats[t].avgRating;
+              const top3 = pool.recapByTier[t].slice().sort((a, b) => (b.rating - a.rating) || (b.adr - a.adr)).slice(0, 3);
+              const tAvg = pool.recapTierStats[t].avgRating;
               return `
                 <div class="dr-king-col">
                   <div class="dr-king-h">
@@ -1909,8 +1912,8 @@ function renderRecapTab(mount, s3Db, pool) {
                     const trCls = p.tierRank <= 3 ? 'is-top' : (p.tierRank >= 10 ? 'is-bot' : '');
                     return `
                       <td>
-                        <a href="#/player/${encodeURIComponent(p.id)}" class="dr-cell-p" title="${esc(p.subNote || `${p.displayName} · ${t}档第#${p.tierRank} · ADR ${p.adr.toFixed(1)}`)}">
-                          <span class="dr-cell-name">${esc(p.officialName)}${p.subName ? '<em class="dr-sub-badge">替</em>' : ''}</span>
+                        <a href="${esc(p.profileHref)}" class="dr-cell-p" title="${esc(p.subNote || `${p.displayName} · ${t}档第#${p.tierRank} · ADR ${p.adr.toFixed(1)}`)}">
+                          <span class="dr-cell-name">${esc(p.officialName)}${p.isSub ? '<em class="dr-sub-badge">替</em>' : ''}</span>
                           <span class="dr-cell-sub mono">
                             <strong>${p.rating.toFixed(2)}</strong>
                             <span class="dr-trank ${trCls}">${t}#${p.tierRank}</span>
@@ -1937,7 +1940,7 @@ function renderRecapTab(mount, s3Db, pool) {
           <div class="card-h"><h3>官方五档实力阶梯验证</h3><span class="card-h-sub">各档 12 人正赛均值 vs 区间</span></div>
           <div class="card-b">
             ${TIERS.map(t => {
-              const s = pool.tierStats[t];
+              const s = pool.recapTierStats[t];
               const pct = Math.min(100, Math.max(10, (s.avgRating / 2.0) * 100));
               return `
                 <div style="margin-bottom:10px">
@@ -2063,11 +2066,11 @@ function renderTiersTab(mount, s3Db, pool) {
                       const matched = !q || p.officialName.toLowerCase().includes(q) || p.displayName.toLowerCase().includes(q) || p.gameName.toLowerCase().includes(q) || p.teamName.toLowerCase().includes(q) || p.captain.toLowerCase().includes(q);
                       const dimCls = (!matched || (onlyBreakout && !p.crossTier)) ? 'is-dim' : '';
                       return `
-                        <a href="#/player/${encodeURIComponent(p.id)}" class="dr-tier-player ${dimCls} ${p.crossTier ? 'is-breakout' : ''}" title="${esc(p.subNote || `${p.officialName}（${p.teamName}）· 实战 Rating ${p.rating.toFixed(2)}`)}">
+                        <a href="${esc(p.profileHref)}" class="dr-tier-player ${dimCls} ${p.crossTier ? 'is-breakout' : ''}" title="${esc(p.subNote || `${p.officialName}（${p.teamName}）· 实战 Rating ${p.rating.toFixed(2)}`)}">
                           ${playerAvatar(p, 'xs', p.teamColor)}
                           <div class="dr-tp-mid">
-                            <div class="dr-tp-name">${esc(p.officialName)}${p.subName ? '<span class="dr-sub-badge" title="由蓝色短裙替补出战">替</span>' : ''}</div>
-                            <div class="dr-tp-sub">${esc(p.teamName)}${p.subName ? ` · ${esc(p.subName)}` : ''}</div>
+                            <div class="dr-tp-name">${esc(p.officialName)}${p.withdrawnS3 ? '<span class="dr-sub-badge" title="S3赛前退赛 · 数据参考2026 S2">S2参</span>' : ''}</div>
+                            <div class="dr-tp-sub">${esc(p.teamName)}${p.withdrawnS3 ? ' · 赛前退赛' : ''}</div>
                           </div>
                           <span class="dr-tp-rt mono ${p.rating >= 1.15 ? 'txt-good' : (p.rating <= 0.85 ? 'txt-bad' : 'txt-sec')}">${p.rating.toFixed(2)}</span>
                         </a>
