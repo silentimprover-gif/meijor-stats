@@ -274,7 +274,7 @@ export function renderOverview(root, db) {
 
       <!-- ==================== 第 2 栏（主内容 1fr）：头条卡 + 新闻流 + AB分组 + 地图 ==================== -->
       <section class="col-stack">
-        <div style="position:relative">
+        <div>
           <a href="${heroHref}" class="hltv-hero-card" id="ovHeroLink">
             ${buildHeroSvg()}
             <div class="hltv-hero-topmeta">
@@ -287,15 +287,6 @@ export function renderOverview(root, db) {
               <div class="hltv-hero-sub" id="ovHeroSub">${esc(headline?.hero_sub || headline?.summary || `已收录 ${s.parsed_matches} 场 / ${s.total_rounds} 回合 · 点击查看详情 →`)}</div>
             </div>
           </a>
-          ${featuredNews.length > 1 ? `
-            <div id="ovHeroSwitch" style="position:absolute;top:10px;right:10px;z-index:5;display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
-              ${featuredNews.map((fn, idx) => `
-                <button type="button" data-hero-idx="${idx}" style="font-size:11.5px;font-weight:700;padding:3px 8px;border-radius:2px;border:1px solid rgba(115,176,232,0.45);cursor:pointer;background:${idx === 0 ? '#2d6ca4' : 'rgba(18,28,39,0.82)'};color:#fff">
-                  ${esc((fn.date || '').slice(5))} · ${esc(fn.category_label)}
-                </button>
-              `).join('')}
-            </div>
-          ` : ''}
         </div>
 
         ${yearSeasonsCards}
@@ -467,28 +458,6 @@ export function renderOverview(root, db) {
   root.querySelectorAll('[data-ov-switch]').forEach(btn => {
     btn.addEventListener('click', () => setActiveSeasonId(btn.dataset.ovSwitch));
   });
-  if (featuredNews.length > 1) {
-    const heroLink = root.querySelector('#ovHeroLink');
-    const heroKicker = root.querySelector('#ovHeroKicker');
-    const heroTitle = root.querySelector('#ovHeroTitle');
-    const heroSub = root.querySelector('#ovHeroSub');
-    root.querySelectorAll('#ovHeroSwitch [data-hero-idx]').forEach(btn => {
-      btn.addEventListener('click', e => {
-        e.preventDefault();
-        e.stopPropagation();
-        const idx = Number(btn.dataset.heroIdx);
-        const fn = featuredNews[idx];
-        if (!fn || !heroLink) return;
-        heroLink.href = `#/news/article/${encodeURIComponent(fn.id)}`;
-        if (heroKicker) heroKicker.textContent = fn.kicker || `${t.name} · ${fn.category_label || '赛事头条'}`;
-        if (heroTitle) heroTitle.textContent = fn.title || '';
-        if (heroSub) heroSub.textContent = fn.hero_sub || fn.summary || '';
-        root.querySelectorAll('#ovHeroSwitch [data-hero-idx]').forEach((b, bi) => {
-          b.style.background = bi === idx ? '#2d6ca4' : 'rgba(18,28,39,0.82)';
-        });
-      });
-    });
-  }
 
   const catListEl = root.querySelector('#ovCatList');
   const drawCat = key => {
