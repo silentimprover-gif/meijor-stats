@@ -1113,6 +1113,15 @@
       "BAN · 禁用 Anubis（阿努比斯）",
       "BAN · 禁用 Dust II（炙热沙城Ⅱ）",
       "LEFT · 图3 决胜图 Nuke（核子危机）"
+    ],
+    "m38": [
+      "BAN · 禁用 Cache（死城之谜）",
+      "BAN · 禁用 Nuke（核子危机）",
+      "PICK · 图1 选图 Ancient（远古遗迹）",
+      "PICK · 图2 选图 Anubis（阿努比斯）",
+      "BAN · 禁用 Dust II（炙热沙城Ⅱ）",
+      "BAN · 禁用 Inferno（炼狱小镇）",
+      "LEFT · 图3 决胜图 Mirage（荒漠迷城）"
     ]
   },
   "demo_links": {},
