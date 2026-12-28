@@ -99,8 +99,8 @@ export const OFFICIAL_S3_TIERS = [
   { tier: 'S', order: 7, officialName: 'BBT', playerId: 's_76561198392252183', teamId: 'ctg' },
   { tier: 'S', order: 8, officialName: '流星', playerId: 's_76561199056383984', teamId: 'hnyz' },
   { tier: 'S', order: 9, officialName: '秋秋', playerId: 's_76561198412713860', teamId: 'plmm' },
-  { tier: 'S', order: 10, officialName: '希文', playerId: 's_76561198330978356', teamId: 'fchh' },
-  { tier: 'S', order: 11, officialName: '飞鸟', playerId: 's_76561198868564076', teamId: 'jdnn' },
+  { tier: 'S', order: 10, officialName: '希文', playerId: 's_76561198330978356', teamId: 'fchh', estPrice: 3200 },
+  { tier: 'S', order: 11, officialName: '飞鸟', playerId: 's_76561198868564076', teamId: 'jdnn', estPrice: 2900 },
   { tier: 'S', order: 12, officialName: '张乐欣', playerId: 's_76561199046002977', teamId: 'ndwb' },
 
   // ==================== A 档 (12) ====================
@@ -219,8 +219,10 @@ export function buildDraftPool(s3Db) {
       p.tierRank = idx + 1;
       p.vsTierAvg = Number((p.rating - avgR).toFixed(2));
       const norm = maxR > minR ? (p.rating - minR) / (maxR - minR) : 0.5;
-      // 基于 5,000 预算规则与实战表现测算参考身价（仅供自由组队默认估价与 AI 评估参考）
-      if (t === 'S') {
+      // 若配置中指定了手动估值则优先采用，否则按 5,000 预算规则与实战表现动态测算参考身价
+      if (typeof p.estPrice === 'number' && Number.isFinite(p.estPrice)) {
+        // 保留自定义估值
+      } else if (t === 'S') {
         p.estPrice = Math.round((1500 + norm * 2100) / 100) * 100; // 1,500 ~ 3,600
       } else if (t === 'B') {
         p.estPrice = Math.round((500 + norm * 1100) / 50) * 50;    // 500 ~ 1,600
