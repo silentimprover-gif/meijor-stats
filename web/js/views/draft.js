@@ -4,7 +4,7 @@
  *  1) 模拟选人大会 (#/draft)        — 玩家任选 1 位队长模拟选人 + 其余 11 位队长智能 AI 竞拍与顺选
  *  2) 自由组队测算 (#/draft/builder) — 自由搭建 5 人阵容并实时测算阵容总/均 Rating、预算与正赛排名
  *  3) 真实选人复盘 (#/draft/recap)   — 12 支正赛战队真实 5 档阵容矩阵、分档超值之王与结构复盘
- *  4) 队长与正式分档 (#/draft/tiers) — 12 位队长名录、60 人 S/A/B/C/D 官方正式分档墙与完整选人规则
+ *  4) 最终版队员卡 (#/draft/cards)   — 全部 61 位选手定稿队员卡展柜与收藏图鉴
  */
 import {
   loadCore, esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
@@ -360,7 +360,6 @@ function renderSubnav(active) {
     { key: 'simulator', label: '模拟选人大会', href: '#/draft' },
     { key: 'builder', label: '自由组队测算', href: '#/draft/builder' },
     { key: 'recap', label: '真实选人复盘', href: '#/draft/recap' },
-    { key: 'tiers', label: '队长与正式分档', href: '#/draft/tiers' },
     { key: 'cards', label: '最终版队员卡', href: '#/draft/cards' },
   ];
   return `
@@ -2449,159 +2448,6 @@ function renderRecapTab(mount, s3Db, pool) {
 }
 
 /* ============================================================================
- *  TAB 4: 队长与 60 人正式分档总览（完全对应 12 队长 + S/A/B/C/D 五列分档墙 + 规则）
- * ============================================================================ */
-
-function renderTiersTab(mount, s3Db, pool) {
-  let sortMode = 'official'; // 'official' | 'rating'
-  let onlyBreakout = false;
-  let searchQ = '';
-
-  function render() {
-    const q = searchQ.trim().toLowerCase();
-    const teamsOrdered = s3Db.teams.slice().sort((a, b) => a.slot.localeCompare(b.slot));
-
-    mount.innerHTML = `
-      <!-- 12 位正赛队长 & 教练名录 -->
-      <div class="box">
-        <div class="card-h">
-          <h3>2026 鱼姚妹JOR S3 · 12 位正赛战队队长</h3>
-          <span class="card-h-sub">每队初始预算 5,000 币 · 点击任一队长可直接进入模拟选人</span>
-        </div>
-        <div class="card-b">
-          <div class="dr-captains-wall">
-            ${teamsOrdered.map(tm => {
-              const sP = pool.byTeamTier[tm.id]?.S;
-              return `
-                <div class="dr-cap-tile">
-                  <div class="dr-cap-tile-h">
-                    <span class="dr-cap-tile-who">${esc(tm.captain)}</span>
-                    <span class="dr-grp-tag">${esc(tm.slot)}</span>
-                  </div>
-                  <div class="dr-cap-tile-team">
-                    <a href="#/team/${encodeURIComponent(tm.id)}" class="inline-link"><strong>${esc(tm.name)}</strong></a>
-                    <span class="txt-muted">· 教练 ${esc(tm.coach)}</span>
-                  </div>
-                  <div class="dr-cap-tile-ft">
-                    <span class="txt-sec" style="font-size:12px">S 档：${esc(sP?.displayName || '—')}</span>
-                    <a href="#/draft/simulator?captain=${encodeURIComponent(tm.id)}" class="dr-cap-go">选TA模拟 →</a>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      </div>
-
-      <!-- 60 人正式五档墙（5 列 × 12 人） -->
-      <div class="box" style="margin-top:10px">
-        <div class="card-h">
-          <h3>选手正式分档总览（60 人 · S / A / B / C / D 五档）</h3>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <div class="seg" id="drTierSortSeg">
-              <button type="button" class="${sortMode === 'official' ? 'is-active' : ''}" data-tsort="official">官方原序</button>
-              <button type="button" class="${sortMode === 'rating' ? 'is-active' : ''}" data-tsort="rating">按实战 Rating</button>
-            </div>
-            <label class="dr-chk-lbl"><input type="checkbox" id="drBreakoutChk" ${onlyBreakout ? 'checked' : ''} /> 仅高亮跨档爆发</label>
-            <input type="search" id="drTierSearch" value="${esc(searchQ)}" placeholder="搜索选手 / 战队 / 性格 / 短评…" style="width:170px;height:26px" />
-          </div>
-        </div>
-        <div class="card-b">
-          <div class="dr-five-cols">
-            ${TIERS.map(t => {
-              const st = STAGE_MAP[t];
-              const list = pool.byTier[t].slice().sort((a, b) =>
-                sortMode === 'rating' ? ((b.rating - a.rating) || (b.adr - a.adr)) : (a.order - b.order)
-              );
-              return `
-                <div class="dr-tier-col is-${t.toLowerCase()}" style="--t-c:${TIER_META[t].color}">
-                  <div class="dr-tier-col-h">
-                    <strong>${TIER_META[t].label}</strong>
-                    <span class="txt-muted" style="font-size:11.5px">${TIER_META[t].mode}</span>
-                    <span class="mono txt-sec" style="margin-left:auto;font-size:12px">12</span>
-                  </div>
-                  <div class="dr-tier-col-list">
-                    ${list.map(p => {
-                      const cfg = getCardCfg(p.id);
-                      const traitText = cfg.traits.map(id => PLAYER_TRAIT_MAP[id]?.label || '').join(' ');
-                      const matched = !q
-                        || p.officialName.toLowerCase().includes(q)
-                        || p.displayName.toLowerCase().includes(q)
-                        || p.gameName.toLowerCase().includes(q)
-                        || p.teamName.toLowerCase().includes(q)
-                        || p.captain.toLowerCase().includes(q)
-                        || traitText.toLowerCase().includes(q)
-                        || cfg.note.toLowerCase().includes(q);
-                      const dimCls = (!matched || (onlyBreakout && !p.crossTier)) ? 'is-dim' : '';
-                      return `
-                        <a href="#/draft/cards" class="dr-tier-player ${dimCls} ${p.crossTier ? 'is-breakout' : ''}" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
-                          ${playerAvatar(p, 'xs', p.teamColor)}
-                          <div class="dr-tp-mid">
-                            <div class="dr-tp-name">${esc(p.officialName)}${p.withdrawnS3 ? '<span class="dr-sub-badge" title="S3赛前退赛 · 数据参考2026 S2">S2参</span>' : ''}</div>
-                            <div class="dr-tp-sub">${esc(p.teamName)}${p.withdrawnS3 ? ' · 赛前退赛' : ''}</div>
-                            ${cfg.traits.length ? `<div class="dr-tp-traits">${renderTraitPillsHtml(cfg.traits, { compact: true, max: 2 })}</div>` : ''}
-                            ${cfg.note ? `<div class="dr-tp-note">“${esc(cfg.note)}”</div>` : ''}
-                          </div>
-                          <span class="dr-tp-rt mono ${p.rating >= 1.15 ? 'txt-good' : (p.rating <= 0.85 ? 'txt-bad' : 'txt-sec')}">${p.rating.toFixed(2)}</span>
-                        </a>
-                      `;
-                    }).join('')}
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      </div>
-
-      <!-- 完整选人规则卡 -->
-      <div class="box" style="margin-top:10px">
-        <div class="card-h">
-          <h3>2026 鱼姚妹JOR S3 官方选人规则详解</h3>
-          <span class="card-h-sub">每队 5,000 币 · 明拍 + 暗拍 + 余额顺选五阶段</span>
-        </div>
-        <div class="card-b">
-          <div class="dr-rule-stages">
-            ${DRAFT_S3_RULES.stages.map((st, idx) => `
-              <div class="dr-stage-card">
-                <div class="dr-stage-card-h">
-                  <span class="dr-stage-step">阶段 ${idx + 1}</span>
-                  ${tierBadge(st.tier, st.modeLabel)}
-                  <span class="mono txt-strong" style="margin-left:auto;font-size:12.5px">${esc(st.summary)}</span>
-                </div>
-                <p class="dr-stage-desc">${esc(st.desc)}</p>
-              </div>
-            `).join('')}
-          </div>
-          <ul class="dr-rule-notes" style="margin-top:10px">
-            ${DRAFT_S3_RULES.highlights.map(h => `<li>${esc(h)}</li>`).join('')}
-          </ul>
-        </div>
-      </div>
-    `;
-
-    mount.querySelectorAll('#drTierSortSeg button').forEach(btn => {
-      btn.addEventListener('click', () => { sortMode = btn.dataset.tsort; render(); });
-    });
-    mount.querySelector('#drBreakoutChk')?.addEventListener('change', e => {
-      onlyBreakout = e.target.checked;
-      render();
-    });
-    mount.querySelector('#drTierSearch')?.addEventListener('input', e => {
-      searchQ = e.target.value;
-      const pos = e.target.selectionStart;
-      render();
-      const nextInp = mount.querySelector('#drTierSearch');
-      if (nextInp) { nextInp.focus(); nextInp.setSelectionRange(pos, pos); }
-    });
-
-    bindInspectCardClicks(mount, pool);
-  }
-
-  render();
-}
-
-/* ============================================================================
  *  WHOLE-HUB PASSWORD LOCK GATE: 整个「模拟选人」大板块严格访问加密（永不记忆免密）
  * ============================================================================ */
 
@@ -2740,7 +2586,7 @@ export async function renderDraftHub(root, db, subTab = 'simulator') {
   ensureDraftGuards();
   purgeCardsLegacyStorage();
 
-  const active = ['simulator', 'builder', 'recap', 'tiers', 'cards'].includes(subTab) ? subTab : 'simulator';
+  const active = ['simulator', 'builder', 'recap', 'cards'].includes(subTab) ? subTab : 'simulator';
   activeDraftCtx = { root, db, subTab: active };
 
   // 未通过本次密码验证时，整个「模拟选人」界面完全上锁，不渲染任何内部板块
@@ -2802,8 +2648,6 @@ export async function renderDraftHub(root, db, subTab = 'simulator') {
     renderBuilderTab(mount, s3Db, pool);
   } else if (active === 'recap') {
     renderRecapTab(mount, s3Db, pool);
-  } else if (active === 'tiers') {
-    renderTiersTab(mount, s3Db, pool);
   } else if (active === 'cards') {
     renderPlayerCardsTab(mount, s3Db, pool, {
       unlockedConfigs: draftUnlockedCards,
