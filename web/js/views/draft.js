@@ -1859,7 +1859,7 @@ function renderBuilderTab(mount, s3Db, pool) {
                       <span class="dr-bslot-name">${esc(p.displayName)}</span>
                       <div class="dr-bslot-sub">${esc(p.role.label)} · ${esc(p.teamName)}${p.statsSource ? ` · ${esc(p.statsSource)}` : ''}</div>
                       <div class="dr-bslot-rt">${ratingBadge(p.rating)} <span class="mono dr-bslot-adr">ADR ${p.adr.toFixed(0)}</span></div>
-                      ${cfg.traits.length ? `<div class="dr-bslot-traits">${renderTraitPillsHtml(cfg.traits, { compact: true, max: 3 })}</div>` : ''}
+                      ${cfg.traits.length ? `<div class="dr-bslot-traits">${renderTraitPillsHtml(cfg.traits, { compact: true })}</div>` : ''}
                       ${cfg.note ? `<div class="dr-bslot-note" title="${esc(cfg.note)}">“${esc(cfg.note)}”</div>` : ''}
                     </div>
                     <div class="dr-bslot-price">

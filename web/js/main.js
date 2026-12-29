@@ -19,7 +19,7 @@ import { renderPlayersHub } from './views/players.js';
 import { renderTeamDetail } from './views/teams.js';
 import { renderStatsHub } from './views/stats.js';
 import { renderPlayerDetail } from './views/playerProfile.js';
-import { renderDraftHub } from './views/draft.js?v=28';
+import { renderDraftHub } from './views/draft.js?v=29';
 
 const root = document.getElementById('appRoot');
 const navLinks = document.querySelectorAll('#mainNav a');

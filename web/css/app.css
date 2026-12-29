@@ -4155,14 +4155,15 @@ body.theme-day .pp-mate-photo {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+  align-items: stretch;
   margin-bottom: 12px;
 }
 .dr-bslot {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  min-height: 172px;
-  padding: 9px;
+  min-height: 320px;
+  padding: 10px 9px;
   background: var(--bg-box-alt);
   border: 1px dashed var(--border);
   border-radius: var(--radius);
@@ -4196,23 +4197,24 @@ body.theme-day .pp-mate-photo {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 3px;
-  margin-top: 4px;
+  align-content: flex-start;
+  gap: 4px 3px;
+  width: 100%;
+  margin-top: 6px;
+  margin-bottom: 4px;
 }
 .dr-bslot-note {
-  margin-top: 4px;
-  padding: 3px 6px;
+  margin-top: auto;
+  padding: 5px 7px;
   width: 100%;
   font-size: 11px;
-  line-height: 1.38;
+  line-height: 1.45;
   font-style: italic;
   color: #cbd5e1;
   background: rgba(0, 0, 0, 0.24);
   border-radius: 3px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  text-align: left;
+  word-break: break-word;
 }
 .dr-tp-traits {
   display: flex;
@@ -4246,11 +4248,12 @@ body.theme-day .pp-mate-photo {
 }
 .dr-bslot-rm:hover { color: var(--bad); }
 .dr-bslot-body {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 3px;
+  gap: 4px;
 }
 .dr-bslot-name {
   font-weight: 800;
