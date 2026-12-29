@@ -357,10 +357,10 @@ function shuffleArr(arr) {
 
 function renderSubnav(active) {
   const tabs = [
-    { key: 'simulator', label: '模拟选人大会', href: '#/draft' },
-    { key: 'builder', label: '自由组队测算', href: '#/draft/builder' },
     { key: 'recap', label: '真实选人复盘', href: '#/draft/recap' },
     { key: 'cards', label: '最终版队员卡', href: '#/draft/cards' },
+    { key: 'builder', label: '自由组队测算', href: '#/draft/builder' },
+    { key: 'simulator', label: '模拟选人大会', href: '#/draft/simulator' },
   ];
   return `
     <nav class="subnav" aria-label="模拟选人子版块">
@@ -879,7 +879,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
   if (initialCaptainId && s3Db.teamById.has(initialCaptainId)) {
     sim = createNewSimulation(s3Db, pool, { userTeamId: initialCaptainId, orderMode: setupOrderMode, aiStyle: setupAiStyle });
     saveSimState(sim);
-    try { history.replaceState(null, '', '#/draft'); } catch { /* ignore */ }
+    try { history.replaceState(null, '', '#/draft/simulator'); } catch { /* ignore */ }
   }
 
   function render() {
@@ -2582,11 +2582,11 @@ function renderDraftLockGate(root, db, subTab) {
  *  MAIN ENTRYPOINT: renderDraftHub(root, db, subTab)
  * ============================================================================ */
 
-export async function renderDraftHub(root, db, subTab = 'simulator') {
+export async function renderDraftHub(root, db, subTab = 'recap') {
   ensureDraftGuards();
   purgeCardsLegacyStorage();
 
-  const active = ['simulator', 'builder', 'recap', 'cards'].includes(subTab) ? subTab : 'simulator';
+  const active = ['recap', 'cards', 'builder', 'simulator'].includes(subTab) ? subTab : 'recap';
   activeDraftCtx = { root, db, subTab: active };
 
   // 未通过本次密码验证时，整个「模拟选人」界面完全上锁，不渲染任何内部板块
@@ -2644,16 +2644,16 @@ export async function renderDraftHub(root, db, subTab = 'simulator') {
   });
 
   const mount = root.querySelector('#draftMount');
-  if (active === 'builder') {
-    renderBuilderTab(mount, s3Db, pool);
-  } else if (active === 'recap') {
-    renderRecapTab(mount, s3Db, pool);
-  } else if (active === 'cards') {
+  if (active === 'cards') {
     renderPlayerCardsTab(mount, s3Db, pool, {
       unlockedConfigs: draftUnlockedCards,
       onLockNow: () => lockDraftHub({ rerender: true }),
     });
-  } else {
+  } else if (active === 'builder') {
+    renderBuilderTab(mount, s3Db, pool);
+  } else if (active === 'simulator') {
     renderSimulatorTab(mount, s3Db, pool, initialCaptainId);
+  } else {
+    renderRecapTab(mount, s3Db, pool);
   }
 }

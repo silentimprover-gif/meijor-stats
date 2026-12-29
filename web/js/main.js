@@ -19,7 +19,7 @@ import { renderPlayersHub } from './views/players.js';
 import { renderTeamDetail } from './views/teams.js';
 import { renderStatsHub } from './views/stats.js';
 import { renderPlayerDetail } from './views/playerProfile.js';
-import { renderDraftHub } from './views/draft.js?v=33';
+import { renderDraftHub } from './views/draft.js?v=34';
 
 const root = document.getElementById('appRoot');
 const navLinks = document.querySelectorAll('#mainNav a');
@@ -170,7 +170,7 @@ async function renderCurrentRoute() {
       renderStatsHub(root, db, sub || 'overview');
     } else if (head === 'draft') {
       setActiveNav('draft');
-      await renderDraftHub(root, db, sub || 'simulator');
+      await renderDraftHub(root, db, sub || 'recap');
     } else if (head === 'about') {
       setActiveNav('stats');
       renderStatsHub(root, db, 'about');
