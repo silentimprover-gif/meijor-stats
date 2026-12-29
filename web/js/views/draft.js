@@ -10,12 +10,12 @@ import {
   loadCore, esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
-import { DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_MAP, buildDraftPool } from '../data/draftS3.js?v=13';
+import { DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_MAP, buildDraftPool } from '../data/draftS3.js?v=14';
 import {
   renderPlayerCardsTab, unlockCardsWithDynamicCode, purgeCardsLegacyStorage,
   renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=16';
+} from './playerCards.js?v=17';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
