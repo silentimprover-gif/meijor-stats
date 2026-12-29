@@ -9,7 +9,7 @@ import { esc, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
   DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, ENCRYPTED_PLAYER_CARDS,
-} from '../data/draftS3.js?v=20';
+} from '../data/draftS3.js?v=21';
 
 const CARDS_AUTH_API = '/api/cards-auth';
 

@@ -10,12 +10,15 @@ import {
   loadCore, esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
-import { DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_MAP, buildDraftPool } from '../data/draftS3.js?v=20';
+import {
+  DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP,
+  TEAM_DIM_BASE, TRAIT_TEAM_SCORES, buildDraftPool,
+} from '../data/draftS3.js?v=21';
 import {
   renderPlayerCardsTab, unlockCardsWithDynamicCode, purgeCardsLegacyStorage,
   renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=24';
+} from './playerCards.js?v=25';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -50,6 +53,259 @@ function bindInspectCardClicks(container, pool) {
       }
     });
   });
+}
+
+/* ==================== 队伍三维度评分引擎（纸面数值 / 临场发挥 / 更衣室氛围） ==================== */
+
+function clampDimScore(v) {
+  return Math.max(TEAM_DIM_BASE.min, Math.min(TEAM_DIM_BASE.max, Math.round(v)));
+}
+
+function dimScoreColor(score) {
+  if (score >= 82) return '#34d399';
+  if (score >= 70) return '#60a5fa';
+  if (score >= 58) return '#fbbf24';
+  return '#f87171';
+}
+
+function dimGrade(total) {
+  if (total >= 82) return 'S+';
+  if (total >= 76) return 'S';
+  if (total >= 70) return 'A';
+  if (total >= 62) return 'B';
+  return 'C';
+}
+
+function fmtSigned(n) {
+  if (!n) return '±0';
+  return n > 0 ? `+${n}` : `${n}`;
+}
+
+function traitDeltaLabel(dp, dc, dl) {
+  const parts = [];
+  if (dp) parts.push(`纸${dp > 0 ? '+' : ''}${dp}`);
+  if (dc) parts.push(`临${dc > 0 ? '+' : ''}${dc}`);
+  if (dl) parts.push(`氛${dl > 0 ? '+' : ''}${dl}`);
+  return parts.join(' ');
+}
+
+function evaluateRoster3D(players) {
+  const list = (players || []).filter(Boolean);
+  const cnt = list.length;
+  if (!cnt) return null;
+
+  const avgR = list.reduce((s, p) => s + Number(p.rating || 0), 0) / cnt;
+  const paperBaseRaw = TEAM_DIM_BASE.paper + (avgR - 1.0) * TEAM_DIM_BASE.paperScale;
+  const paperBase = Math.round(paperBaseRaw);
+  let dPaper = 0;
+  let dClutch = 0;
+  let dLocker = 0;
+  const traitAgg = new Map();
+
+  for (const p of list) {
+    const cfg = getCardCfg(p.id);
+    const pName = p.displayName || p.officialName || p.id;
+    const seenOnPlayer = new Set();
+    for (const tid of (cfg.traits || [])) {
+      if (seenOnPlayer.has(tid)) continue;
+      seenOnPlayer.add(tid);
+      const sc = TRAIT_TEAM_SCORES[tid];
+      const meta = PLAYER_TRAIT_MAP[tid];
+      if (!sc || !meta) continue;
+      dPaper += sc.paper;
+      dClutch += sc.clutch;
+      dLocker += sc.locker;
+      let rec = traitAgg.get(tid);
+      if (!rec) {
+        rec = { id: tid, meta, count: 0, players: [], dp: 0, dc: 0, dl: 0 };
+        traitAgg.set(tid, rec);
+      }
+      rec.count += 1;
+      rec.players.push(pName);
+      rec.dp += sc.paper;
+      rec.dc += sc.clutch;
+      rec.dl += sc.locker;
+    }
+  }
+
+  const paper = clampDimScore(paperBaseRaw + dPaper);
+  const clutch = clampDimScore(TEAM_DIM_BASE.clutch + dClutch);
+  const locker = clampDimScore(TEAM_DIM_BASE.locker + dLocker);
+  const total = Math.round(
+    paper * TEAM_DIM_BASE.weights.paper
+    + clutch * TEAM_DIM_BASE.weights.clutch
+    + locker * TEAM_DIM_BASE.weights.locker
+  );
+
+  const traits = Array.from(traitAgg.values()).sort((a, b) => {
+    const aNet = a.dp + a.dc + a.dl;
+    const bNet = b.dp + b.dc + b.dl;
+    const aPos = aNet >= 0 ? 1 : 0;
+    const bPos = bNet >= 0 ? 1 : 0;
+    if (aPos !== bPos) return bPos - aPos;
+    const aMag = Math.abs(a.dp) + Math.abs(a.dc) + Math.abs(a.dl);
+    const bMag = Math.abs(b.dp) + Math.abs(b.dc) + Math.abs(b.dl);
+    return bMag - aMag;
+  });
+
+  return {
+    cnt,
+    avgR,
+    paperBase,
+    dPaper,
+    dClutch,
+    dLocker,
+    paper,
+    clutch,
+    locker,
+    total,
+    grade: dimGrade(total),
+    traits,
+  };
+}
+
+function render3DInlineHtml(ev) {
+  if (!ev) return '<span class="txt-muted mono">—</span>';
+  const tip = [
+    `综合三维 ${ev.total}（${ev.grade}）`,
+    `纸面数值 ${ev.paper}（Rating基准 ${ev.paperBase}，特质 ${fmtSigned(ev.dPaper)}）`,
+    `临场发挥 ${ev.clutch}（基准 ${TEAM_DIM_BASE.clutch}，特质 ${fmtSigned(ev.dClutch)}）`,
+    `更衣室氛围 ${ev.locker}（基准 ${TEAM_DIM_BASE.locker}，特质 ${fmtSigned(ev.dLocker)}）`,
+    ev.traits.length
+      ? `特质明细：${ev.traits.map(t => `${t.meta.label}${t.count > 1 ? '×' + t.count : ''}(${traitDeltaLabel(t.dp, t.dc, t.dl)})`).join('、')}`
+      : '',
+  ].filter(Boolean).join('\n');
+  return `
+    <div class="dr-3d-inline mono" title="${esc(tip)}">
+      <span class="dr-3d-chip"><i>纸</i><b style="color:${dimScoreColor(ev.paper)}">${ev.paper}</b></span>
+      <span class="dr-3d-chip"><i>临</i><b style="color:${dimScoreColor(ev.clutch)}">${ev.clutch}</b></span>
+      <span class="dr-3d-chip"><i>氛</i><b style="color:${dimScoreColor(ev.locker)}">${ev.locker}</b></span>
+      <span class="dr-3d-tot-pill" style="--d-c:${dimScoreColor(ev.total)}">综 ${ev.total}</span>
+    </div>
+  `;
+}
+
+function render3DRulesTableHtml() {
+  const fmtCell = v => {
+    if (!v) return '<span class="txt-muted">0</span>';
+    return `<strong class="${v > 0 ? 'txt-good' : 'txt-bad'}">${v > 0 ? '+' : ''}${v}</strong>`;
+  };
+  return `
+    <details class="dr-3d-rules-details">
+      <summary>📊 查看三维度评分公式 &amp; 22 项特质加减分对照表</summary>
+      <div class="dr-3d-rules-body">
+        <div class="dr-3d-formula-box">
+          <span><strong>纸面数值</strong> = 66 + (队均 Rating − 1.00) × 75 + 特质加减分</span>
+          <span><strong>临场发挥</strong> = 70 + 特质加减分</span>
+          <span><strong>更衣室氛围</strong> = 72 + 特质加减分</span>
+          <span><strong>综合评分</strong> = 纸面×45% + 临场×35% + 更衣室×20%（每项区间 15–100）</span>
+        </div>
+        <div class="dr-3d-rule-groups">
+          ${PLAYER_TRAIT_GROUPS.map(grp => {
+            const list = PLAYER_TRAITS.filter(t => t.group === grp.id);
+            return `
+              <div class="dr-3d-rule-grp">
+                <div class="dr-3d-rule-grp-h">${esc(grp.label)}</div>
+                <table class="dt dr-3d-rule-tbl">
+                  <thead>
+                    <tr><th>特质</th><th class="num">纸面</th><th class="num">临场</th><th class="num">氛围</th></tr>
+                  </thead>
+                  <tbody>
+                    ${list.map(t => {
+                      const sc = TRAIT_TEAM_SCORES[t.id] || { paper: 0, clutch: 0, locker: 0 };
+                      return `
+                        <tr title="${esc(t.desc)}">
+                          <td><span class="pc-trait-pill is-compact" style="--tr-c:${t.color};--tr-bg:${t.bg};--tr-bd:${t.bd}">${esc(t.label)}</span></td>
+                          <td class="num mono">${fmtCell(sc.paper)}</td>
+                          <td class="num mono">${fmtCell(sc.clutch)}</td>
+                          <td class="num mono">${fmtCell(sc.locker)}</td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </details>
+  `;
+}
+
+function render3DPanelHtml(ev, {
+  title = '队伍三维度评分',
+  compact = false,
+  showBreakdown = true,
+  showRuleToggle = false,
+  rankText = '',
+} = {}) {
+  if (!ev) {
+    return `
+      <div class="dr-3d-panel is-empty ${compact ? 'is-compact' : ''}">
+        <div class="dr-3d-head">
+          <span class="dr-3d-title">${esc(title)}</span>
+          <span class="txt-muted" style="font-size:12px">选入选手后实时计算纸面数值 / 临场发挥 / 更衣室氛围</span>
+        </div>
+        ${showRuleToggle ? render3DRulesTableHtml() : ''}
+      </div>
+    `;
+  }
+
+  const dims = [
+    { key: 'paper', label: '纸面数值', val: ev.paper, sub: `Rating基准 ${ev.paperBase} · 特质 ${fmtSigned(ev.dPaper)}` },
+    { key: 'clutch', label: '临场发挥', val: ev.clutch, sub: `基准 ${TEAM_DIM_BASE.clutch} · 特质 ${fmtSigned(ev.dClutch)}` },
+    { key: 'locker', label: '更衣室氛围', val: ev.locker, sub: `基准 ${TEAM_DIM_BASE.locker} · 特质 ${fmtSigned(ev.dLocker)}` },
+  ];
+
+  const breakdownHtml = showBreakdown && ev.traits.length ? `
+    <div class="dr-3d-traits">
+      ${ev.traits.map(t => {
+        const delta = traitDeltaLabel(t.dp, t.dc, t.dl);
+        const tip = `${t.meta.label}（${t.players.join('、')}）\n${t.meta.desc}\n合计影响：${delta || '无变动'}`;
+        return `
+          <span class="dr-3d-tr-chip ${t.meta.group === 'risk' ? 'is-risk' : ''}" style="--tr-c:${t.meta.color};--tr-bg:${t.meta.bg};--tr-bd:${t.meta.bd}" title="${esc(tip)}">
+            <strong>${esc(t.meta.label)}${t.count > 1 ? `×${t.count}` : ''}</strong>
+            ${delta ? `<em class="mono">${esc(delta)}</em>` : ''}
+          </span>
+        `;
+      }).join('')}
+    </div>
+  ` : '';
+
+  return `
+    <div class="dr-3d-panel ${compact ? 'is-compact' : ''}">
+      <div class="dr-3d-head">
+        <div class="dr-3d-head-l">
+          <span class="dr-3d-title">${esc(title)}</span>
+          ${ev.cnt < 5 ? `<span class="dr-3d-partial">已选 ${ev.cnt}/5 人实时预览</span>` : ''}
+          ${rankText ? `<span class="dr-3d-rank mono">${esc(rankText)}</span>` : ''}
+        </div>
+        <div class="dr-3d-total mono" style="--d-c:${dimScoreColor(ev.total)}">
+          <span>综合</span>
+          <strong>${ev.total}</strong>
+          <em>${ev.grade}</em>
+        </div>
+      </div>
+      <div class="dr-3d-grid">
+        ${dims.map(d => {
+          const c = dimScoreColor(d.val);
+          return `
+            <div class="dr-3d-dim">
+              <div class="dr-3d-dim-top">
+                <span class="dr-3d-dim-lbl">${d.label}</span>
+                <strong class="dr-3d-dim-val mono" style="color:${c}">${d.val}</strong>
+              </div>
+              <div class="dr-3d-bar"><div class="dr-3d-bar-fill" style="width:${d.val}%;background:${c}"></div></div>
+              <div class="dr-3d-dim-sub mono">${d.sub}</div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      ${breakdownHtml}
+      ${showRuleToggle ? render3DRulesTableHtml() : ''}
+    </div>
+  `;
 }
 
 let rulesExpanded = false;
@@ -584,7 +840,8 @@ function teamSimStats(team, pool) {
   const avgAdr = picked.length ? picked.reduce((s, p) => s + p.adr, 0) / picked.length : 0;
   const avgKast = picked.length ? picked.reduce((s, p) => s + p.kast, 0) / picked.length : 0;
   const spent = DRAFT_S3_RULES.budget - team.budget;
-  return { count: picked.length, sumR, avgR, avgAdr, avgKast, spent, picked };
+  const eval3d = evaluateRoster3D(picked);
+  return { count: picked.length, sumR, avgR, avgAdr, avgKast, spent, picked, eval3d };
 }
 
 function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
@@ -745,6 +1002,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                   `;
                 }).join('')}
               </div>
+              ${render3DPanelHtml(uSt.eval3d, { title: '当前三维度评估', compact: true, showBreakdown: true })}
             </div>
           </div>
         ` : ''}
@@ -827,7 +1085,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
             <div class="dr-auction-stage-grid">
               <div class="dr-auction-card-col">
                 ${renderFinalProCardHtml(p, getCardCfg(p.id), { compact: true })}
-                <button type="button" class="btn sm dr-card-inspect-btn" data-inspect-card="${esc(p.id)}">🔍 查看高清最终版球员卡 / 下载 PNG</button>
+                <button type="button" class="btn sm dr-card-inspect-btn" data-inspect-card="${esc(p.id)}">🔍 查看高清最终版队员卡 / 下载 PNG</button>
               </div>
               <div class="dr-auction-controls">
                 <div class="dr-bid-board">
@@ -893,7 +1151,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
 
             ${upcomingPills.length ? `
               <div class="dr-deck-preview">
-                <div class="dr-deck-lbl">后续待拍 S 档（${upcomingPills.length} 人 · 点击可提前查看最终版球员卡）</div>
+                <div class="dr-deck-lbl">后续待拍 S 档（${upcomingPills.length} 人 · 点击可提前查看最终版队员卡）</div>
                 <div class="dr-deck-chips">
                   ${upcomingPills.map(up => `<button type="button" class="dr-deck-chip is-clickable" data-inspect-card="${esc(up.id)}" title="${esc(cardTooltipText(up))}">${esc(up.displayName)} <em class="mono">${up.rating.toFixed(2)}</em></button>`).join('')}
                 </div>
@@ -1025,7 +1283,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
               <div class="dr-auction-card-col">
                 ${renderFinalProCardHtml(p, getCardCfg(p.id), { compact: true })}
                 ${p.subNote ? `<div class="txt-muted" style="font-size:11.5px;margin-top:4px">注：${esc(p.subNote)}</div>` : ''}
-                <button type="button" class="btn sm dr-card-inspect-btn" data-inspect-card="${esc(p.id)}">🔍 查看高清最终版球员卡 / 下载 PNG</button>
+                <button type="button" class="btn sm dr-card-inspect-btn" data-inspect-card="${esc(p.id)}">🔍 查看高清最终版队员卡 / 下载 PNG</button>
               </div>
               <div class="dr-auction-controls">
                 ${userDone ? `
@@ -1074,7 +1332,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
 
             ${upcomingPills.length ? `
               <div class="dr-deck-preview">
-                <div class="dr-deck-lbl">后续待拍 ${stage} 档（${upcomingPills.length} 人 · 点击可提前查看最终版球员卡）</div>
+                <div class="dr-deck-lbl">后续待拍 ${stage} 档（${upcomingPills.length} 人 · 点击可提前查看最终版队员卡）</div>
                 <div class="dr-deck-chips">
                   ${upcomingPills.map(up => `<button type="button" class="dr-deck-chip is-clickable" data-inspect-card="${esc(up.id)}" title="${esc(cardTooltipText(up))}">${esc(up.displayName)} <em class="mono">${up.rating.toFixed(2)}</em></button>`).join('')}
                 </div>
@@ -1197,8 +1455,18 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
     const rows = sim.teams.map(t => ({ team: t, stats: teamSimStats(t, pool) }));
     const byPower = rows.slice().sort((a, b) => (b.stats.avgR - a.stats.avgR) || (b.stats.avgAdr - a.stats.avgAdr));
     const powerRank = new Map(byPower.map((r, i) => [r.team.id, i + 1]));
+    const by3d = rows.slice().sort((a, b) =>
+      ((b.stats.eval3d?.total || 0) - (a.stats.eval3d?.total || 0))
+      || ((b.stats.eval3d?.paper || 0) - (a.stats.eval3d?.paper || 0))
+      || (b.stats.avgR - a.stats.avgR)
+    );
+    const rank3dMap = new Map(by3d.map((r, i) => [r.team.id, i + 1]));
 
     const sortedRows = rows.slice().sort((a, b) => {
+      if (resultSortKey === 'total3d') return ((b.stats.eval3d?.total || 0) - (a.stats.eval3d?.total || 0)) || (b.stats.avgR - a.stats.avgR);
+      if (resultSortKey === 'paper') return ((b.stats.eval3d?.paper || 0) - (a.stats.eval3d?.paper || 0)) || ((b.stats.eval3d?.total || 0) - (a.stats.eval3d?.total || 0));
+      if (resultSortKey === 'clutch') return ((b.stats.eval3d?.clutch || 0) - (a.stats.eval3d?.clutch || 0)) || ((b.stats.eval3d?.total || 0) - (a.stats.eval3d?.total || 0));
+      if (resultSortKey === 'locker') return ((b.stats.eval3d?.locker || 0) - (a.stats.eval3d?.locker || 0)) || ((b.stats.eval3d?.total || 0) - (a.stats.eval3d?.total || 0));
       if (resultSortKey === 'budget') return b.team.budget - a.team.budget;
       if (resultSortKey === 'spent') return b.stats.spent - a.stats.spent;
       return (b.stats.avgR - a.stats.avgR) || (b.stats.avgAdr - a.stats.avgAdr);
@@ -1208,7 +1476,9 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
     const uRealTeam = uRow ? s3Db.teamById.get(uRow.team.id) : null;
     const uRealPlayers = uRealTeam ? TIERS.map(t => pool.recapByTeamTier[uRealTeam.id]?.[t]).filter(Boolean) : [];
     const uRealAvg = uRealPlayers.length ? uRealPlayers.reduce((s, p) => s + p.rating, 0) / uRealPlayers.length : 0;
+    const uRealEval = uRealPlayers.length ? evaluateRoster3D(uRealPlayers) : null;
     const uRank = uRow ? powerRank.get(uRow.team.id) : null;
+    const u3dRank = uRow ? rank3dMap.get(uRow.team.id) : null;
     const grade = uRank <= 2 ? 'S+' : (uRank <= 4 ? 'S' : (uRank <= 7 ? 'A' : 'B'));
 
     mount.innerHTML = `
@@ -1230,13 +1500,14 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                     <span class="dr-you-tag">你的模拟阵容</span>
                     <strong style="font-size:15px;margin-left:6px">${esc(uRow.team.captain)} · ${esc(uRow.team.name)}</strong>
                   </div>
-                  <span class="dr-grade-badge">评级 ${grade} · 第 #${uRank}/12</span>
+                  <span class="dr-grade-badge">Rating #${uRank}/12 · 三维 #${u3dRank}/12 (${grade})</span>
                 </div>
                 <div class="dr-cmp-kpis">
                   <div><span>总 Rating</span><strong class="mono">${uRow.stats.sumR.toFixed(2)}</strong></div>
                   <div><span>队均 Rating</span>${ratingBadge(uRow.stats.avgR)}</div>
                   <div><span>总花费 / 余额</span><strong class="mono">${fmtCoins(uRow.stats.spent)} / 余 ${fmtCoins(uRow.team.budget)}</strong></div>
                 </div>
+                ${render3DPanelHtml(uRow.stats.eval3d, { title: '模拟阵容三维度评分', compact: true, showBreakdown: true })}
                 <div class="dr-cmp-roster">
                   ${TIERS.map(t => {
                     const p = pool.byId.get(uRow.team.picks[t]);
@@ -1271,6 +1542,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                   <div><span>队均 Rating</span>${ratingBadge(uRealAvg)}</div>
                   <div><span>模拟 vs 真实</span><strong class="mono ${uRow.stats.avgR >= uRealAvg ? 'txt-good' : 'txt-bad'}">${uRow.stats.avgR >= uRealAvg ? '+' : ''}${(uRow.stats.avgR - uRealAvg).toFixed(2)}</strong></div>
                 </div>
+                ${render3DPanelHtml(uRealEval, { title: '真实阵容三维度评分', compact: true, showBreakdown: true })}
                 <div class="dr-cmp-roster">
                   ${TIERS.map(t => {
                     const p = pool.recapByTeamTier[uRealTeam.id][t];
@@ -1300,6 +1572,10 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
           <h3>全部 12 支模拟战队 5 档成队总览</h3>
           <div class="seg" id="drResSortSeg">
             <button type="button" class="${resultSortKey === 'avgR' ? 'is-active' : ''}" data-rsort="avgR">按队均 Rating</button>
+            <button type="button" class="${resultSortKey === 'total3d' ? 'is-active' : ''}" data-rsort="total3d">按综合三维</button>
+            <button type="button" class="${resultSortKey === 'paper' ? 'is-active' : ''}" data-rsort="paper">按纸面数值</button>
+            <button type="button" class="${resultSortKey === 'clutch' ? 'is-active' : ''}" data-rsort="clutch">按临场发挥</button>
+            <button type="button" class="${resultSortKey === 'locker' ? 'is-active' : ''}" data-rsort="locker">按更衣室氛围</button>
             <button type="button" class="${resultSortKey === 'spent' ? 'is-active' : ''}" data-rsort="spent">按总花费</button>
             <button type="button" class="${resultSortKey === 'budget' ? 'is-active' : ''}" data-rsort="budget">按剩余预算</button>
           </div>
@@ -1317,12 +1593,13 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                 <th>D 档（顺选）</th>
                 <th class="num">花费 / 余</th>
                 <th class="num">队均 Rating</th>
+                <th class="num">三维评分（纸/临/氛 · 综）</th>
               </tr>
             </thead>
             <tbody>
-              ${sortedRows.map(({ team, stats }) => `
+              ${sortedRows.map(({ team, stats }, idx) => `
                 <tr class="${team.isUser ? 'dr-row-user' : ''}">
-                  <td class="rank-cell">${rankHtml(powerRank.get(team.id))}</td>
+                  <td class="rank-cell">${rankHtml(idx + 1)}</td>
                   <td>
                     <strong>${esc(team.captain)}</strong> ${team.isUser ? '<span class="dr-you-tag">你</span>' : ''}
                     <div class="txt-muted" style="font-size:12px">${esc(team.name)}</div>
@@ -1341,10 +1618,14 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                   }).join('')}
                   <td class="num mono"><span class="txt-strong">${fmtCoins(stats.spent)}</span><div class="txt-muted" style="font-size:11.5px">余 ${fmtCoins(team.budget)}</div></td>
                   <td class="num">${ratingBadge(stats.avgR)}<div class="txt-muted mono" style="font-size:11.5px">总 ${stats.sumR.toFixed(2)}</div></td>
+                  <td class="num">${render3DInlineHtml(stats.eval3d)}</td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
+        </div>
+        <div class="card-b" style="padding-top:8px;padding-bottom:10px;border-top:1px solid var(--border-light)">
+          ${render3DRulesTableHtml()}
         </div>
       </div>
     `;
@@ -1370,16 +1651,18 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
     mount.querySelector('#drCopySummaryBtn')?.addEventListener('click', async e => {
       const btnEl = e.currentTarget;
       const target = uRow || byPower[0];
+      const ev = target.stats.eval3d;
       const lines = [
         `【MJTV 鱼姚妹JOR S3 模拟选人战报】`,
-        `队长：${target.team.captain}（${target.team.name}） | 模拟战力第 #${powerRank.get(target.team.id)}/12`,
+        `队长：${target.team.captain}（${target.team.name}） | Rating 战力 #${powerRank.get(target.team.id)}/12 | 综合三维 #${rank3dMap.get(target.team.id)}/12`,
         ...TIERS.map(t => {
           const p = pool.byId.get(target.team.picks[t]);
           const c = target.team.costs[t];
           return `${t}档：${p.displayName}（Rating ${p.rating.toFixed(2)} · ${c > 0 ? c + '币' : '免费顺选'}）`;
         }),
         `总花费：${target.stats.spent} / 5,000 币 | 阵容总 Rating：${target.stats.sumR.toFixed(2)}（队均 ${target.stats.avgR.toFixed(2)}）`,
-      ].join('\n');
+        ev ? `三维评分：综合 ${ev.total}（${ev.grade}） · 纸面数值 ${ev.paper} / 临场发挥 ${ev.clutch} / 更衣室氛围 ${ev.locker}` : '',
+      ].filter(Boolean).join('\n');
       try {
         await navigator.clipboard.writeText(lines);
         if (btnEl) {
@@ -1456,7 +1739,8 @@ function renderBuilderTab(mount, s3Db, pool) {
   const realTeamAvgs = s3Db.teams.map(t => {
     const ps = TIERS.map(k => pool.recapByTeamTier[t.id]?.[k]).filter(Boolean);
     const avg = ps.length ? ps.reduce((s, p) => s + p.rating, 0) / ps.length : 0;
-    return { id: t.id, name: t.name, captain: t.captain, avg };
+    const eval3d = evaluateRoster3D(ps);
+    return { id: t.id, name: t.name, captain: t.captain, avg, eval3d };
   }).sort((a, b) => b.avg - a.avg);
 
   function computeRosterMetrics() {
@@ -1477,9 +1761,11 @@ function renderBuilderTab(mount, s3Db, pool) {
     const totalCost = filled.reduce((s, x) => s + (x.player ? Number(x.price || 0) : 0), 0);
     const remaining = DRAFT_S3_RULES.budget - totalCost;
     const simRank = cnt ? realTeamAvgs.filter(t => t.avg > avgR).length + 1 : null;
+    const eval3d = evaluateRoster3D(players);
+    const rank3d = eval3d ? realTeamAvgs.filter(t => (t.eval3d?.total || 0) > eval3d.total).length + 1 : null;
     const roles = {};
     players.forEach(p => { roles[p.role.label] = (roles[p.role.label] || 0) + 1; });
-    return { filled, players, cnt, sumR, avgR, avgAdr, avgKast, sumFk, avgUd, avgT, avgCt, totalCost, remaining, simRank, roles };
+    return { filled, players, cnt, sumR, avgR, avgAdr, avgKast, sumFk, avgUd, avgT, avgCt, totalCost, remaining, simRank, eval3d, rank3d, roles };
   }
 
   function addPlayerToRoster(pid) {
@@ -1552,7 +1838,7 @@ function renderBuilderTab(mount, s3Db, pool) {
             <button type="button" class="btn sm" id="drClearBuildBtn" style="margin-left:auto">清空阵容</button>
           </div>
 
-          <!-- 5 人阵容卡槽（最终版球员卡风格） -->
+          <!-- 5 人阵容卡槽（最终版队员卡风格） -->
           <div class="dr-builder-slots">
             ${m.filled.map((sl, idx) => {
               const p = sl.player;
@@ -1584,7 +1870,7 @@ function renderBuilderTab(mount, s3Db, pool) {
                     </div>
                   ` : `
                     <div class="dr-bslot-empty">
-                      <div class="txt-muted" style="font-size:12.5px">点击下方${st.mode === 'standard' ? ` ${slotTier} 档` : ''}最终版球员卡填入</div>
+                      <div class="txt-muted" style="font-size:12.5px">点击下方${st.mode === 'standard' ? ` ${slotTier} 档` : ''}最终版队员卡填入</div>
                       ${st.mode === 'standard' ? `<button type="button" class="btn sm" data-focus-tier="${slotTier}" style="margin-top:6px">筛选 ${slotTier} 档</button>` : ''}
                     </div>
                   `}
@@ -1617,6 +1903,14 @@ function renderBuilderTab(mount, s3Db, pool) {
             </div>
           </div>
 
+          <!-- 实时三维度战力评估（纸面数值 / 临场发挥 / 更衣室氛围） -->
+          ${render3DPanelHtml(m.eval3d, {
+            title: '阵容三维度战力评估（纸面数值 · 临场发挥 · 更衣室氛围）',
+            showBreakdown: true,
+            showRuleToggle: true,
+            rankText: m.rank3d ? `代入 S3 综合三维 #${m.rank3d} / 13` : '',
+          })}
+
           ${m.cnt ? `
             <div class="dr-role-bar">
               <span class="txt-sec" style="font-size:12.5px">位置构成：</span>
@@ -1632,31 +1926,35 @@ function renderBuilderTab(mount, s3Db, pool) {
           <div class="card-h"><h3>已保存方案对比（${st.savedBuilds.length}/6）</h3><span class="card-h-sub">本地浏览器保存 · 点击可快速载入或删除</span></div>
           <div class="card-b flush tbl-wrap">
             <table class="dt">
-              <thead><tr><th>方案名称</th><th>5 人阵容</th><th class="num">总花费</th><th class="num">总 Rating</th><th class="num">队均 Rating</th><th class="num">操作</th></tr></thead>
+              <thead><tr><th>方案名称</th><th>5 人阵容</th><th class="num">总花费</th><th class="num">队均 Rating</th><th class="num">三维评分（纸/临/氛 · 综）</th><th class="num">操作</th></tr></thead>
               <tbody>
-                ${st.savedBuilds.map((b, i) => `
+                ${st.savedBuilds.map((b, i) => {
+                  const bPlayers = (b.slots || []).map(sl => (sl.playerId ? pool.byId.get(sl.playerId) : null)).filter(Boolean);
+                  const bEval = evaluateRoster3D(bPlayers);
+                  return `
                   <tr>
                     <td><strong>${esc(b.label)}</strong></td>
                     <td class="txt-sec" style="font-size:12.5px">${b.names.map(n => esc(n)).join(' · ')}</td>
                     <td class="num mono ${b.totalCost > 5000 ? 'txt-bad' : ''}">${fmtCoins(b.totalCost)}</td>
-                    <td class="num mono"><strong>${b.sumR.toFixed(2)}</strong></td>
-                    <td class="num">${ratingBadge(b.avgR)}</td>
+                    <td class="num">${ratingBadge(b.avgR)}<div class="txt-muted mono" style="font-size:11px">总 ${b.sumR.toFixed(2)}</div></td>
+                    <td class="num">${render3DInlineHtml(bEval)}</td>
                     <td class="num">
                       <button type="button" class="btn sm" data-load-saved="${i}">载入</button>
                       <button type="button" class="btn sm" data-del-saved="${i}">删</button>
                     </td>
                   </tr>
-                `).join('')}
+                `;
+                }).join('')}
               </tbody>
             </table>
           </div>
         </div>
       ` : ''}
 
-      <!-- 60 人最终版球员卡挑选池 -->
+      <!-- 60 人最终版队员卡挑选池 -->
       <div class="box" style="margin-top:10px">
         <div class="card-h">
-          <h3>60 人最终版球员卡挑选池（${poolRows.length}/60 · 点击加入阵容或查看高清卡）</h3>
+          <h3>60 人最终版队员卡挑选池（${poolRows.length}/60 · 点击加入阵容或查看高清卡）</h3>
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <div class="seg" id="drPoolTierSeg">
               <button type="button" class="${filterTier === 'ALL' ? 'is-active' : ''}" data-ftier="ALL">全部 (60)</button>
@@ -1826,6 +2124,7 @@ function renderBuilderTab(mount, s3Db, pool) {
 
 function renderRecapTab(mount, s3Db, pool) {
   let sortBy = 'official';
+  let dimBoardSort = 'total';
 
   const teamRecaps = s3Db.teams.map(tm => {
     const byT = pool.recapByTeamTier[tm.id] || {};
@@ -1834,20 +2133,37 @@ function renderRecapTab(mount, s3Db, pool) {
     const avgSA = (byT.S && byT.A) ? (byT.S.rating + byT.A.rating) / 2 : 0;
     const avgBCD = (byT.B && byT.C && byT.D) ? (byT.B.rating + byT.C.rating + byT.D.rating) / 3 : 0;
     const avgTierRank = ps.length ? ps.reduce((s, p) => s + p.tierRank, 0) / ps.length : 6.5;
-    return { team: tm, byT, avgAll, avgSA, avgBCD, avgTierRank };
+    const eval3d = evaluateRoster3D(ps);
+    return { team: tm, byT, avgAll, avgSA, avgBCD, avgTierRank, eval3d };
   });
 
   const bestSA = teamRecaps.slice().sort((a, b) => b.avgSA - a.avgSA).slice(0, 3);
   const bestBCD = teamRecaps.slice().sort((a, b) => b.avgBCD - a.avgBCD).slice(0, 3);
   const breakouts = pool.recapAll.filter(p => p.crossTier).sort((a, b) => b.vsTierAvg - a.vsTierAvg);
 
+  const top3dTotal = teamRecaps.slice().sort((a, b) => (b.eval3d.total - a.eval3d.total) || (b.eval3d.paper - a.eval3d.paper))[0];
+  const top3dPaper = teamRecaps.slice().sort((a, b) => (b.eval3d.paper - a.eval3d.paper) || (b.eval3d.total - a.eval3d.total))[0];
+  const top3dClutch = teamRecaps.slice().sort((a, b) => (b.eval3d.clutch - a.eval3d.clutch) || (b.eval3d.total - a.eval3d.total))[0];
+  const top3dLocker = teamRecaps.slice().sort((a, b) => (b.eval3d.locker - a.eval3d.locker) || (b.eval3d.total - a.eval3d.total))[0];
+
   function render() {
     const sorted = teamRecaps.slice().sort((a, b) => {
+      if (sortBy === 'total3d') return (b.eval3d.total - a.eval3d.total) || (b.eval3d.paper - a.eval3d.paper);
+      if (sortBy === 'paper') return (b.eval3d.paper - a.eval3d.paper) || (b.eval3d.total - a.eval3d.total);
+      if (sortBy === 'clutch') return (b.eval3d.clutch - a.eval3d.clutch) || (b.eval3d.total - a.eval3d.total);
+      if (sortBy === 'locker') return (b.eval3d.locker - a.eval3d.locker) || (b.eval3d.total - a.eval3d.total);
       if (sortBy === 'avgAll') return b.avgAll - a.avgAll;
       if (sortBy === 'avgSA') return b.avgSA - a.avgSA;
       if (sortBy === 'avgBCD') return b.avgBCD - a.avgBCD;
       if (sortBy === 'group') return a.team.slot.localeCompare(b.team.slot);
       return (b.team.wins - a.team.wins) || (b.team.rd - a.team.rd) || (b.avgAll - a.avgAll);
+    });
+
+    const sorted3dBoard = teamRecaps.slice().sort((a, b) => {
+      if (dimBoardSort === 'paper') return (b.eval3d.paper - a.eval3d.paper) || (b.eval3d.total - a.eval3d.total);
+      if (dimBoardSort === 'clutch') return (b.eval3d.clutch - a.eval3d.clutch) || (b.eval3d.total - a.eval3d.total);
+      if (dimBoardSort === 'locker') return (b.eval3d.locker - a.eval3d.locker) || (b.eval3d.total - a.eval3d.total);
+      return (b.eval3d.total - a.eval3d.total) || (b.eval3d.paper - a.eval3d.paper);
     });
 
     mount.innerHTML = `
@@ -1901,9 +2217,13 @@ function renderRecapTab(mount, s3Db, pool) {
       <!-- 12 支正赛战队真实 5 档成队矩阵 -->
       <div class="box" style="margin-top:10px">
         <div class="card-h">
-          <h3>12 支正赛战队真实选人结果矩阵（附档位内实战排名）</h3>
+          <h3>12 支正赛战队真实选人结果矩阵（附档位内实战排名 &amp; 三维评分）</h3>
           <div class="seg" id="drRecapSortSeg">
             <button type="button" class="${sortBy === 'official' ? 'is-active' : ''}" data-rcsort="official">按正赛战绩</button>
+            <button type="button" class="${sortBy === 'total3d' ? 'is-active' : ''}" data-rcsort="total3d">按综合三维</button>
+            <button type="button" class="${sortBy === 'paper' ? 'is-active' : ''}" data-rcsort="paper">按纸面数值</button>
+            <button type="button" class="${sortBy === 'clutch' ? 'is-active' : ''}" data-rcsort="clutch">按临场发挥</button>
+            <button type="button" class="${sortBy === 'locker' ? 'is-active' : ''}" data-rcsort="locker">按更衣室氛围</button>
             <button type="button" class="${sortBy === 'avgAll' ? 'is-active' : ''}" data-rcsort="avgAll">按队均 Rating</button>
             <button type="button" class="${sortBy === 'avgSA' ? 'is-active' : ''}" data-rcsort="avgSA">按 S+A 双核</button>
             <button type="button" class="${sortBy === 'avgBCD' ? 'is-active' : ''}" data-rcsort="avgBCD">按 B+C+D 拼图</button>
@@ -1923,7 +2243,7 @@ function renderRecapTab(mount, s3Db, pool) {
                 <th>C 档（暗拍）</th>
                 <th>D 档（顺选）</th>
                 <th class="num">队均 Rating</th>
-                <th class="num">B+C+D 均</th>
+                <th class="num">三维评分（纸/临/氛 · 综）</th>
               </tr>
             </thead>
             <tbody>
@@ -1953,8 +2273,8 @@ function renderRecapTab(mount, s3Db, pool) {
                       </td>
                     `;
                   }).join('')}
-                  <td class="num">${ratingBadge(r.avgAll)}</td>
-                  <td class="num mono"><strong>${r.avgBCD.toFixed(2)}</strong></td>
+                  <td class="num">${ratingBadge(r.avgAll)}<div class="txt-muted mono" style="font-size:11px">下3 ${r.avgBCD.toFixed(2)}</div></td>
+                  <td class="num">${render3DInlineHtml(r.eval3d)}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -1962,6 +2282,114 @@ function renderRecapTab(mount, s3Db, pool) {
         </div>
         <div class="card-b" style="padding-top:8px;padding-bottom:8px;border-top:1px solid var(--border-light);font-size:12.5px;color:var(--text-muted)">
           注：<span class="dr-sub-badge" style="margin-right:4px">替</span>PLMM 原选人大会 B 档「炸毛南书」因不可抗力赛前退赛，由「蓝色短裙」临时替补出战正赛（<a href="#/news/article/roster-2026-12-17-nanshu-laseduanqun" class="inline-link">查看阵容变动公告 →</a>）。每格内 <code>S#1</code> 等标签表示该选手在本档 12 人中的正赛实战 MEI Rating 排名。
+        </div>
+      </div>
+
+      <!-- 12 支正赛战队三维度战力评估专榜 -->
+      <div class="box" style="margin-top:10px">
+        <div class="card-h">
+          <h3>12 支正赛战队三维度评估榜（纸面数值 · 临场发挥 · 更衣室氛围）</h3>
+          <div class="seg" id="drDimBoardSortSeg">
+            <button type="button" class="${dimBoardSort === 'total' ? 'is-active' : ''}" data-dsort="total">综合三维</button>
+            <button type="button" class="${dimBoardSort === 'paper' ? 'is-active' : ''}" data-dsort="paper">纸面数值</button>
+            <button type="button" class="${dimBoardSort === 'clutch' ? 'is-active' : ''}" data-dsort="clutch">临场发挥</button>
+            <button type="button" class="${dimBoardSort === 'locker' ? 'is-active' : ''}" data-dsort="locker">更衣室氛围</button>
+          </div>
+        </div>
+        <div class="card-b">
+          <div class="dr-3d-hl-grid">
+            <div class="dr-3d-hl-card">
+              <div class="dr-3d-hl-lbl">🏆 综合三维榜首</div>
+              <div class="dr-3d-hl-main">
+                <a href="#/team/${encodeURIComponent(top3dTotal.team.id)}" class="inline-link"><strong>${esc(top3dTotal.team.name)}</strong></a>
+                <span class="mono dr-3d-hl-num" style="color:${dimScoreColor(top3dTotal.eval3d.total)}">${top3dTotal.eval3d.total}</span>
+              </div>
+              <div class="txt-muted mono" style="font-size:11.5px">纸 ${top3dTotal.eval3d.paper} · 临 ${top3dTotal.eval3d.clutch} · 氛 ${top3dTotal.eval3d.locker}</div>
+            </div>
+            <div class="dr-3d-hl-card">
+              <div class="dr-3d-hl-lbl">🎯 最强纸面数值</div>
+              <div class="dr-3d-hl-main">
+                <a href="#/team/${encodeURIComponent(top3dPaper.team.id)}" class="inline-link"><strong>${esc(top3dPaper.team.name)}</strong></a>
+                <span class="mono dr-3d-hl-num" style="color:${dimScoreColor(top3dPaper.eval3d.paper)}">${top3dPaper.eval3d.paper}</span>
+              </div>
+              <div class="txt-muted mono" style="font-size:11.5px">队均 Rating ${top3dPaper.avgAll.toFixed(2)} · 特质 ${fmtSigned(top3dPaper.eval3d.dPaper)}</div>
+            </div>
+            <div class="dr-3d-hl-card">
+              <div class="dr-3d-hl-lbl">🧠 最佳临场发挥</div>
+              <div class="dr-3d-hl-main">
+                <a href="#/team/${encodeURIComponent(top3dClutch.team.id)}" class="inline-link"><strong>${esc(top3dClutch.team.name)}</strong></a>
+                <span class="mono dr-3d-hl-num" style="color:${dimScoreColor(top3dClutch.eval3d.clutch)}">${top3dClutch.eval3d.clutch}</span>
+              </div>
+              <div class="txt-muted mono" style="font-size:11.5px">基准 70 · 特质 ${fmtSigned(top3dClutch.eval3d.dClutch)}</div>
+            </div>
+            <div class="dr-3d-hl-card">
+              <div class="dr-3d-hl-lbl">🤝 最佳更衣室氛围</div>
+              <div class="dr-3d-hl-main">
+                <a href="#/team/${encodeURIComponent(top3dLocker.team.id)}" class="inline-link"><strong>${esc(top3dLocker.team.name)}</strong></a>
+                <span class="mono dr-3d-hl-num" style="color:${dimScoreColor(top3dLocker.eval3d.locker)}">${top3dLocker.eval3d.locker}</span>
+              </div>
+              <div class="txt-muted mono" style="font-size:11.5px">基准 72 · 特质 ${fmtSigned(top3dLocker.eval3d.dLocker)}</div>
+            </div>
+          </div>
+
+          <div class="tbl-wrap" style="margin-top:10px">
+            <table class="dt dr-3d-board-tbl">
+              <thead>
+                <tr>
+                  <th class="rank-cell">#</th>
+                  <th>战队 / 正赛战绩</th>
+                  <th>纸面数值</th>
+                  <th>临场发挥</th>
+                  <th>更衣室氛围</th>
+                  <th class="num">综合评分</th>
+                  <th>核心影响特质（悬停查看归属选手）</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${sorted3dBoard.map((r, i) => {
+                  const ev = r.eval3d;
+                  const topTraits = ev.traits.slice(0, 5);
+                  const moreCnt = Math.max(0, ev.traits.length - topTraits.length);
+                  const barCell = (val, delta) => `
+                    <div class="dr-3d-cell-bar">
+                      <div class="dr-3d-cell-bar-top mono">
+                        <strong style="color:${dimScoreColor(val)}">${val}</strong>
+                        <span class="txt-muted">${fmtSigned(delta)}</span>
+                      </div>
+                      <div class="dr-3d-bar"><div class="dr-3d-bar-fill" style="width:${val}%;background:${dimScoreColor(val)}"></div></div>
+                    </div>
+                  `;
+                  return `
+                    <tr>
+                      <td class="rank-cell">${rankHtml(i + 1)}</td>
+                      <td>
+                        <a href="#/team/${encodeURIComponent(r.team.id)}" style="font-weight:700;color:var(--text-strong)">${esc(r.team.name)}</a>
+                        <div class="txt-muted mono" style="font-size:11.5px">${esc(r.team.captain)} · ${r.team.wins}-${r.team.losses}</div>
+                      </td>
+                      <td>${barCell(ev.paper, ev.dPaper)}</td>
+                      <td>${barCell(ev.clutch, ev.dClutch)}</td>
+                      <td>${barCell(ev.locker, ev.dLocker)}</td>
+                      <td class="num">
+                        <span class="dr-3d-tot-pill is-lg mono" style="--d-c:${dimScoreColor(ev.total)}">${ev.total} <em>${ev.grade}</em></span>
+                      </td>
+                      <td>
+                        <div class="dr-3d-traits is-tight">
+                          ${topTraits.map(t => {
+                            const delta = traitDeltaLabel(t.dp, t.dc, t.dl);
+                            const tip = `${t.meta.label}（${t.players.join('、')}）\n${t.meta.desc}\n合计影响：${delta || '无变动'}`;
+                            return `<span class="dr-3d-tr-chip ${t.meta.group === 'risk' ? 'is-risk' : ''}" style="--tr-c:${t.meta.color};--tr-bg:${t.meta.bg};--tr-bd:${t.meta.bd}" title="${esc(tip)}"><strong>${esc(t.meta.label)}${t.count > 1 ? `×${t.count}` : ''}</strong>${delta ? `<em class="mono">${esc(delta)}</em>` : ''}</span>`;
+                          }).join('')}
+                          ${moreCnt > 0 ? `<span class="pc-trait-more" title="${esc(ev.traits.slice(5).map(t => `${t.meta.label}${t.count > 1 ? '×' + t.count : ''}(${t.players.join('、')})`).join(' / '))}">+${moreCnt}</span>` : ''}
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div style="margin-top:10px">${render3DRulesTableHtml()}</div>
         </div>
       </div>
 
@@ -2014,6 +2442,9 @@ function renderRecapTab(mount, s3Db, pool) {
 
     mount.querySelectorAll('#drRecapSortSeg button').forEach(btn => {
       btn.addEventListener('click', () => { sortBy = btn.dataset.rcsort; render(); });
+    });
+    mount.querySelectorAll('#drDimBoardSortSeg button').forEach(btn => {
+      btn.addEventListener('click', () => { dimBoardSort = btn.dataset.dsort; render(); });
     });
 
     bindInspectCardClicks(mount, pool);

@@ -127,6 +127,49 @@ export const PLAYER_TRAITS = [
 export const PLAYER_TRAIT_MAP = Object.fromEntries(PLAYER_TRAITS.map(t => [t.id, t]));
 
 /**
+ * 队伍三维度评分基准与 22 项特质加减分矩阵
+ * 维度：纸面数值 (paper) · 临场发挥 (clutch) · 更衣室氛围 (locker)
+ * 综合评分 = 纸面 × 45% + 临场 × 35% + 更衣室 × 20%（每项限制在 15–100 分）
+ */
+export const TEAM_DIM_BASE = Object.freeze({
+  paper: 66,
+  paperScale: 75,
+  clutch: 70,
+  locker: 72,
+  min: 15,
+  max: 100,
+  weights: Object.freeze({ paper: 0.45, clutch: 0.35, locker: 0.20 }),
+});
+
+export const TRAIT_TEAM_SCORES = Object.freeze({
+  // 团队与心态性格（正向）
+  diligent:      Object.freeze({ paper:  1, clutch:  2, locker:   4 }),
+  glue:          Object.freeze({ paper:  0, clutch:  2, locker:  10 }),
+  big_heart:     Object.freeze({ paper:  1, clutch:  6, locker:   2 }),
+  loyal:         Object.freeze({ paper:  0, clutch:  2, locker:   5 }),
+  resilient:     Object.freeze({ paper:  1, clutch:  6, locker:   4 }),
+  // 战术风格与武器专精
+  midround:      Object.freeze({ paper:  2, clutch:  9, locker:   3 }),
+  clutch:        Object.freeze({ paper:  1, clutch:  5, locker:   1 }),
+  aggressive:    Object.freeze({ paper:  2, clutch:  1, locker:   0 }),
+  passive:       Object.freeze({ paper:  0, clutch:  2, locker:   1 }),
+  awp:           Object.freeze({ paper:  3, clutch:  1, locker:   0 }),
+  rifle:         Object.freeze({ paper:  1, clutch:  0, locker:   0 }),
+  smg:           Object.freeze({ paper:  1, clutch:  1, locker:   0 }),
+  pistol:        Object.freeze({ paper:  1, clutch:  1, locker:   0 }),
+  shotgun:       Object.freeze({ paper:  1, clutch:  1, locker:   0 }),
+  // 情绪与风险特质
+  impatient:     Object.freeze({ paper:  0, clutch: -4, locker:  -3 }),
+  arrogant:      Object.freeze({ paper:  1, clutch: -3, locker:  -5 }),
+  choker:        Object.freeze({ paper:  0, clutch: -5, locker:  -2 }),
+  fragile:       Object.freeze({ paper:  2, clutch: -3, locker:  -2 }),
+  toxic:         Object.freeze({ paper:  0, clutch: -2, locker: -10 }),
+  lax:           Object.freeze({ paper: -2, clutch: -4, locker:  -5 }),
+  counter_helix: Object.freeze({ paper:  0, clutch: -3, locker:  -8 }),
+  quirky_mind:   Object.freeze({ paper:  0, clutch: -4, locker:  -2 }),
+});
+
+/**
  * 官方最终版队员卡加密固化载荷（全部 61 人已定稿锁定，全站只读不可修改，需输入正确访问密码实时解密）
  */
 export const PLAYER_CARDS_LOCKED_FINAL = true;
