@@ -4784,6 +4784,29 @@ body.theme-day .dr-3d-tr-chip em {
 }
 
 /* 表格内紧凑三维胶囊 */
+.dr-matrix-tbl tr.dr-matrix-main-row > td {
+  border-bottom: none;
+  padding-bottom: 6px;
+}
+.dr-matrix-tbl tr.dr-matrix-3d-row > td {
+  padding: 0 10px 10px !important;
+  border-top: none;
+  border-bottom: 2px solid var(--border);
+  background: transparent !important;
+}
+.dr-matrix-tbl tr.dr-matrix-3d-row:hover > td {
+  background: transparent !important;
+}
+.dr-matrix-tbl tr.dr-matrix-3d-row .dr-3d-panel {
+  margin-top: 0;
+}
+.dr-matrix-tbl tr.dr-matrix-3d-row .dr-3d-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.dr-matrix-tbl tr.dr-row-user.dr-matrix-3d-row > td {
+  background: rgba(92, 166, 235, 0.06) !important;
+}
+
 .dr-3d-inline {
   display: inline-flex;
   align-items: center;

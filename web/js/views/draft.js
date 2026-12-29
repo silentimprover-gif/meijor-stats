@@ -1598,7 +1598,7 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
             </thead>
             <tbody>
               ${sortedRows.map(({ team, stats }, idx) => `
-                <tr class="${team.isUser ? 'dr-row-user' : ''}">
+                <tr class="dr-matrix-main-row ${team.isUser ? 'dr-row-user' : ''}">
                   <td class="rank-cell">${rankHtml(idx + 1)}</td>
                   <td>
                     <strong>${esc(team.captain)}</strong> ${team.isUser ? '<span class="dr-you-tag">你</span>' : ''}
@@ -1619,6 +1619,15 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
                   <td class="num mono"><span class="txt-strong">${fmtCoins(stats.spent)}</span><div class="txt-muted" style="font-size:11.5px">余 ${fmtCoins(team.budget)}</div></td>
                   <td class="num">${ratingBadge(stats.avgR)}<div class="txt-muted mono" style="font-size:11.5px">总 ${stats.sumR.toFixed(2)}</div></td>
                   <td class="num">${render3DInlineHtml(stats.eval3d)}</td>
+                </tr>
+                <tr class="dr-matrix-3d-row ${team.isUser ? 'dr-row-user' : ''}">
+                  <td colspan="10">
+                    ${render3DPanelHtml(stats.eval3d, {
+                      title: '阵容三维度战力评估（纸面数值 · 临场发挥 · 更衣室氛围）',
+                      showBreakdown: true,
+                      rankText: `模拟综合三维 #${rank3dMap.get(team.id)} / 12`,
+                    })}
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
@@ -2141,7 +2150,9 @@ function renderRecapTab(mount, s3Db, pool) {
   const bestBCD = teamRecaps.slice().sort((a, b) => b.avgBCD - a.avgBCD).slice(0, 3);
   const breakouts = pool.recapAll.filter(p => p.crossTier).sort((a, b) => b.vsTierAvg - a.vsTierAvg);
 
-  const top3dTotal = teamRecaps.slice().sort((a, b) => (b.eval3d.total - a.eval3d.total) || (b.eval3d.paper - a.eval3d.paper))[0];
+  const by3dTotal = teamRecaps.slice().sort((a, b) => (b.eval3d.total - a.eval3d.total) || (b.eval3d.paper - a.eval3d.paper));
+  const rank3dMap = new Map(by3dTotal.map((r, i) => [r.team.id, i + 1]));
+  const top3dTotal = by3dTotal[0];
   const top3dPaper = teamRecaps.slice().sort((a, b) => (b.eval3d.paper - a.eval3d.paper) || (b.eval3d.total - a.eval3d.total))[0];
   const top3dClutch = teamRecaps.slice().sort((a, b) => (b.eval3d.clutch - a.eval3d.clutch) || (b.eval3d.total - a.eval3d.total))[0];
   const top3dLocker = teamRecaps.slice().sort((a, b) => (b.eval3d.locker - a.eval3d.locker) || (b.eval3d.total - a.eval3d.total))[0];
@@ -2248,7 +2259,7 @@ function renderRecapTab(mount, s3Db, pool) {
             </thead>
             <tbody>
               ${sorted.map((r, i) => `
-                <tr>
+                <tr class="dr-matrix-main-row">
                   <td class="rank-cell">${rankHtml(i + 1)}</td>
                   <td>
                     <a href="#/team/${encodeURIComponent(r.team.id)}" style="font-weight:700;color:var(--text-strong)">${esc(r.team.name)}</a>
@@ -2275,6 +2286,15 @@ function renderRecapTab(mount, s3Db, pool) {
                   }).join('')}
                   <td class="num">${ratingBadge(r.avgAll)}<div class="txt-muted mono" style="font-size:11px">下3 ${r.avgBCD.toFixed(2)}</div></td>
                   <td class="num">${render3DInlineHtml(r.eval3d)}</td>
+                </tr>
+                <tr class="dr-matrix-3d-row">
+                  <td colspan="10">
+                    ${render3DPanelHtml(r.eval3d, {
+                      title: '阵容三维度战力评估（纸面数值 · 临场发挥 · 更衣室氛围）',
+                      showBreakdown: true,
+                      rankText: `S3 综合三维 #${rank3dMap.get(r.team.id)} / 12`,
+                    })}
+                  </td>
                 </tr>
               `).join('')}
             </tbody>
