@@ -18,7 +18,7 @@ import {
   renderPlayerCardsTab, unlockCardsWithDynamicCode, purgeCardsLegacyStorage,
   renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=25';
+} from './playerCards.js?v=26';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -2610,7 +2610,7 @@ function renderTiersTab(mount, s3Db, pool) {
  *  WHOLE-HUB PASSWORD LOCK GATE: 整个「模拟选人」大板块严格访问加密（永不记忆免密）
  * ============================================================================ */
 
-let draftUnlockedCards = null; // 仅驻留内存；离开 #/draft 或刷新页面时立即清空（切屏不锁屏）
+let draftUnlockedCards = null; // 仅驻留内存；站内切换其他板块保持解锁，刷新/关闭页面或手动点击锁定时立即清空
 let activeDraftCtx = null;
 let draftGuardsBound = false;
 
@@ -2630,10 +2630,11 @@ function lockDraftHub({ rerender = false } = {}) {
 function ensureDraftGuards() {
   if (draftGuardsBound || typeof window === 'undefined' || typeof document === 'undefined') return;
   draftGuardsBound = true;
+  // 站内切往其他板块时仅关闭弹窗，不清空解锁态（返回模拟选人无需重新输入密码）
   window.addEventListener('hashchange', () => {
     if (!isDraftHash()) {
       activeDraftCtx = null;
-      lockDraftHub({ rerender: false });
+      closeFinalPlayerCardModal();
     }
   });
   window.addEventListener('pagehide', () => {
@@ -2669,7 +2670,7 @@ function renderDraftLockGate(root, db, subTab) {
           <button type="submit" class="btn primary pc-lock-submit" id="drLockSubmitBtn">🔓 验证动态密码并进入模拟选人</button>
         </form>
         <div class="pc-lock-foot">
-          <span class="txt-muted">云端动态口令校验 · 刷新或离开板块自动上锁</span>
+          <span class="txt-muted">云端动态口令校验 · 站内切换板块保持解锁 · 刷新或关闭页面自动上锁</span>
           <a href="#/" class="inline-link">← 返回赛事首页</a>
         </div>
       </div>

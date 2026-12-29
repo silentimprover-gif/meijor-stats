@@ -845,19 +845,17 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
     }
   }
 
-  // 若独立调用（未由外层模拟选人总闸托管），启用本组件级自动锁屏守卫（切屏不锁屏）
+  // 若独立调用（未由外层模拟选人总闸托管），仅在刷新/关闭页面时自动锁屏（站内切板块与切屏不锁屏）
   if (typeof onLockNow !== 'function') {
-    const onRouteOrPageLeave = () => {
+    const onPageLeave = () => {
       lockNow({ rerender: false });
       cleanupGuards();
     };
     const cleanupGuards = () => {
-      window.removeEventListener('hashchange', onRouteOrPageLeave);
-      window.removeEventListener('pagehide', onRouteOrPageLeave);
+      window.removeEventListener('pagehide', onPageLeave);
       if (activeGuardCleanup === cleanupGuards) activeGuardCleanup = null;
     };
-    window.addEventListener('hashchange', onRouteOrPageLeave);
-    window.addEventListener('pagehide', onRouteOrPageLeave);
+    window.addEventListener('pagehide', onPageLeave);
     activeGuardCleanup = cleanupGuards;
   }
 
@@ -1239,7 +1237,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
             <button type="submit" class="btn primary pc-lock-submit" id="pcLockSubmitBtn">🔓 验证动态密码并查看队员卡</button>
           </form>
           <div class="pc-lock-foot">
-            <span class="txt-muted">云端动态校验 · 不保留登录态 · 离开即自动上锁</span>
+            <span class="txt-muted">云端动态校验 · 站内切换保持解锁 · 刷新或关闭页面自动上锁</span>
             <a href="#/draft" class="inline-link">← 返回模拟选人大会</a>
           </div>
         </div>
