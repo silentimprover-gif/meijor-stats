@@ -16,9 +16,9 @@ import {
 } from '../data/draftS3.js?v=21';
 import {
   renderPlayerCardsTab, unlockCardsWithDynamicCode, purgeCardsLegacyStorage,
-  renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
+  renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml, renderGroupedTraitsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=26';
+} from './playerCards.js?v=27';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -1859,7 +1859,7 @@ function renderBuilderTab(mount, s3Db, pool) {
                       <span class="dr-bslot-name">${esc(p.displayName)}</span>
                       <div class="dr-bslot-sub">${esc(p.role.label)} · ${esc(p.teamName)}${p.statsSource ? ` · ${esc(p.statsSource)}` : ''}</div>
                       <div class="dr-bslot-rt">${ratingBadge(p.rating)} <span class="mono dr-bslot-adr">ADR ${p.adr.toFixed(0)}</span></div>
-                      ${cfg.traits.length ? `<div class="dr-bslot-traits">${renderTraitPillsHtml(cfg.traits, { compact: true })}</div>` : ''}
+                      ${renderGroupedTraitsHtml(cfg.traits, { compact: true, showEmpty: true })}
                       ${cfg.note ? `<div class="dr-bslot-note" title="${esc(cfg.note)}">“${esc(cfg.note)}”</div>` : ''}
                     </div>
                     <div class="dr-bslot-price">

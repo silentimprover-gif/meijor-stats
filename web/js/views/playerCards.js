@@ -242,6 +242,13 @@ export function traitPillHtml(traitId, { compact = false } = {}) {
   return `<span class="pc-trait-pill ${compact ? 'is-compact' : ''} is-${t.group}" style="--tr-c:${t.color};--tr-bg:${t.bg};--tr-bd:${t.bd}" title="${esc(t.desc)}">${esc(t.label)}</span>`;
 }
 
+const TRAIT_GROUP_META = [
+  { id: 'mindset', shortLabel: '团队心态', color: '#34d399' },
+  { id: 'skill',   shortLabel: '战术专精', color: '#60a5fa' },
+  { id: 'risk',    shortLabel: '情绪风险', color: '#f87171' },
+];
+const TRAIT_ORDER_MAP = Object.fromEntries(PLAYER_TRAITS.map((t, i) => [t.id, i]));
+
 export function renderTraitPillsHtml(traits, { compact = true, max = 0 } = {}) {
   const list = Array.isArray(traits) ? traits.filter(id => PLAYER_TRAIT_MAP[id]) : [];
   if (!list.length) return '';
@@ -249,6 +256,49 @@ export function renderTraitPillsHtml(traits, { compact = true, max = 0 } = {}) {
   const rest = max > 0 ? list.length - shown.length : 0;
   return shown.map(id => traitPillHtml(id, { compact })).join('')
     + (rest > 0 ? `<span class="pc-trait-more mono" title="${esc(list.slice(max).map(id => PLAYER_TRAIT_MAP[id]?.label || '').join('、'))}">+${rest}</span>` : '');
+}
+
+export function renderGroupedTraitsHtml(traits, { compact = true, showEmpty = false } = {}) {
+  const list = Array.isArray(traits)
+    ? Array.from(new Set(traits)).filter(id => PLAYER_TRAIT_MAP[id])
+    : [];
+  if (!list.length && !showEmpty) return '';
+
+  const byGrp = { mindset: [], skill: [], risk: [] };
+  for (const id of list) {
+    const g = PLAYER_TRAIT_MAP[id]?.group;
+    if (byGrp[g]) byGrp[g].push(id);
+  }
+  for (const g of Object.keys(byGrp)) {
+    byGrp[g].sort((a, b) => (TRAIT_ORDER_MAP[a] ?? 99) - (TRAIT_ORDER_MAP[b] ?? 99));
+  }
+
+  const sections = TRAIT_GROUP_META
+    .map(gm => {
+      const ids = byGrp[gm.id];
+      if (!ids.length && !showEmpty) return '';
+      if (!ids.length) {
+        return `
+          <div class="pc-trgrp-sec is-empty is-${gm.id}" style="--g-c:${gm.color}">
+            <span class="pc-trgrp-h"><span>${gm.shortLabel}</span></span>
+            <span class="pc-trgrp-empty">无</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="pc-trgrp-sec is-${gm.id}" style="--g-c:${gm.color}">
+          <div class="pc-trgrp-h">
+            <span>${gm.shortLabel}</span>
+            <em class="mono">${ids.length}</em>
+          </div>
+          <div class="pc-trgrp-pills">${ids.map(id => traitPillHtml(id, { compact })).join('')}</div>
+        </div>
+      `;
+    })
+    .filter(Boolean)
+    .join('');
+
+  return sections ? `<div class="pc-trgrp-list">${sections}</div>` : '';
 }
 
 export function renderFinalProCardHtml(p, cfg = EMPTY_FINAL_CFG, { compact = false } = {}) {
@@ -309,9 +359,9 @@ export function renderFinalProCardHtml(p, cfg = EMPTY_FINAL_CFG, { compact = fal
           <span>队员性格与专精</span>
           <span class="mono txt-muted">${traits.length} 项</span>
         </div>
-        <div class="pc-pro-traits-list">
+        <div class="pc-pro-traits-list is-grouped">
           ${traits.length
-            ? traits.map(id => traitPillHtml(id, { compact })).join('')
+            ? renderGroupedTraitsHtml(traits, { compact, showEmpty: false })
             : '<span class="txt-muted" style="font-size:12px">暂无特定性格词条</span>'}
         </div>
         ${c.note ? `<div class="pc-pro-note">“${esc(c.note)}”</div>` : ''}
@@ -353,7 +403,7 @@ export function renderFinalMiniCardHtml(p, cfg = EMPTY_FINAL_CFG, {
         <span>K/D <b>${p.kd.toFixed(2)}</b></span>
         <span>残局 <b>${p.withdrawnS3 ? '—' : p.clutches_won}</b></span>
       </div>
-      ${traits.length ? `<div class="pc-mc-traits">${renderTraitPillsHtml(traits, { compact: true })}</div>` : ''}
+      ${traits.length ? `<div class="pc-mc-traits is-grouped">${renderGroupedTraitsHtml(traits, { compact: true, showEmpty: false })}</div>` : ''}
       ${c.note ? `<div class="pc-mc-note" title="${esc(c.note)}">“${esc(c.note)}”</div>` : ''}
       ${actionHtml ? `<div class="pc-mc-foot">${actionHtml}</div>` : ''}
     </div>
@@ -396,7 +446,7 @@ export function openFinalPlayerCardModal(p, cfg = EMPTY_FINAL_CFG) {
     <div class="box pc-modal-dialog">
       <div class="card-h">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <h3>${esc(p.displayName)} · 最终版球员卡</h3>
+          <h3>${esc(p.displayName)} · 最终版队员卡</h3>
           <span class="pc-locked-badge">✓ 最终版定稿</span>
         </div>
         <button type="button" class="btn sm" id="pcModalCloseBtn" aria-label="关闭弹窗">✕ 关闭</button>

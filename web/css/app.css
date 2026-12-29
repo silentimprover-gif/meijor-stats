@@ -4203,6 +4203,73 @@ body.theme-day .pp-mate-photo {
   margin-top: 6px;
   margin-bottom: 4px;
 }
+
+/* 队员卡内三类特质分组区块（团队心态 / 战术专精 / 情绪风险） */
+.pc-trgrp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-top: 6px;
+  margin-bottom: 5px;
+  text-align: left;
+}
+.pc-pro-traits-list.is-grouped {
+  display: block;
+}
+.pc-pro-traits-list.is-grouped .pc-trgrp-list,
+.pc-mc-traits.is-grouped .pc-trgrp-list {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+.pc-trgrp-sec {
+  padding: 4px 6px 5px;
+  border-radius: 3px;
+  background: var(--bg-box);
+  border: 1px solid var(--border-light);
+  border-left: 2.5px solid var(--g-c, var(--border));
+}
+.dr-bslot.is-final-slot .pc-trgrp-sec,
+.pc-pro-card .pc-trgrp-sec {
+  background: rgba(0, 0, 0, 0.24);
+  border-color: rgba(255, 255, 255, 0.06);
+  border-left-color: var(--g-c, var(--border));
+}
+.pc-trgrp-sec.is-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 6px;
+  opacity: 0.62;
+}
+.pc-trgrp-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--g-c, var(--text-muted));
+  margin-bottom: 4px;
+}
+.pc-trgrp-h em {
+  font-style: normal;
+  font-size: 10px;
+  opacity: 0.78;
+}
+.pc-trgrp-sec.is-empty .pc-trgrp-h {
+  margin-bottom: 0;
+}
+.pc-trgrp-empty {
+  font-size: 10px;
+  color: #64748b;
+}
+.pc-trgrp-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
 .dr-bslot-note {
   margin-top: auto;
   padding: 5px 7px;
