@@ -13,12 +13,12 @@ import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
   DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP,
   TEAM_DIM_BASE, TRAIT_TEAM_SCORES, buildDraftPool,
-} from '../data/draftS3.js?v=22';
+} from '../data/draftS3.js?v=23';
 import {
-  renderPlayerCardsTab, unlockCardsWithDynamicCode, purgeCardsLegacyStorage,
+  renderPlayerCardsTab, unlockCardsWithDynamicCode, mountTurnstileWidget, purgeCardsLegacyStorage,
   renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml, renderGroupedTraitsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=28';
+} from './playerCards.js?v=29';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -2507,11 +2507,12 @@ function renderDraftLockGate(root, db, subTab) {
             />
             <button type="button" class="btn sm pc-lock-eye" id="drLockEyeBtn" title="隐藏 / 显示输入" aria-label="隐藏或显示输入">🙈</button>
           </div>
+          <div class="pc-lock-ts-wrap"><div id="drTurnstileMount"></div></div>
           <div class="pc-lock-err" id="drLockErr" role="alert" aria-live="polite"></div>
           <button type="submit" class="btn primary pc-lock-submit" id="drLockSubmitBtn">🔓 验证动态密码并进入模拟选人</button>
         </form>
         <div class="pc-lock-foot">
-          <span class="txt-muted">云端动态口令校验 · 站内切换板块保持解锁 · 刷新或关闭页面自动上锁</span>
+          <span class="txt-muted">云端动态口令 + 人机限流保护 · 站内切换保持解锁 · 刷新自动上锁</span>
           <a href="#/" class="inline-link">← 返回赛事首页</a>
         </div>
       </div>
@@ -2524,7 +2525,15 @@ function renderDraftLockGate(root, db, subTab) {
   const cardEl = root.querySelector('#drLockCard');
   const eyeBtn = root.querySelector('#drLockEyeBtn');
   const submitBtn = root.querySelector('#drLockSubmitBtn');
+  const tsMount = root.querySelector('#drTurnstileMount');
   let submitting = false;
+
+  const tsCtrl = mountTurnstileWidget(tsMount, {
+    onStatus(state, msg) {
+      if (state === 'ready' && errEl && errEl.textContent.includes('安全')) errEl.textContent = '';
+      else if (state === 'error' && errEl) errEl.textContent = msg;
+    },
+  });
 
   if (inp) setTimeout(() => inp.focus(), 30);
 
@@ -2549,31 +2558,43 @@ function renderDraftLockGate(root, db, subTab) {
       inp?.focus();
       return;
     }
+    const tsToken = tsCtrl.getToken();
+    if (!tsToken) {
+      if (errEl) errEl.textContent = '请等待安全人机校验完成（约 1–2 秒）后再试';
+      return;
+    }
     submitting = true;
     if (submitBtn) {
       submitBtn.disabled = true;
       submitBtn.textContent = '⏳ 云端校验中…';
     }
-    const res = await unlockCardsWithDynamicCode(val);
-    submitting = false;
-    if (res.ok && res.cards) {
-      draftUnlockedCards = res.cards;
-      renderDraftHub(root, db, subTab);
-    } else {
-      if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = '🔓 验证动态密码并进入模拟选人';
+    let unlockedOk = false;
+    try {
+      const res = await unlockCardsWithDynamicCode(val, tsToken);
+      if (res.ok && res.cards) {
+        unlockedOk = true;
+        tsCtrl.destroy();
+        draftUnlockedCards = res.cards;
+        renderDraftHub(root, db, subTab);
+      } else {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '🔓 验证动态密码并进入模拟选人';
+        }
+        if (errEl) errEl.textContent = res.error || '动态密码错误或已过期，请重新输入';
+        if (cardEl) {
+          cardEl.classList.remove('is-shake');
+          void cardEl.offsetWidth;
+          cardEl.classList.add('is-shake');
+        }
+        if (inp) {
+          inp.value = '';
+          inp.focus();
+        }
       }
-      if (errEl) errEl.textContent = res.error || '动态密码错误或已过期，请重新输入';
-      if (cardEl) {
-        cardEl.classList.remove('is-shake');
-        void cardEl.offsetWidth;
-        cardEl.classList.add('is-shake');
-      }
-      if (inp) {
-        inp.value = '';
-        inp.focus();
-      }
+    } finally {
+      submitting = false;
+      if (!unlockedOk) tsCtrl.reset();
     }
   });
 }

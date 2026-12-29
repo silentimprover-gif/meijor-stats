@@ -5806,6 +5806,18 @@ body.theme-day .pc-lock-input:-webkit-autofill {
   padding: 0 8px;
   justify-content: center;
 }
+.pc-lock-ts-wrap {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 65px;
+  margin-top: 2px;
+}
+.pc-lock-ts-wrap > div {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
 .pc-lock-err {
   min-height: 18px;
   font-size: 12.5px;

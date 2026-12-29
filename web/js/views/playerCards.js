@@ -8,15 +8,18 @@
 import { esc, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
-  DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, ENCRYPTED_PLAYER_CARDS,
-} from '../data/draftS3.js?v=22';
+  DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP,
+} from '../data/draftS3.js?v=23';
 
 const CARDS_AUTH_API = '/api/cards-auth';
+export const TURNSTILE_SITE_KEY = '0x4AAAAAAHHEkQnfzDxGMFqG';
+export const TURNSTILE_ACTION = 'draft_unlock';
 
 const TIERS = DRAFT_S3_RULES.tiers;
 const LEGACY_KEYS = ['meijor_cards_auth_v1', 'meijor_player_cards_v1'];
 
 let activeGuardCleanup = null;
+let turnstileScriptPromise = null;
 
 export function purgeCardsLegacyStorage() {
   for (const key of LEGACY_KEYS) {
@@ -25,120 +28,165 @@ export function purgeCardsLegacyStorage() {
   }
 }
 
-/* ==================== PURE-JS FIPS 180-4 SHA-256 & STREAM DECRYPTION ==================== */
-
-const SHA256_K = new Uint32Array([
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-]);
-
-function sha256Bytes(msg) {
-  const len = msg.length;
-  const totalLen = Math.ceil((len + 9) / 64) * 64;
-  const padded = new Uint8Array(totalLen);
-  padded.set(msg);
-  padded[len] = 0x80;
-
-  const bitLenHi = Math.floor(len / 0x20000000);
-  const bitLenLo = (len << 3) >>> 0;
-  const dv = new DataView(padded.buffer);
-  dv.setUint32(totalLen - 8, bitLenHi, false);
-  dv.setUint32(totalLen - 4, bitLenLo, false);
-
-  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
-  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
-  const w = new Uint32Array(64);
-
-  for (let off = 0; off < totalLen; off += 64) {
-    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, false);
-    for (let i = 16; i < 64; i++) {
-      const w15 = w[i - 15], w2 = w[i - 2];
-      const s0 = ((w15 >>> 7) | (w15 << 25)) ^ ((w15 >>> 18) | (w15 << 14)) ^ (w15 >>> 3);
-      const s1 = ((w2 >>> 17) | (w2 << 15)) ^ ((w2 >>> 19) | (w2 << 13)) ^ (w2 >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
-
-    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
-    for (let i = 0; i < 64; i++) {
-      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-      const ch = (e & f) ^ ((~e) & g);
-      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
-      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const t2 = (S0 + maj) >>> 0;
-
-      h = g; g = f; f = e; e = (d + t1) >>> 0;
-      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
-    }
-
-    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
-  }
-
-  const out = new Uint8Array(32);
-  const odv = new DataView(out.buffer);
-  odv.setUint32(0, h0, false); odv.setUint32(4, h1, false);
-  odv.setUint32(8, h2, false); odv.setUint32(12, h3, false);
-  odv.setUint32(16, h4, false); odv.setUint32(20, h5, false);
-  odv.setUint32(24, h6, false); odv.setUint32(28, h7, false);
-  return out;
-}
-
-function concatBytes(...arrays) {
-  const total = arrays.reduce((sum, a) => sum + a.length, 0);
-  const out = new Uint8Array(total);
-  let pos = 0;
-  for (const a of arrays) { out.set(a, pos); pos += a.length; }
-  return out;
-}
-
-function bytesToHex(bytes) {
-  let s = '';
-  for (let i = 0; i < bytes.length; i++) s += bytes[i].toString(16).padStart(2, '0');
-  return s;
-}
-
-function hexToBytes(hex) {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  return out;
-}
-
-function base64ToBytes(b64) {
-  if (typeof atob === 'function') {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  }
-  return new Uint8Array(Buffer.from(b64, 'base64'));
-}
-
-function constantTimeEq(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-const UTF8_ENC = new TextEncoder();
-const UTF8_DEC = new TextDecoder('utf-8');
 const EMPTY_FINAL_CFG = Object.freeze({ traits: Object.freeze([]), finalized: true, note: '' });
 
+function normalizeLockedCards(parsed) {
+  if (!parsed || typeof parsed !== 'object') return null;
+  const locked = {};
+  for (const [pid, cfg] of Object.entries(parsed)) {
+    if (cfg && typeof cfg === 'object') {
+      locked[pid] = Object.freeze({
+        traits: Object.freeze(Array.isArray(cfg.traits) ? cfg.traits.filter(id => PLAYER_TRAIT_MAP[id]) : []),
+        finalized: true,
+        note: String(cfg.note || '').trim(),
+      });
+    }
+  }
+  return Object.keys(locked).length ? Object.freeze(locked) : null;
+}
+
+/* ==================== CLOUDFLARE TURNSTILE EXPLICIT WIDGET ==================== */
+
+function ensureTurnstileApi() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return Promise.reject(new Error('no_dom'));
+  }
+  if (window.turnstile && typeof window.turnstile.render === 'function') {
+    return Promise.resolve(window.turnstile);
+  }
+  if (turnstileScriptPromise) return turnstileScriptPromise;
+
+  turnstileScriptPromise = new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-mjtv-turnstile="1"]');
+    const waitReady = () => {
+      let tries = 0;
+      const tick = () => {
+        if (window.turnstile && typeof window.turnstile.render === 'function') {
+          resolve(window.turnstile);
+          return;
+        }
+        tries += 1;
+        if (tries > 120) {
+          turnstileScriptPromise = null;
+          reject(new Error('turnstile_timeout'));
+          return;
+        }
+        setTimeout(tick, 100);
+      };
+      tick();
+    };
+
+    if (existing) {
+      waitReady();
+      return;
+    }
+
+    const s = document.createElement('script');
+    s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    s.async = true;
+    s.defer = true;
+    s.dataset.mjtvTurnstile = '1';
+    s.onload = waitReady;
+    s.onerror = () => {
+      turnstileScriptPromise = null;
+      reject(new Error('turnstile_load_error'));
+    };
+    document.head.appendChild(s);
+  });
+
+  return turnstileScriptPromise;
+}
+
 /**
- * 通过 Cloudflare Pages 云端接口校验手机动态密码（微信「腾讯身份验证器」6 位 TOTP）或备用恢复码，
- * 验证通过后在内存中实时解密 61 位选手最终版队员卡数据。
+ * 显式挂载 Cloudflare Turnstile 无感人机校验组件（单次令牌，提交后自动 reset）。
  */
-export async function unlockCardsWithDynamicCode(input) {
+export function mountTurnstileWidget(containerEl, { onStatus } = {}) {
+  let token = '';
+  let widgetId = null;
+  let destroyed = false;
+
+  const setStatus = (state, msg = '') => {
+    if (destroyed) return;
+    if (typeof onStatus === 'function') onStatus(state, msg);
+  };
+
+  setStatus('loading', '正在加载安全校验…');
+
+  ensureTurnstileApi()
+    .then(ts => {
+      if (destroyed || !containerEl || !containerEl.isConnected) return;
+      const isDay = document.body.classList.contains('theme-day');
+      containerEl.innerHTML = '';
+      widgetId = ts.render(containerEl, {
+        sitekey: TURNSTILE_SITE_KEY,
+        action: TURNSTILE_ACTION,
+        theme: isDay ? 'light' : 'dark',
+        size: 'flexible',
+        callback: tk => {
+          token = String(tk || '');
+          setStatus('ready', '');
+        },
+        'expired-callback': () => {
+          token = '';
+          setStatus('expired', '安全校验已过期，正在自动刷新…');
+          try {
+            if (widgetId !== null && window.turnstile) window.turnstile.reset(widgetId);
+          } catch { /* ignore */ }
+        },
+        'error-callback': () => {
+          token = '';
+          setStatus('error', '安全校验加载异常，请点击下方重新加载或刷新页面');
+        },
+      });
+    })
+    .catch(() => {
+      setStatus('error', '无法加载安全校验组件，请检查网络或代理设置后刷新页面');
+    });
+
+  return {
+    getToken() {
+      if (token) return token;
+      try {
+        if (widgetId !== null && window.turnstile && typeof window.turnstile.getResponse === 'function') {
+          return String(window.turnstile.getResponse(widgetId) || '');
+        }
+      } catch { /* ignore */ }
+      return '';
+    },
+    reset() {
+      token = '';
+      if (destroyed) return;
+      try {
+        if (widgetId !== null && window.turnstile && typeof window.turnstile.reset === 'function') {
+          window.turnstile.reset(widgetId);
+        }
+      } catch { /* ignore */ }
+    },
+    destroy() {
+      destroyed = true;
+      token = '';
+      try {
+        if (widgetId !== null && window.turnstile && typeof window.turnstile.remove === 'function') {
+          window.turnstile.remove(widgetId);
+        }
+      } catch { /* ignore */ }
+      widgetId = null;
+    },
+  };
+}
+
+/**
+ * 通过 Cloudflare Pages 云端接口校验手机动态密码 + Turnstile 人机令牌，
+ * 验证通过后由服务端解密并直接返回 61 位选手队员卡数据（浏览器永不接触加密密钥）。
+ */
+export async function unlockCardsWithDynamicCode(input, turnstileToken = '') {
   const code = String(input || '').trim();
   if (!code) {
     return { ok: false, error: '请输入 6 位动态密码' };
+  }
+  const tsToken = String(turnstileToken || '').trim();
+  if (!tsToken) {
+    return { ok: false, error: '请等待安全人机校验完成（约 1–2 秒）后再试' };
   }
   try {
     const res = await fetch(CARDS_AUTH_API, {
@@ -146,84 +194,30 @@ export async function unlockCardsWithDynamicCode(input) {
       credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({
+        code,
+        'cf-turnstile-response': tsToken,
+      }),
     });
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
       return { ok: false, error: '当前为本地静态预览环境，动态密码仅在线上域名（meijor-stats.pages.dev）生效。' };
     }
     const data = await res.json();
-    if (!res.ok || !data?.unlocked || !data?.decryptKey) {
-      return { ok: false, error: data?.error || '动态密码错误或已过期，请重新输入' };
+    if (!res.ok || !data?.unlocked || !data?.cards) {
+      return {
+        ok: false,
+        rateLimited: Boolean(data?.rateLimited),
+        error: data?.error || '动态密码错误或已过期，请重新输入',
+      };
     }
-    const decrypted = unlockFinalCardConfigs(data.decryptKey);
-    if (!decrypted) {
-      return { ok: false, error: '队员卡数据解密失败，请刷新页面后重试' };
+    const locked = normalizeLockedCards(data.cards);
+    if (!locked) {
+      return { ok: false, error: '队员卡数据加载异常，请刷新页面后重试' };
     }
-    return { ok: true, cards: decrypted, via: data.via || 'totp' };
+    return { ok: true, cards: locked, via: data.via || 'totp' };
   } catch {
     return { ok: false, error: '网络校验失败，请检查网络连接后重试' };
-  }
-}
-
-/**
- * 校验访问密钥并实时解密 61 位选手的定稿队员卡配置；密钥错误返回 null。
- */
-export function unlockFinalCardConfigs(input) {
-  const pw = String(input || '').trim();
-  if (!pw || !ENCRYPTED_PLAYER_CARDS || !ENCRYPTED_PLAYER_CARDS.data) return null;
-
-  const saltStr = ENCRYPTED_PLAYER_CARDS.salt;
-  const saltBytes = UTF8_ENC.encode(saltStr);
-  let h = sha256Bytes(UTF8_ENC.encode(saltStr + pw));
-  const rounds = Number(ENCRYPTED_PLAYER_CARDS.rounds || 2000);
-  const stepBuf = new Uint8Array(32 + saltBytes.length);
-  stepBuf.set(saltBytes, 32);
-  for (let i = 0; i < rounds; i++) {
-    stepBuf.set(h, 0);
-    h = sha256Bytes(stepBuf);
-  }
-
-  const encKey = sha256Bytes(concatBytes(UTF8_ENC.encode('enc:'), h));
-  const macKey = sha256Bytes(concatBytes(UTF8_ENC.encode('mac:'), h));
-  const nonce = hexToBytes(ENCRYPTED_PLAYER_CARDS.nonce);
-  const ct = base64ToBytes(ENCRYPTED_PLAYER_CARDS.data);
-
-  const computedMac = bytesToHex(sha256Bytes(concatBytes(macKey, nonce, ct)));
-  if (!constantTimeEq(computedMac, ENCRYPTED_PLAYER_CARDS.mac)) {
-    return null;
-  }
-
-  const pt = new Uint8Array(ct.length);
-  const ctrBuf = new Uint8Array(32 + nonce.length + 4);
-  ctrBuf.set(encKey, 0);
-  ctrBuf.set(nonce, 32);
-  const ctrDv = new DataView(ctrBuf.buffer);
-  let counter = 0;
-  for (let offset = 0; offset < ct.length; offset += 32) {
-    ctrDv.setUint32(32 + nonce.length, counter, false);
-    const ks = sha256Bytes(ctrBuf);
-    const end = Math.min(32, ct.length - offset);
-    for (let i = 0; i < end; i++) pt[offset + i] = ct[offset + i] ^ ks[i];
-    counter += 1;
-  }
-
-  try {
-    const parsed = JSON.parse(UTF8_DEC.decode(pt));
-    if (!parsed || typeof parsed !== 'object') return null;
-    const locked = {};
-    for (const [pid, cfg] of Object.entries(parsed)) {
-      if (cfg && typeof cfg === 'object') {
-        locked[pid] = Object.freeze({
-          traits: Object.freeze(Array.isArray(cfg.traits) ? cfg.traits.filter(id => PLAYER_TRAIT_MAP[id]) : []),
-          finalized: true,
-          note: String(cfg.note || '').trim(),
-        });
-      }
-    }
-    return Object.freeze(locked);
-  } catch {
-    return null;
   }
 }
 
@@ -1283,12 +1277,13 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
               />
               <button type="button" class="btn sm pc-lock-eye" id="pcLockEyeBtn" title="隐藏 / 显示输入" aria-label="隐藏或显示输入">🙈</button>
             </div>
+            <div class="pc-lock-ts-wrap"><div id="pcTurnstileMount"></div></div>
             <div class="pc-lock-err" id="pcLockErr" role="alert" aria-live="polite"></div>
             <button type="submit" class="btn primary pc-lock-submit" id="pcLockSubmitBtn">🔓 验证动态密码并查看队员卡</button>
           </form>
           <div class="pc-lock-foot">
-            <span class="txt-muted">云端动态校验 · 站内切换保持解锁 · 刷新或关闭页面自动上锁</span>
-            <a href="#/draft" class="inline-link">← 返回模拟选人大会</a>
+            <span class="txt-muted">云端动态口令 + 人机限流保护 · 刷新或关闭页面自动上锁</span>
+            <a href="#/draft" class="inline-link">← 返回真实选人复盘</a>
           </div>
         </div>
       </div>
@@ -1300,7 +1295,15 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
     const cardEl = mount.querySelector('#pcLockCard');
     const eyeBtn = mount.querySelector('#pcLockEyeBtn');
     const submitBtn = mount.querySelector('#pcLockSubmitBtn');
+    const tsMount = mount.querySelector('#pcTurnstileMount');
     let submitting = false;
+
+    const tsCtrl = mountTurnstileWidget(tsMount, {
+      onStatus(state, msg) {
+        if (state === 'ready' && errEl && errEl.textContent.includes('安全')) errEl.textContent = '';
+        else if (state === 'error' && errEl) errEl.textContent = msg;
+      },
+    });
 
     if (inp) setTimeout(() => inp.focus(), 30);
 
@@ -1325,32 +1328,44 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
         inp?.focus();
         return;
       }
+      const tsToken = tsCtrl.getToken();
+      if (!tsToken) {
+        if (errEl) errEl.textContent = '请等待安全人机校验完成（约 1–2 秒）后再试';
+        return;
+      }
       submitting = true;
       if (submitBtn) {
         submitBtn.disabled = true;
         submitBtn.textContent = '⏳ 云端校验中…';
       }
-      const res = await unlockCardsWithDynamicCode(val);
-      submitting = false;
-      if (res.ok && res.cards) {
-        unlockedConfigs = res.cards;
-        rebuildTraitCounts();
-        render();
-      } else {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = '🔓 验证动态密码并查看队员卡';
+      let unlockedOk = false;
+      try {
+        const res = await unlockCardsWithDynamicCode(val, tsToken);
+        if (res.ok && res.cards) {
+          unlockedOk = true;
+          tsCtrl.destroy();
+          unlockedConfigs = res.cards;
+          rebuildTraitCounts();
+          render();
+        } else {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = '🔓 验证动态密码并查看队员卡';
+          }
+          if (errEl) errEl.textContent = res.error || '动态密码错误或已过期，请重新输入';
+          if (cardEl) {
+            cardEl.classList.remove('is-shake');
+            void cardEl.offsetWidth;
+            cardEl.classList.add('is-shake');
+          }
+          if (inp) {
+            inp.value = '';
+            inp.focus();
+          }
         }
-        if (errEl) errEl.textContent = res.error || '动态密码错误或已过期，请重新输入';
-        if (cardEl) {
-          cardEl.classList.remove('is-shake');
-          void cardEl.offsetWidth;
-          cardEl.classList.add('is-shake');
-        }
-        if (inp) {
-          inp.value = '';
-          inp.focus();
-        }
+      } finally {
+        submitting = false;
+        if (!unlockedOk) tsCtrl.reset();
       }
     });
   }
