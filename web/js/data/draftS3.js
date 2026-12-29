@@ -120,7 +120,7 @@ export const PLAYER_TRAITS = [
   { id: 'fragile', label: '神经刀', group: 'risk', color: '#e879f9', bg: 'rgba(232,121,249,0.15)', bd: 'rgba(232,121,249,0.46)', desc: '状态上下限极大，手感爆发时能一人接管比赛、低迷时也易连续失准' },
   { id: 'toxic', label: '更衣室隐患', group: 'risk', color: '#ef4444', bg: 'rgba(239,68,68,0.18)', bd: 'rgba(239,68,68,0.52)', desc: '逆风局易上头或给队内沟通施压，考验队长情绪安抚与氛围管理' },
   { id: 'lax', label: '性格散漫', group: 'risk', color: '#fb923c', bg: 'rgba(251,146,60,0.16)', bd: 'rgba(251,146,60,0.48)', desc: '训练与临场节奏偏随性散漫，纪律性与专注度易出现松懈，需要队长及时提醒收紧' },
-  { id: 'counter_helix', label: '反击螺旋', group: 'risk', color: '#f472b6', bg: 'rgba(244,114,182,0.16)', bd: 'rgba(244,114,182,0.48)', desc: '遭压制或被贴脸围攻时偶现神奇反击螺旋，越挨打越能冷不丁转出奇袭反杀' },
+  { id: 'counter_helix', label: '反击螺旋', group: 'risk', color: '#f472b6', bg: 'rgba(244,114,182,0.16)', bd: 'rgba(244,114,182,0.48)', desc: '起手“我知道”' },
   { id: 'quirky_mind', label: '头脑清奇', group: 'risk', color: '#d946ef', bg: 'rgba(217,70,239,0.16)', bd: 'rgba(217,70,239,0.48)', desc: '脑回路与常人截然不同，常有出人意料的非常规选位与游戏理解，对手队友都猜不透' },
 ];
 
