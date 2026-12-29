@@ -15,7 +15,7 @@ import {
   renderPlayerCardsTab, unlockCardsWithDynamicCode, purgeCardsLegacyStorage,
   renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=20';
+} from './playerCards.js?v=21';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -2218,7 +2218,7 @@ function renderDraftLockGate(root, db, subTab) {
         <div class="pc-lock-icon" aria-hidden="true">🔐</div>
         <h2 class="pc-lock-title">模拟选人中心 · 手机动态密码验证</h2>
         <p class="pc-lock-desc">
-          请打开微信 <strong>「腾讯身份验证器」</strong> 小程序，输入 <strong>MJTV</strong> 当前显示的 6 位动态密码（每 30 秒自动刷新），解锁进入模拟选人大会、自由组队测算、真实选人复盘、分档墙及 61 张最终版队员卡（切屏不会锁屏）。
+          联系作者输入6位动态密码解锁
         </p>
         <form class="pc-lock-form" id="drLockForm" autocomplete="off">
           <div class="pc-lock-input-row">

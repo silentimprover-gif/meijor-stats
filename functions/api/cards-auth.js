@@ -145,7 +145,7 @@ export async function onRequestPost(context) {
 
   const code = String(body.code || '').trim();
   if (!code) {
-    return jsonResp({ unlocked: false, error: '请输入腾讯身份验证器当前显示的 6 位动态密码' }, 400);
+    return jsonResp({ unlocked: false, error: '请输入 6 位动态密码' }, 400);
   }
 
   const okTotp = await verifyTotp(code, env.CARDS_TOTP_SECRET);
@@ -155,7 +155,7 @@ export async function onRequestPost(context) {
     await new Promise(r => setTimeout(r, 350));
     logEvent('auth_failed', { cf_ray: cfRay });
     return jsonResp(
-      { unlocked: false, error: '动态密码错误或已过期，请查看腾讯身份验证器最新 6 位数字' },
+      { unlocked: false, error: '动态密码错误或已过期，请重新输入' },
       401,
     );
   }

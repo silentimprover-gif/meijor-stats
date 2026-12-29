@@ -138,7 +138,7 @@ const EMPTY_FINAL_CFG = Object.freeze({ traits: Object.freeze([]), finalized: tr
 export async function unlockCardsWithDynamicCode(input) {
   const code = String(input || '').trim();
   if (!code) {
-    return { ok: false, error: '请输入腾讯身份验证器显示的 6 位动态密码' };
+    return { ok: false, error: '请输入 6 位动态密码' };
   }
   try {
     const res = await fetch(CARDS_AUTH_API, {
@@ -150,11 +150,11 @@ export async function unlockCardsWithDynamicCode(input) {
     });
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
-      return { ok: false, error: '当前为本地静态预览环境，手机动态密码仅在线上域名（meijor-stats.pages.dev）生效。' };
+      return { ok: false, error: '当前为本地静态预览环境，动态密码仅在线上域名（meijor-stats.pages.dev）生效。' };
     }
     const data = await res.json();
     if (!res.ok || !data?.unlocked || !data?.decryptKey) {
-      return { ok: false, error: data?.error || '动态密码错误或已过期，请查看腾讯身份验证器最新 6 位数字' };
+      return { ok: false, error: data?.error || '动态密码错误或已过期，请重新输入' };
     }
     const decrypted = unlockFinalCardConfigs(data.decryptKey);
     if (!decrypted) {
@@ -1219,7 +1219,7 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
           <div class="pc-lock-icon" aria-hidden="true">🔐</div>
           <h2 class="pc-lock-title">最终版队员卡 · 手机动态密码验证</h2>
           <p class="pc-lock-desc">
-            请打开微信 <strong>「腾讯身份验证器」</strong> 小程序，输入 <strong>MJTV</strong> 当前显示的 6 位动态密码（每 30 秒刷新），解锁查看全部 <strong>${totalCount}</strong> 位选手最终版队员卡。
+            联系作者输入6位动态密码解锁
           </p>
           <form class="pc-lock-form" id="pcLockForm" autocomplete="off">
             <div class="pc-lock-input-row">
