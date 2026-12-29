@@ -9,7 +9,9 @@ import { esc, diffHtml } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
 import {
   DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_GROUPS, PLAYER_TRAITS, PLAYER_TRAIT_MAP, ENCRYPTED_PLAYER_CARDS,
-} from '../data/draftS3.js?v=11';
+} from '../data/draftS3.js?v=12';
+
+const CARDS_AUTH_API = '/api/cards-auth';
 
 const TIERS = DRAFT_S3_RULES.tiers;
 const LEGACY_KEYS = ['meijor_cards_auth_v1', 'meijor_player_cards_v1'];
@@ -130,7 +132,42 @@ const UTF8_DEC = new TextDecoder('utf-8');
 const EMPTY_FINAL_CFG = Object.freeze({ traits: Object.freeze([]), finalized: true, note: '' });
 
 /**
- * 校验访问密码并实时解密 61 位选手的定稿队员卡配置；密码错误返回 null。
+ * 通过 Cloudflare Pages 云端接口校验手机动态密码（微信「腾讯身份验证器」6 位 TOTP）或备用恢复码，
+ * 验证通过后在内存中实时解密 61 位选手最终版队员卡数据。
+ */
+export async function unlockCardsWithDynamicCode(input) {
+  const code = String(input || '').trim();
+  if (!code) {
+    return { ok: false, error: '请输入腾讯身份验证器显示的 6 位动态密码' };
+  }
+  try {
+    const res = await fetch(CARDS_AUTH_API, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) {
+      return { ok: false, error: '当前为本地静态预览环境，手机动态密码仅在线上域名（meijor-stats.pages.dev）生效。' };
+    }
+    const data = await res.json();
+    if (!res.ok || !data?.unlocked || !data?.decryptKey) {
+      return { ok: false, error: data?.error || '动态密码错误或已过期，请查看腾讯身份验证器最新 6 位数字' };
+    }
+    const decrypted = unlockFinalCardConfigs(data.decryptKey);
+    if (!decrypted) {
+      return { ok: false, error: '队员卡数据解密失败，请刷新页面后重试' };
+    }
+    return { ok: true, cards: decrypted, via: data.via || 'totp' };
+  } catch {
+    return { ok: false, error: '网络校验失败，请检查网络连接后重试' };
+  }
+}
+
+/**
+ * 校验访问密钥并实时解密 61 位选手的定稿队员卡配置；密钥错误返回 null。
  */
 export function unlockFinalCardConfigs(input) {
   const pw = String(input || '').trim();
@@ -1179,30 +1216,30 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
     mount.innerHTML = `
       <div class="pc-lock-wrap">
         <div class="box pc-lock-card" id="pcLockCard">
-          <div class="pc-lock-icon" aria-hidden="true">🔒</div>
-          <h2 class="pc-lock-title">最终版队员卡 · 严格访问加密</h2>
+          <div class="pc-lock-icon" aria-hidden="true">🔐</div>
+          <h2 class="pc-lock-title">最终版队员卡 · 手机动态密码验证</h2>
           <p class="pc-lock-desc">
-            全部 <strong>${totalCount}</strong> 位选手最终版队员卡已定稿加密锁定（只读不可修改）。每次进入、刷新或离开返回均需重新输入访问密码方可查看。
+            请打开微信 <strong>「腾讯身份验证器」</strong> 小程序，输入 <strong>MJTV</strong> 当前显示的 6 位动态密码（每 30 秒刷新），解锁查看全部 <strong>${totalCount}</strong> 位选手最终版队员卡。
           </p>
           <form class="pc-lock-form" id="pcLockForm" autocomplete="off">
             <div class="pc-lock-input-row">
               <input
-                type="password"
+                type="text"
                 id="pcLockInput"
                 class="pc-lock-input mono"
                 inputmode="numeric"
-                autocomplete="off"
-                placeholder="请输入 6 位访问密码…"
+                autocomplete="one-time-code"
+                placeholder="请输入 6 位动态密码…"
                 maxlength="24"
                 required
               />
-              <button type="button" class="btn sm pc-lock-eye" id="pcLockEyeBtn" title="显示 / 隐藏密码" aria-label="显示或隐藏密码">👁</button>
+              <button type="button" class="btn sm pc-lock-eye" id="pcLockEyeBtn" title="隐藏 / 显示输入" aria-label="隐藏或显示输入">🙈</button>
             </div>
             <div class="pc-lock-err" id="pcLockErr" role="alert" aria-live="polite"></div>
-            <button type="submit" class="btn primary pc-lock-submit" id="pcLockSubmitBtn">🔓 验证密码并查看队员卡</button>
+            <button type="submit" class="btn primary pc-lock-submit" id="pcLockSubmitBtn">🔓 验证动态密码并查看队员卡</button>
           </form>
           <div class="pc-lock-foot">
-            <span class="txt-muted">不保留登录态 · 任何时候访问均需验证密码</span>
+            <span class="txt-muted">云端动态校验 · 不保留登录态 · 离开即自动上锁</span>
             <a href="#/draft" class="inline-link">← 返回模拟选人大会</a>
           </div>
         </div>
@@ -1214,14 +1251,16 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
     const errEl = mount.querySelector('#pcLockErr');
     const cardEl = mount.querySelector('#pcLockCard');
     const eyeBtn = mount.querySelector('#pcLockEyeBtn');
+    const submitBtn = mount.querySelector('#pcLockSubmitBtn');
+    let submitting = false;
 
     if (inp) setTimeout(() => inp.focus(), 30);
 
     eyeBtn?.addEventListener('click', () => {
       if (!inp) return;
-      const show = inp.type === 'password';
-      inp.type = show ? 'text' : 'password';
-      eyeBtn.textContent = show ? '🙈' : '👁';
+      const mask = inp.type !== 'password';
+      inp.type = mask ? 'password' : 'text';
+      eyeBtn.textContent = mask ? '👁' : '🙈';
       inp.focus();
     });
 
@@ -1229,21 +1268,32 @@ export function renderPlayerCardsTab(mount, s3Db, pool, { unlockedConfigs: initi
       if (errEl) errEl.textContent = '';
     });
 
-    form?.addEventListener('submit', e => {
+    form?.addEventListener('submit', async e => {
       e.preventDefault();
+      if (submitting) return;
       const val = inp ? inp.value.trim() : '';
       if (!val) {
-        if (errEl) errEl.textContent = '请输入访问密码';
+        if (errEl) errEl.textContent = '请输入 6 位手机动态密码';
         inp?.focus();
         return;
       }
-      const decrypted = unlockFinalCardConfigs(val);
-      if (decrypted) {
-        unlockedConfigs = decrypted;
+      submitting = true;
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = '⏳ 云端校验中…';
+      }
+      const res = await unlockCardsWithDynamicCode(val);
+      submitting = false;
+      if (res.ok && res.cards) {
+        unlockedConfigs = res.cards;
         rebuildTraitCounts();
         render();
       } else {
-        if (errEl) errEl.textContent = '密码错误，请重新输入';
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = '🔓 验证动态密码并查看队员卡';
+        }
+        if (errEl) errEl.textContent = res.error || '动态密码错误或已过期，请重新输入';
         if (cardEl) {
           cardEl.classList.remove('is-shake');
           void cardEl.offsetWidth;

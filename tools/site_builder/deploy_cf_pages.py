@@ -116,7 +116,7 @@ def main() -> None:
     deploy_env["CLOUDFLARE_ACCOUNT_ID"] = account_id
     deploy_env["WRANGLER_HIDE_BANNER"] = "true"
 
-    print(f"[CF] 正在将 {args.dir} 发布至 https://{args.project}.pages.dev (branch={args.branch}) ...")
+    print(f"[CF] 正在将 {args.dir}（含 functions/ 云函数）发布至 https://{args.project}.pages.dev (branch={args.branch}) ...")
     cmd = [
         npx_cmd,
         "-y",
@@ -129,7 +129,7 @@ def main() -> None:
         "--commit-dirty=true",
         f"--commit-message={args.message}",
     ]
-    subprocess.check_call(cmd, env=deploy_env)
+    subprocess.check_call(cmd, env=deploy_env, cwd=REPO_ROOT)
     print(f"\n[DONE] 发布成功！公网网址：https://{args.project}.pages.dev/")
 
 

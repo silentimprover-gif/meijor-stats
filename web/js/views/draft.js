@@ -10,12 +10,12 @@ import {
   loadCore, esc, ratingBadge, diffHtml, rankHtml, sortTeamsOfficial,
 } from '../store.js';
 import { playerAvatar, roleBadge } from '../components/badges.js';
-import { DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_MAP, buildDraftPool } from '../data/draftS3.js?v=11';
+import { DRAFT_S3_RULES, TIER_META, PLAYER_TRAIT_MAP, buildDraftPool } from '../data/draftS3.js?v=12';
 import {
-  renderPlayerCardsTab, unlockFinalCardConfigs, purgeCardsLegacyStorage,
+  renderPlayerCardsTab, unlockCardsWithDynamicCode, purgeCardsLegacyStorage,
   renderFinalProCardHtml, renderFinalMiniCardHtml, renderTraitPillsHtml,
   openFinalPlayerCardModal, closeFinalPlayerCardModal,
-} from './playerCards.js?v=14';
+} from './playerCards.js?v=15';
 
 const SIM_STORAGE_KEY = 'meijor_draft_sim_v2';
 const BUILDER_STORAGE_KEY = 'meijor_draft_builder_v1';
@@ -2215,30 +2215,30 @@ function renderDraftLockGate(root, db, subTab) {
   root.innerHTML = `
     <div class="pc-lock-wrap">
       <div class="box pc-lock-card" id="drLockCard">
-        <div class="pc-lock-icon" aria-hidden="true">🔒</div>
-        <h2 class="pc-lock-title">模拟选人中心 · 访问加密</h2>
+        <div class="pc-lock-icon" aria-hidden="true">🔐</div>
+        <h2 class="pc-lock-title">模拟选人中心 · 手机动态密码验证</h2>
         <p class="pc-lock-desc">
-          「模拟选人」整个板块（含模拟选人大会、自由组队测算、真实选人复盘、队长与正式分档及最终版队员卡）已开启密码保护。每次进入、刷新或离开板块返回均需重新输入访问密码（切屏不会锁屏）。
+          请打开微信 <strong>「腾讯身份验证器」</strong> 小程序，输入 <strong>MJTV</strong> 当前显示的 6 位动态密码（每 30 秒自动刷新），解锁进入模拟选人大会、自由组队测算、真实选人复盘、分档墙及 61 张最终版队员卡（切屏不会锁屏）。
         </p>
         <form class="pc-lock-form" id="drLockForm" autocomplete="off">
           <div class="pc-lock-input-row">
             <input
-              type="password"
+              type="text"
               id="drLockInput"
               class="pc-lock-input mono"
               inputmode="numeric"
-              autocomplete="off"
-              placeholder="请输入 6 位访问密码…"
+              autocomplete="one-time-code"
+              placeholder="请输入 6 位动态密码…"
               maxlength="24"
               required
             />
-            <button type="button" class="btn sm pc-lock-eye" id="drLockEyeBtn" title="显示 / 隐藏密码" aria-label="显示或隐藏密码">👁</button>
+            <button type="button" class="btn sm pc-lock-eye" id="drLockEyeBtn" title="隐藏 / 显示输入" aria-label="隐藏或显示输入">🙈</button>
           </div>
           <div class="pc-lock-err" id="drLockErr" role="alert" aria-live="polite"></div>
-          <button type="submit" class="btn primary pc-lock-submit" id="drLockSubmitBtn">🔓 验证密码并进入模拟选人</button>
+          <button type="submit" class="btn primary pc-lock-submit" id="drLockSubmitBtn">🔓 验证动态密码并进入模拟选人</button>
         </form>
         <div class="pc-lock-foot">
-          <span class="txt-muted">不保留解锁状态 · 任何时候进入均需验证密码</span>
+          <span class="txt-muted">云端动态口令校验 · 刷新或离开板块自动上锁</span>
           <a href="#/" class="inline-link">← 返回赛事首页</a>
         </div>
       </div>
@@ -2250,14 +2250,16 @@ function renderDraftLockGate(root, db, subTab) {
   const errEl = root.querySelector('#drLockErr');
   const cardEl = root.querySelector('#drLockCard');
   const eyeBtn = root.querySelector('#drLockEyeBtn');
+  const submitBtn = root.querySelector('#drLockSubmitBtn');
+  let submitting = false;
 
   if (inp) setTimeout(() => inp.focus(), 30);
 
   eyeBtn?.addEventListener('click', () => {
     if (!inp) return;
-    const show = inp.type === 'password';
-    inp.type = show ? 'text' : 'password';
-    eyeBtn.textContent = show ? '🙈' : '👁';
+    const mask = inp.type !== 'password';
+    inp.type = mask ? 'password' : 'text';
+    eyeBtn.textContent = mask ? '👁' : '🙈';
     inp.focus();
   });
 
@@ -2265,20 +2267,31 @@ function renderDraftLockGate(root, db, subTab) {
     if (errEl) errEl.textContent = '';
   });
 
-  form?.addEventListener('submit', e => {
+  form?.addEventListener('submit', async e => {
     e.preventDefault();
+    if (submitting) return;
     const val = inp ? inp.value.trim() : '';
     if (!val) {
-      if (errEl) errEl.textContent = '请输入访问密码';
+      if (errEl) errEl.textContent = '请输入 6 位手机动态密码';
       inp?.focus();
       return;
     }
-    const decrypted = unlockFinalCardConfigs(val);
-    if (decrypted) {
-      draftUnlockedCards = decrypted;
+    submitting = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '⏳ 云端校验中…';
+    }
+    const res = await unlockCardsWithDynamicCode(val);
+    submitting = false;
+    if (res.ok && res.cards) {
+      draftUnlockedCards = res.cards;
       renderDraftHub(root, db, subTab);
     } else {
-      if (errEl) errEl.textContent = '密码错误，请重新输入';
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '🔓 验证动态密码并进入模拟选人';
+      }
+      if (errEl) errEl.textContent = res.error || '动态密码错误或已过期，请重新输入';
       if (cardEl) {
         cardEl.classList.remove('is-shake');
         void cardEl.offsetWidth;
