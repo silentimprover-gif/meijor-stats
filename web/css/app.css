@@ -4783,30 +4783,113 @@ body.theme-day .dr-3d-tr-chip em {
   color: #1e293b;
 }
 
-/* 表格内紧凑三维胶囊 */
-.dr-matrix-tbl tr.dr-matrix-main-row > td {
-  border-bottom: none;
-  padding-bottom: 6px;
+/* 12 支战队五卡展示区块（真实选人复盘 / 模拟选人成队总览） */
+.dr-tm-showcase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px;
 }
-.dr-matrix-tbl tr.dr-matrix-3d-row > td {
-  padding: 0 10px 10px !important;
-  border-top: none;
-  border-bottom: 2px solid var(--border);
-  background: transparent !important;
+.dr-tm-block {
+  padding: 10px;
+  background: var(--bg-box-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
-.dr-matrix-tbl tr.dr-matrix-3d-row:hover > td {
-  background: transparent !important;
+.dr-tm-block.is-user {
+  border-color: var(--accent-link);
+  box-shadow: 0 0 0 1px rgba(92, 166, 235, 0.28);
 }
-.dr-matrix-tbl tr.dr-matrix-3d-row .dr-3d-panel {
-  margin-top: 0;
+.dr-tm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 9px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-light);
 }
-.dr-matrix-tbl tr.dr-matrix-3d-row .dr-3d-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.dr-tm-head-l {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  min-width: 0;
 }
-.dr-matrix-tbl tr.dr-row-user.dr-matrix-3d-row > td {
-  background: rgba(92, 166, 235, 0.06) !important;
+.dr-tm-rank {
+  font-size: 14px;
+  font-weight: 900;
+  min-width: 24px;
+  text-align: center;
+}
+.dr-tm-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.dr-tm-name {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-strong);
+}
+.dr-tm-name:hover {
+  color: var(--accent-link);
+  text-decoration: underline;
+}
+.dr-tm-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.dr-tm-record {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: var(--bg-box);
+  border: 1px solid var(--border-light);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.dr-tm-record strong {
+  color: var(--text-strong);
+}
+.dr-tm-head-r {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dr-tm-metric {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.dr-tm-block .dr-builder-slots {
+  margin-bottom: 0;
+}
+.dr-tm-block .dr-3d-panel {
+  margin-top: 9px;
+  background: var(--bg-box);
+}
+.dr-tm-block .dr-3d-dim {
+  background: var(--bg-box-alt);
+}
+.dr-bslot.is-showcase-card {
+  min-height: 290px;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.dr-bslot.is-showcase-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
 }
 
+/* 表格内紧凑三维胶囊 */
 .dr-3d-inline {
   display: inline-flex;
   align-items: center;

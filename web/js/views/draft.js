@@ -233,6 +233,33 @@ function render3DRulesTableHtml() {
   `;
 }
 
+function renderTeamShowcaseCardHtml(p, { tier, cost = null, showTierRank = true } = {}) {
+  const tKey = tier || p.tier;
+  const tm = TIER_META[tKey] || TIER_META.D;
+  const cfg = getCardCfg(p.id);
+  const trCls = p.tierRank <= 3 ? 'is-top' : (p.tierRank >= 10 ? 'is-bot' : '');
+  const nameStr = showTierRank ? (p.officialName || p.displayName) : p.displayName;
+  return `
+    <div class="dr-bslot is-filled is-final-slot is-showcase-card is-clickable" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}" style="--t-c:${tm.color};--t-bg:${tm.bg};--t-bd:${tm.bd}">
+      <div class="dr-bslot-top">
+        ${tierBadge(tKey)}
+        <span class="pc-mc-final">✓ 最终版</span>
+        ${showTierRank
+          ? `<span class="dr-trank ${trCls} mono">${esc(tKey)}#${p.tierRank}</span>`
+          : `<span class="mono txt-sec" style="font-size:11px">${cost > 0 ? `${fmtCoins(cost)} 币` : '免费'}</span>`}
+      </div>
+      <div class="dr-bslot-body">
+        ${playerAvatar(p, 'md', p.teamColor)}
+        <span class="dr-bslot-name">${esc(nameStr)}${p.isSub ? '<em class="dr-sub-badge" style="margin-left:4px">替</em>' : ''}</span>
+        <div class="dr-bslot-sub">${esc(p.role.label)}${p.statsSource ? ` · ${esc(p.statsSource)}` : ''}</div>
+        <div class="dr-bslot-rt">${ratingBadge(p.rating)} <span class="mono dr-bslot-adr">ADR ${p.adr.toFixed(0)}</span></div>
+        ${renderGroupedTraitsHtml(cfg.traits, { compact: true, showEmpty: true })}
+        ${cfg.note ? `<div class="dr-bslot-note" title="${esc(cfg.note)}">“${esc(cfg.note)}”</div>` : ''}
+      </div>
+    </div>
+  `;
+}
+
 function render3DPanelHtml(ev, {
   title = '队伍三维度评分',
   compact = false,
@@ -1580,58 +1607,37 @@ function renderSimulatorTab(mount, s3Db, pool, initialCaptainId = null) {
             <button type="button" class="${resultSortKey === 'budget' ? 'is-active' : ''}" data-rsort="budget">按剩余预算</button>
           </div>
         </div>
-        <div class="card-b flush tbl-wrap">
-          <table class="dt dr-matrix-tbl">
-            <thead>
-              <tr>
-                <th class="rank-cell">#</th>
-                <th>队长 / 战队</th>
-                <th>S 档（明拍）</th>
-                <th>A 档（顺选）</th>
-                <th>B 档（暗拍）</th>
-                <th>C 档（暗拍）</th>
-                <th>D 档（顺选）</th>
-                <th class="num">花费 / 余</th>
-                <th class="num">队均 Rating</th>
-                <th class="num">三维评分（纸/临/氛 · 综）</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${sortedRows.map(({ team, stats }, idx) => `
-                <tr class="dr-matrix-main-row ${team.isUser ? 'dr-row-user' : ''}">
-                  <td class="rank-cell">${rankHtml(idx + 1)}</td>
-                  <td>
-                    <strong>${esc(team.captain)}</strong> ${team.isUser ? '<span class="dr-you-tag">你</span>' : ''}
-                    <div class="txt-muted" style="font-size:12px">${esc(team.name)}</div>
-                  </td>
-                  ${TIERS.map(t => {
-                    const p = pool.byId.get(team.picks[t]);
-                    const cost = team.costs[t];
-                    return `
-                      <td>
-                        <a href="#/draft/cards" class="dr-cell-p" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
-                          <span class="dr-cell-name">${esc(p.displayName)}</span>
-                          <span class="dr-cell-sub mono">${cost > 0 ? `${fmtCoins(cost)} · ` : ''}${p.rating.toFixed(2)}</span>
-                        </a>
-                      </td>
-                    `;
-                  }).join('')}
-                  <td class="num mono"><span class="txt-strong">${fmtCoins(stats.spent)}</span><div class="txt-muted" style="font-size:11.5px">余 ${fmtCoins(team.budget)}</div></td>
-                  <td class="num">${ratingBadge(stats.avgR)}<div class="txt-muted mono" style="font-size:11.5px">总 ${stats.sumR.toFixed(2)}</div></td>
-                  <td class="num">${render3DInlineHtml(stats.eval3d)}</td>
-                </tr>
-                <tr class="dr-matrix-3d-row ${team.isUser ? 'dr-row-user' : ''}">
-                  <td colspan="10">
-                    ${render3DPanelHtml(stats.eval3d, {
-                      title: '阵容三维度战力评估（纸面数值 · 临场发挥 · 更衣室氛围）',
-                      showBreakdown: true,
-                      rankText: `模拟综合三维 #${rank3dMap.get(team.id)} / 12`,
-                    })}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
+        <div class="dr-tm-showcase-list">
+          ${sortedRows.map(({ team, stats }, idx) => `
+            <div class="dr-tm-block ${team.isUser ? 'is-user' : ''}">
+              <div class="dr-tm-head">
+                <div class="dr-tm-head-l">
+                  <span class="dr-tm-rank">${rankHtml(idx + 1)}</span>
+                  <div class="dr-tm-title-wrap">
+                    <strong class="dr-tm-name">${esc(team.captain)}</strong>
+                    ${team.isUser ? '<span class="dr-you-tag">你</span>' : ''}
+                    <span class="dr-tm-meta">${esc(team.name)}</span>
+                  </div>
+                  <span class="dr-tm-record mono">花费 <strong>${fmtCoins(stats.spent)}</strong> · 余 ${fmtCoins(team.budget)}</span>
+                </div>
+                <div class="dr-tm-head-r">
+                  <span class="dr-tm-metric">队均 Rating ${ratingBadge(stats.avgR)}</span>
+                  <span class="dr-tm-metric mono txt-muted">总 ${stats.sumR.toFixed(2)}</span>
+                </div>
+              </div>
+              <div class="dr-builder-slots">
+                ${TIERS.map(t => {
+                  const p = pool.byId.get(team.picks[t]);
+                  return renderTeamShowcaseCardHtml(p, { tier: t, cost: team.costs[t], showTierRank: false });
+                }).join('')}
+              </div>
+              ${render3DPanelHtml(stats.eval3d, {
+                title: '阵容三维度战力评估（纸面数值 · 临场发挥 · 更衣室氛围）',
+                showBreakdown: true,
+                rankText: `模拟综合三维 #${rank3dMap.get(team.id)} / 12`,
+              })}
+            </div>
+          `).join('')}
         </div>
         <div class="card-b" style="padding-top:8px;padding-bottom:10px;border-top:1px solid var(--border-light)">
           ${render3DRulesTableHtml()}
@@ -2241,67 +2247,36 @@ function renderRecapTab(mount, s3Db, pool) {
             <button type="button" class="${sortBy === 'group' ? 'is-active' : ''}" data-rcsort="group">按 A/B 分组</button>
           </div>
         </div>
-        <div class="card-b flush tbl-wrap">
-          <table class="dt dr-matrix-tbl">
-            <thead>
-              <tr>
-                <th class="rank-cell">#</th>
-                <th>战队 &amp; 队长</th>
-                <th class="num">正赛战绩</th>
-                <th>S 档（明拍）</th>
-                <th>A 档（顺选）</th>
-                <th>B 档（暗拍）</th>
-                <th>C 档（暗拍）</th>
-                <th>D 档（顺选）</th>
-                <th class="num">队均 Rating</th>
-                <th class="num">三维评分（纸/临/氛 · 综）</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${sorted.map((r, i) => `
-                <tr class="dr-matrix-main-row">
-                  <td class="rank-cell">${rankHtml(i + 1)}</td>
-                  <td>
-                    <a href="#/team/${encodeURIComponent(r.team.id)}" style="font-weight:700;color:var(--text-strong)">${esc(r.team.name)}</a>
-                    <div class="txt-muted" style="font-size:11.5px">${esc(r.team.group)}组 · 队长 ${esc(r.team.captain)}</div>
-                  </td>
-                  <td class="num mono">
-                    <strong>${r.team.wins}-${r.team.losses}</strong>
-                    <div style="font-size:11.5px">${diffHtml(r.team.rd)}</div>
-                  </td>
-                  ${TIERS.map(t => {
-                    const p = r.byT[t];
-                    const trCls = p.tierRank <= 3 ? 'is-top' : (p.tierRank >= 10 ? 'is-bot' : '');
-                    return `
-                      <td>
-                        <a href="#/draft/cards" class="dr-cell-p" data-inspect-card="${esc(p.id)}" title="${esc(cardTooltipText(p))}">
-                          <span class="dr-cell-name">${esc(p.officialName)}${p.isSub ? '<em class="dr-sub-badge">替</em>' : ''}</span>
-                          <span class="dr-cell-sub mono">
-                            <strong>${p.rating.toFixed(2)}</strong>
-                            <span class="dr-trank ${trCls}">${t}#${p.tierRank}</span>
-                          </span>
-                        </a>
-                      </td>
-                    `;
-                  }).join('')}
-                  <td class="num">${ratingBadge(r.avgAll)}<div class="txt-muted mono" style="font-size:11px">下3 ${r.avgBCD.toFixed(2)}</div></td>
-                  <td class="num">${render3DInlineHtml(r.eval3d)}</td>
-                </tr>
-                <tr class="dr-matrix-3d-row">
-                  <td colspan="10">
-                    ${render3DPanelHtml(r.eval3d, {
-                      title: '阵容三维度战力评估（纸面数值 · 临场发挥 · 更衣室氛围）',
-                      showBreakdown: true,
-                      rankText: `S3 综合三维 #${rank3dMap.get(r.team.id)} / 12`,
-                    })}
-                  </td>
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
+        <div class="dr-tm-showcase-list">
+          ${sorted.map((r, i) => `
+            <div class="dr-tm-block">
+              <div class="dr-tm-head">
+                <div class="dr-tm-head-l">
+                  <span class="dr-tm-rank">${rankHtml(i + 1)}</span>
+                  <div class="dr-tm-title-wrap">
+                    <a href="#/team/${encodeURIComponent(r.team.id)}" class="dr-tm-name">${esc(r.team.name)}</a>
+                    <span class="dr-tm-meta">${esc(r.team.group)}组 · 队长 ${esc(r.team.captain)}</span>
+                  </div>
+                  <span class="dr-tm-record mono"><strong>${r.team.wins}-${r.team.losses}</strong> ${diffHtml(r.team.rd)}</span>
+                </div>
+                <div class="dr-tm-head-r">
+                  <span class="dr-tm-metric">队均 Rating ${ratingBadge(r.avgAll)}</span>
+                  <span class="dr-tm-metric mono txt-muted">下3 均 ${r.avgBCD.toFixed(2)}</span>
+                </div>
+              </div>
+              <div class="dr-builder-slots">
+                ${TIERS.map(t => renderTeamShowcaseCardHtml(r.byT[t], { tier: t, showTierRank: true })).join('')}
+              </div>
+              ${render3DPanelHtml(r.eval3d, {
+                title: '阵容三维度战力评估（纸面数值 · 临场发挥 · 更衣室氛围）',
+                showBreakdown: true,
+                rankText: `S3 综合三维 #${rank3dMap.get(r.team.id)} / 12`,
+              })}
+            </div>
+          `).join('')}
         </div>
         <div class="card-b" style="padding-top:8px;padding-bottom:8px;border-top:1px solid var(--border-light);font-size:12.5px;color:var(--text-muted)">
-          注：<span class="dr-sub-badge" style="margin-right:4px">替</span>PLMM 原选人大会 B 档「炸毛南书」因不可抗力赛前退赛，由「蓝色短裙」临时替补出战正赛（<a href="#/news/article/roster-2026-12-17-nanshu-laseduanqun" class="inline-link">查看阵容变动公告 →</a>）。每格内 <code>S#1</code> 等标签表示该选手在本档 12 人中的正赛实战 MEI Rating 排名。
+          注：<span class="dr-sub-badge" style="margin-right:4px">替</span>PLMM 原选人大会 B 档「炸毛南书」因不可抗力赛前退赛，由「蓝色短裙」临时替补出战正赛（<a href="#/news/article/roster-2026-12-17-nanshu-laseduanqun" class="inline-link">查看阵容变动公告 →</a>）。每张队员卡右上角 <code>S#1</code> 等标签表示该选手在本档 12 人中的正赛实战 MEI Rating 排名，点击任意卡片可查看高清完整版。
         </div>
       </div>
 
