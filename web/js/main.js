@@ -17,8 +17,8 @@ import { renderDemosPage } from './views/demos.js';
 import { renderEvents } from './views/events.js';
 import { renderPlayersHub } from './views/players.js';
 import { renderTeamDetail } from './views/teams.js';
-import { renderStatsHub } from './views/stats.js?v=hm2';
-import { renderPlayerDetail } from './views/playerProfile.js?v=hm2';
+import { renderStatsHub } from './views/stats.js?v=hm4';
+import { renderPlayerDetail } from './views/playerProfile.js?v=hm4';
 import { renderDraftHub } from './views/draft.js?v=36';
 
 const root = document.getElementById('appRoot');

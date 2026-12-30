@@ -234,6 +234,166 @@ function drawCross(ctx, x, y, r, color, lw = 2.1) {
 }
 
 /**
+ * Draw crisp concave-hugging zone contour + translucent interior fill via Marching Squares
+ * bins: Array of [u(0..1000), v(0..1000)]
+ */
+function drawZoneContour(ctx, bins, cssSize, { stroke, glow, fillRgb }) {
+  if (!bins || !bins.length) return;
+
+  const G = 160;
+  const raw = new Float32Array(G * G);
+  const r = 2.65;
+  const r2 = r * r;
+  const rCeil = Math.ceil(r);
+
+  for (let i = 0; i < bins.length; i++) {
+    const [u, v] = bins[i];
+    const cx = (u / 1000) * (G - 1);
+    const cy = (v / 1000) * (G - 1);
+    const x0 = Math.max(0, Math.floor(cx - rCeil));
+    const x1 = Math.min(G - 1, Math.ceil(cx + rCeil));
+    const y0 = Math.max(0, Math.floor(cy - rCeil));
+    const y1 = Math.min(G - 1, Math.ceil(cy + rCeil));
+    for (let y = y0; y <= y1; y++) {
+      const dy = y - cy;
+      const row = y * G;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x - cx;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < r2) {
+          const t = 1 - d2 / r2;
+          raw[row + x] += t * t;
+        }
+      }
+    }
+  }
+
+  // Clamp before light 3x3 Gaussian blur so interior stays flat & edges become buttery-smooth
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] > 1) raw[i] = 1;
+  }
+  const f = new Float32Array(G * G);
+  for (let y = 1; y < G - 1; y++) {
+    const r0 = (y - 1) * G;
+    const r1 = y * G;
+    const r2Row = (y + 1) * G;
+    for (let x = 1; x < G - 1; x++) {
+      f[r1 + x] = (
+        raw[r0 + x - 1] + 2 * raw[r0 + x] + raw[r0 + x + 1] +
+        2 * raw[r1 + x - 1] + 4 * raw[r1 + x] + 2 * raw[r1 + x + 1] +
+        raw[r2Row + x - 1] + 2 * raw[r2Row + x] + raw[r2Row + x + 1]
+      ) / 16;
+    }
+  }
+
+  // 1. Soft translucent interior fill
+  const off = document.createElement('canvas');
+  off.width = G;
+  off.height = G;
+  const octx = off.getContext('2d');
+  const imgData = octx.createImageData(G, G);
+  const out = imgData.data;
+  const [fr, fg, fb] = fillRgb;
+  for (let i = 0; i < f.length; i++) {
+    const v = f[i];
+    if (v <= 0.34) continue;
+    const a = Math.min(1, (v - 0.34) / 0.16);
+    const o = i * 4;
+    out[o] = fr;
+    out[o + 1] = fg;
+    out[o + 2] = fb;
+    out[o + 3] = Math.round(a * 48); // subtle ~19% translucent fill
+  }
+  octx.putImageData(imgData, 0, 0);
+  ctx.save();
+  ctx.drawImage(off, 0, 0, cssSize, cssSize);
+  ctx.restore();
+
+  // 2. Crisp vector contour lines via Marching Squares
+  const iso = 0.44;
+  const scale = cssSize / (G - 1);
+  const interp = (v1, v2) => {
+    const d = v2 - v1;
+    return Math.abs(d) < 1e-6 ? 0.5 : Math.max(0, Math.min(1, (iso - v1) / d));
+  };
+
+  // Edge indices: 0=top, 1=right, 2=bottom, 3=left
+  const CASES = [
+    [],
+    [[3, 2]],
+    [[2, 1]],
+    [[3, 1]],
+    [[0, 1]],
+    null, // saddle 5
+    [[0, 2]],
+    [[3, 0]],
+    [[3, 0]],
+    [[0, 2]],
+    null, // saddle 10
+    [[0, 1]],
+    [[3, 1]],
+    [[2, 1]],
+    [[3, 2]],
+    [],
+  ];
+
+  const segs = [];
+  for (let y = 0; y < G - 1; y++) {
+    const row = y * G;
+    const nxt = row + G;
+    for (let x = 0; x < G - 1; x++) {
+      const tl = f[row + x];
+      const tr = f[row + x + 1];
+      const br = f[nxt + x + 1];
+      const bl = f[nxt + x];
+      const c = (tl >= iso ? 8 : 0) | (tr >= iso ? 4 : 0) | (br >= iso ? 2 : 0) | (bl >= iso ? 1 : 0);
+      if (c === 0 || c === 15) continue;
+
+      let pairs = CASES[c];
+      if (!pairs) {
+        const avg = (tl + tr + br + bl) * 0.25;
+        if (c === 5) pairs = avg >= iso ? [[3, 0], [2, 1]] : [[3, 2], [0, 1]];
+        else pairs = avg >= iso ? [[3, 2], [0, 1]] : [[3, 0], [2, 1]];
+      }
+
+      const edgePt = e => {
+        if (e === 0) return [(x + interp(tl, tr)) * scale, y * scale];
+        if (e === 1) return [(x + 1) * scale, (y + interp(tr, br)) * scale];
+        if (e === 2) return [(x + interp(bl, br)) * scale, (y + 1) * scale];
+        return [x * scale, (y + interp(tl, bl)) * scale];
+      };
+
+      for (const [eA, eB] of pairs) {
+        const pA = edgePt(eA);
+        const pB = edgePt(eB);
+        segs.push(pA[0], pA[1], pB[0], pB[1]);
+      }
+    }
+  }
+
+  if (!segs.length) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Soft outer glow pass
+  ctx.beginPath();
+  for (let i = 0; i < segs.length; i += 4) {
+    ctx.moveTo(segs[i], segs[i + 1]);
+    ctx.lineTo(segs[i + 2], segs[i + 3]);
+  }
+  ctx.strokeStyle = glow;
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+
+  // Sharp crisp primary outline pass
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2.0;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
  * Filter & collect data for current view state
  */
 function queryMapData(mapData, opts) {
@@ -244,9 +404,9 @@ function queryMapData(mapData, opts) {
     phase = 'all',  // 'all' | '0' | '1' | '2'
     layer = 'pos',  // 'pos' | 'kills' | 'deaths' | 'opening' | 'plants'
     zoneFocus = null, // { zIdx: number, side: 'all'|'ct'|'t', label: string }
-    zfShowPos = true,
     zfShowKills = true,
     zfShowDeaths = true,
+    zfOpeningOnly = false,
   } = opts;
 
   const players = mapData.players || [];
@@ -269,38 +429,19 @@ function queryMapData(mapData, opts) {
     const zIdx = zoneFocus.zIdx;
     const effSide = zoneFocus.side && zoneFocus.side !== 'all' ? zoneFocus.side : side;
     const effSideNum = effSide === 'ct' ? 1 : (effSide === 't' ? 0 : -1);
+    const onlyOpen = Boolean(zfOpeningOnly || layer === 'opening');
 
-    // 1. All standing positions belonging to this zone
-    const agg = new Map(); // key -> [total, ctCnt, tCnt]
-    let totalDwell = 0;
-    for (const idx of matchPIdx) {
-      const p = players[idx];
+    // 1. Collect complete geometric outline bins of this callout zone across all players on the map
+    const outlineSet = new Set();
+    const zoneOutlineBins = [];
+    for (const p of players) {
       for (const bin of (p.pos || [])) {
-        const ub = bin[0], vb = bin[1], s = bin[2], ph = bin[3], cnt = bin[4], bzi = bin[5];
-        if (bzi !== zIdx) continue;
-        if (effSideNum !== -1 && s !== effSideNum) continue;
-        if (phNum !== -1 && ph !== phNum) continue;
-        const key = (ub << 10) | vb;
-        let rec = agg.get(key);
-        if (!rec) {
-          rec = [0, 0, 0];
-          agg.set(key, rec);
+        if (bin[5] !== zIdx) continue;
+        const key = (bin[0] << 10) | bin[1];
+        if (!outlineSet.has(key)) {
+          outlineSet.add(key);
+          zoneOutlineBins.push([bin[0], bin[1]]);
         }
-        rec[0] += cnt;
-        if (s === 1) rec[1] += cnt;
-        else rec[2] += cnt;
-        totalDwell += cnt;
-      }
-    }
-
-    const posPts = [];
-    const posHover = [];
-    for (const [key, rec] of agg.entries()) {
-      const u = key >> 10;
-      const v = key & 1023;
-      posPts.push([u, v, rec[0], rec[1], rec[2]]);
-      if (zfShowPos) {
-        posHover.push({ u, v, cnt: rec[0], ctCnt: rec[1], tCnt: rec[2], zIdx, kind: 'zone_pos' });
       }
     }
 
@@ -310,43 +451,62 @@ function queryMapData(mapData, opts) {
     const duelHover = [];
     let zfKillCount = 0;
     let zfDeathCount = 0;
+    let zfOpenCount = 0;
 
     for (const d of duels) {
       const [ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ] = d;
+      const isOpen = (flags & 1) !== 0;
       const vSide = kSide === 1 ? 0 : 1;
       const kMatch = matchPIdx.has(kIdx);
       const vMatch = matchPIdx.has(vIdx);
 
       if (isSingleScope) {
-        if (kMatch && kZ === zIdx && (effSideNum === -1 || kSide === effSideNum)) {
-          zfKillCount++;
-          if (zfShowKills) {
-            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: 'zf_kill' });
-            duelHover.push({ u: ku, v: kv, d, kind: 'zf_kill' });
+        const hitK = kMatch && kZ === zIdx && (effSideNum === -1 || kSide === effSideNum);
+        const hitV = vMatch && vZ === zIdx && (effSideNum === -1 || vSide === effSideNum);
+        if (hitK) {
+          if (isOpen) zfOpenCount++;
+          if (!onlyOpen || isOpen) {
+            zfKillCount++;
+            if (zfShowKills) {
+              const knd = onlyOpen ? 'open_win' : 'zf_kill';
+              filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: knd });
+              duelHover.push({ u: ku, v: kv, d, kind: knd });
+            }
           }
         }
-        if (vMatch && vZ === zIdx && (effSideNum === -1 || vSide === effSideNum)) {
-          zfDeathCount++;
-          if (zfShowDeaths) {
-            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: 'zf_death' });
-            duelHover.push({ u: vu, v: vv, d, kind: 'zf_death' });
+        if (hitV) {
+          if (isOpen) zfOpenCount++;
+          if (!onlyOpen || isOpen) {
+            zfDeathCount++;
+            if (zfShowDeaths) {
+              const knd = onlyOpen ? 'open_loss' : 'zf_death';
+              filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: knd });
+              duelHover.push({ u: vu, v: vv, d, kind: knd });
+            }
           }
         }
       } else {
         const isOutKill = kZ === zIdx && (effSideNum === -1 || kSide === effSideNum);
         const isInDeath = vZ === zIdx && kZ !== zIdx && (effSideNum === -1 || vSide === effSideNum);
         if (isOutKill) {
-          zfKillCount++;
-          if (zfShowKills) {
-            const knd = kSide === 1 ? 'zf_ct_kill' : 'zf_t_kill';
-            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: knd });
-            duelHover.push({ u: ku, v: kv, d, kind: knd });
+          if (isOpen) zfOpenCount++;
+          if (!onlyOpen || isOpen) {
+            zfKillCount++;
+            if (zfShowKills) {
+              const knd = onlyOpen ? (kSide === 1 ? 'open_ct' : 'open_t') : (kSide === 1 ? 'zf_ct_kill' : 'zf_t_kill');
+              filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: knd });
+              duelHover.push({ u: ku, v: kv, d, kind: knd });
+            }
           }
         } else if (isInDeath) {
-          zfDeathCount++;
-          if (zfShowDeaths) {
-            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: 'zf_death' });
-            duelHover.push({ u: vu, v: vv, d, kind: 'zf_death' });
+          if (isOpen) zfOpenCount++;
+          if (!onlyOpen || isOpen) {
+            zfDeathCount++;
+            if (zfShowDeaths) {
+              const knd = onlyOpen ? 'open_loss' : 'zf_death';
+              filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: knd });
+              duelHover.push({ u: vu, v: vv, d, kind: knd });
+            }
           }
         }
       }
@@ -355,15 +515,16 @@ function queryMapData(mapData, opts) {
     return {
       isZoneFocus: true,
       effSide,
-      posPts,
-      totalDwell,
+      onlyOpen,
+      zoneOutlineBins,
+      posPts: [],
       heatPts: [],
       filteredDuels,
       filteredPlants: [],
       zfKillCount,
       zfDeathCount,
+      zfOpenCount,
       hoverItems: duelHover,
-      posHoverItems: posHover,
     };
   }
 
@@ -482,107 +643,87 @@ async function drawRadarScene(canvas, mapData, state) {
   const { layer, side, showVectors, showDots, playerId, teamId } = state;
 
   if (q.isZoneFocus) {
-    const zfShowPos = state.zfShowPos !== false;
-    const isDense = q.posPts.length > 120;
+    const zfShowOutline = state.zfShowOutline !== false;
 
-    // A. Soft focused thermal footprint for this zone
-    if (zfShowPos && q.posPts.length) {
-      const pal = q.effSide === 'ct' ? 'pos_ct' : (q.effSide === 't' ? 'pos_t' : 'pos_all');
-      const heat = renderHeatLayer(q.posPts, pal, isDense ? 18 : 22, 260);
-      ctx.save();
-      ctx.globalAlpha = 0.56;
-      ctx.drawImage(heat, 0, 0, cssSize, cssSize);
-      ctx.restore();
-
-      // B. Every exact standing position dot in this zone
-      const maxW = Math.max(1, ...q.posPts.map(p => p[2]));
-      const sortedPos = q.posPts.slice().sort((a, b) => a[2] - b[2]);
-      for (const [u, v, w, ctCnt, tCnt] of sortedPos) {
-        const [x, y] = toXY(u, v);
-        const ratio = Math.sqrt(w / maxW);
-        const r = (isDense ? 2.1 : 2.8) + ratio * (isDense ? 2.8 : 3.4);
-        const dotCol = q.effSide === 'ct'
-          ? '#38bdf8'
-          : (q.effSide === 't' ? '#fbbf24' : (ctCnt >= tCnt ? '#38bdf8' : '#fbbf24'));
-
-        // High-frequency anchor halo
-        if (ratio > 0.65) {
-          ctx.beginPath();
-          ctx.arc(x, y, r + 2.8, 0, Math.PI * 2);
-          ctx.fillStyle = q.effSide === 't' || (q.effSide === 'all' && tCnt > ctCnt)
-            ? 'rgba(251, 191, 36, 0.28)'
-            : 'rgba(56, 189, 248, 0.28)';
-          ctx.fill();
-        }
-        ctx.beginPath();
-        ctx.arc(x, y, r, 0, Math.PI * 2);
-        ctx.fillStyle = dotCol;
-        ctx.globalAlpha = 0.62 + ratio * 0.36;
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.lineWidth = 1.05;
-        ctx.strokeStyle = 'rgba(8, 12, 20, 0.88)';
-        ctx.stroke();
-      }
+    // A. Crisp smooth concave zone outline (no standing circle dots)
+    if (zfShowOutline && q.zoneOutlineBins.length) {
+      const theme = q.effSide === 'ct'
+        ? { stroke: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', fillRgb: [56, 189, 248] }
+        : (q.effSide === 't'
+          ? { stroke: '#fbbf24', glow: 'rgba(251, 191, 36, 0.32)', fillRgb: [251, 191, 36] }
+          : { stroke: '#34d399', glow: 'rgba(52, 211, 153, 0.32)', fillRgb: [52, 211, 153] });
+      drawZoneContour(ctx, q.zoneOutlineBins, cssSize, theme);
     }
 
-    // C. All combat duel lines originating from / hitting this zone
+    // B. Combat duel gun-lines (Killer -> Victim)
     const capDuels = q.filteredDuels.length > 260 ? q.filteredDuels.slice(-260) : q.filteredDuels;
     const isSingle = playerId !== 'all' || teamId !== 'all';
     for (const d of capDuels) {
       const [x1, y1] = toXY(d.ku, d.kv);
       const [x2, y2] = toXY(d.vu, d.vv);
-      if (d.kind === 'zf_death') {
-        drawArrowLine(ctx, x1, y1, x2, y2, isSingle ? 'rgba(251, 113, 133, 0.84)' : 'rgba(251, 113, 133, 0.45)', isSingle ? 1.85 : 1.35, true);
+      const isOpen = (d.flags & 1) !== 0;
+      if (d.kind === 'open_loss') {
+        // Original opening-loss gun line style
+        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(248, 113, 113, 0.72)', 1.9, false);
+      } else if (d.kind === 'open_win') {
+        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(52, 211, 153, 0.85)', 2.0, false);
+      } else if (d.kind === 'open_ct') {
+        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(56, 189, 248, 0.62)', 1.8, false);
+      } else if (d.kind === 'open_t') {
+        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(245, 158, 11, 0.62)', 1.8, false);
+      } else if (d.kind === 'zf_death') {
+        drawArrowLine(ctx, x1, y1, x2, y2, isSingle ? 'rgba(251, 113, 133, 0.82)' : 'rgba(251, 113, 133, 0.44)', isOpen ? 2.1 : (isSingle ? 1.8 : 1.35), !isOpen);
       } else if (d.kind === 'zf_ct_kill') {
-        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(56, 189, 248, 0.56)', 1.45, false);
+        drawArrowLine(ctx, x1, y1, x2, y2, isOpen ? 'rgba(56, 189, 248, 0.78)' : 'rgba(56, 189, 248, 0.52)', isOpen ? 1.9 : 1.45, false);
       } else if (d.kind === 'zf_t_kill') {
-        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(251, 191, 36, 0.56)', 1.45, false);
+        drawArrowLine(ctx, x1, y1, x2, y2, isOpen ? 'rgba(245, 158, 11, 0.78)' : 'rgba(251, 191, 36, 0.52)', isOpen ? 1.9 : 1.45, false);
       } else {
-        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(52, 211, 153, 0.88)', 2.0, false);
+        drawArrowLine(ctx, x1, y1, x2, y2, isOpen ? 'rgba(52, 211, 153, 0.94)' : 'rgba(52, 211, 153, 0.82)', isOpen ? 2.1 : 1.85, false);
       }
     }
 
-    // D. Crisp endpoint markers for each duel line
-    const markR = isSingle ? 4.4 : 3.2;
+    // C. Crisp duel & opening-kill endpoint markers (preserving original opening dot/X style)
+    const markR = isSingle ? 4.5 : 3.4;
     for (const d of capDuels) {
       const isAwp = (d.flags & 4) !== 0;
       const isOpen = (d.flags & 1) !== 0;
       const [x1, y1] = toXY(d.ku, d.kv);
       const [x2, y2] = toXY(d.vu, d.vv);
-      if (d.kind === 'zf_death') {
-        // Enemy shooter origin dot
-        ctx.beginPath();
-        ctx.arc(x1, y1, Math.max(2.3, markR - 1.3), 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.92)';
-        ctx.fill();
-        ctx.lineWidth = 1;
-        ctx.strokeStyle = '#0b1018';
-        ctx.stroke();
-        // Death X inside focused zone
-        drawCross(ctx, x2, y2, isOpen ? markR + 1.0 : markR, '#fb7185', isSingle ? 2.2 : 1.6);
+      if (d.kind === 'zf_death' || d.kind === 'open_loss') {
+        if (d.kind === 'zf_death') {
+          ctx.beginPath();
+          ctx.arc(x1, y1, Math.max(2.2, markR - 1.4), 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(251, 146, 60, 0.9)';
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = '#0b1018';
+          ctx.stroke();
+        }
+        drawCross(ctx, x2, y2, isOpen ? (isSingle ? 5.2 : 4.0) : markR, '#fb7185', isOpen ? 2.2 : (isSingle ? 2.1 : 1.6));
       } else {
-        // Target victim hollow ring
+        if (d.kind !== 'open_win' && d.kind !== 'open_ct' && d.kind !== 'open_t') {
+          ctx.beginPath();
+          ctx.arc(x2, y2, Math.max(2.3, markR - 1.3), 0, Math.PI * 2);
+          ctx.strokeStyle = d.kind === 'zf_ct_kill' ? 'rgba(125, 211, 252, 0.82)'
+            : (d.kind === 'zf_t_kill' ? 'rgba(253, 224, 71, 0.82)' : 'rgba(110, 231, 183, 0.82)');
+          ctx.lineWidth = 1.35;
+          ctx.stroke();
+        }
+        const dotR = isOpen ? (isSingle ? 5.2 : 3.8) : markR;
         ctx.beginPath();
-        ctx.arc(x2, y2, Math.max(2.4, markR - 1.2), 0, Math.PI * 2);
-        ctx.strokeStyle = d.kind === 'zf_ct_kill' ? 'rgba(125, 211, 252, 0.85)'
-          : (d.kind === 'zf_t_kill' ? 'rgba(253, 224, 71, 0.85)' : 'rgba(110, 231, 183, 0.85)');
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
-        // Killer origin dot inside focused zone
-        ctx.beginPath();
-        ctx.arc(x1, y1, isOpen ? markR + 1.1 : markR, 0, Math.PI * 2);
-        ctx.fillStyle = isAwp ? '#facc15'
-          : (d.kind === 'zf_ct_kill' ? '#38bdf8' : (d.kind === 'zf_t_kill' ? '#f59e0b' : '#34d399'));
+        ctx.arc(x1, y1, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = (d.kind === 'open_win' || d.kind === 'zf_kill')
+          ? (isAwp && !q.onlyOpen ? '#facc15' : '#34d399')
+          : ((d.kind === 'open_ct' || d.kind === 'zf_ct_kill') ? '#38bdf8' : '#f59e0b');
         ctx.fill();
-        ctx.lineWidth = 1.35;
+        ctx.lineWidth = 1.4;
         ctx.strokeStyle = '#0b1018';
         ctx.stroke();
       }
     }
 
-    // E. Subtle zone-focus pill on top-right of radar
-    const zfBadgeTxt = `聚焦点位 · ${state.zoneFocus.label}`;
+    // D. Subtle zone-focus pill on top-right of radar
+    const zfBadgeTxt = `${q.onlyOpen ? '首杀聚焦' : '聚焦区域'} · ${state.zoneFocus.label}`;
     ctx.save();
     ctx.font = '700 11.5px "Microsoft YaHei", system-ui, sans-serif';
     const tw = ctx.measureText(zfBadgeTxt).width;
@@ -837,24 +978,27 @@ function renderZoneFocusBar(state, q) {
   const sideBadge = effSide === 'ct'
     ? '<span class="hm-zf-side is-ct">CT 防守</span>'
     : (effSide === 't' ? '<span class="hm-zf-side is-t">T 进攻</span>' : '<span class="hm-zf-side is-all">全阵营</span>');
-  const posCnt = q?.posPts?.length ?? 0;
   const kCnt = q?.zfKillCount ?? 0;
   const dCnt = q?.zfDeathCount ?? 0;
+  const oCnt = q?.zfOpenCount ?? 0;
   const isSingle = state.playerId !== 'all' || state.teamId !== 'all';
   const kLbl = isSingle ? '击杀线' : '区内击杀线';
   const dLbl = isSingle ? '阵亡线' : '外部击入线';
+  const isOpenLocked = state.layer === 'opening';
+  const openChecked = Boolean(state.zfOpeningOnly || isOpenLocked);
   return `
     <div class="hm-zf-bar" id="hmZoneFocusBar">
       <div class="hm-zf-main">
         <span class="hm-zf-dot"></span>
         <strong class="hm-zf-name">${esc(zf.label)}</strong>
         ${sideBadge}
-        <span class="hm-zf-stats mono">站位点 <b>${posCnt}</b> · ${kLbl} <b class="txt-good">${kCnt}</b> · ${dLbl} <b class="txt-bad">${dCnt}</b></span>
+        <span class="hm-zf-stats mono">${kLbl} <b class="txt-good">${kCnt}</b> · ${dLbl} <b class="txt-bad">${dCnt}</b> · 首杀 <b>${oCnt}</b></span>
       </div>
       <div class="hm-zf-actions">
-        <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfShowPos" ${state.zfShowPos !== false ? 'checked' : ''}/> 站位点</label>
+        <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfShowOutline" ${state.zfShowOutline !== false ? 'checked' : ''}/> 区域轮廓</label>
         <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfShowKills" ${state.zfShowKills !== false ? 'checked' : ''}/> ${kLbl}</label>
         <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfShowDeaths" ${state.zfShowDeaths !== false ? 'checked' : ''}/> ${dLbl}</label>
+        <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfOpeningOnly" ${openChecked ? 'checked' : ''} ${isOpenLocked ? 'disabled' : ''}/> 仅看首杀</label>
         <button type="button" class="hm-zf-clear" data-zf-clear="1" title="退出点位聚焦，恢复全局热力图">✕ 退出聚焦</button>
       </div>
     </div>
@@ -870,7 +1014,7 @@ function renderZoneBars(zonePairs, zones, barClass, focusSide, activeZoneFocus) 
     const lbl = zones[zi] || '其他';
     const focused = isZoneFocused(activeZoneFocus, zi, focusSide);
     return `
-      <button type="button" class="hm-zbar-row is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${zi}" data-zone-side="${focusSide}" title="点击查看「${esc(lbl)}」全部站位点与交火线">
+      <button type="button" class="hm-zbar-row is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${zi}" data-zone-side="${focusSide}" title="点击查看「${esc(lbl)}」区域轮廓与交火线">
         <span class="hm-zbar-rk mono">${idx + 1}.</span>
         <span class="hm-zbar-lbl">${esc(lbl)}</span>
         <div class="hm-zbar-track">
@@ -924,7 +1068,7 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
       <div class="hm-habit-sec">
         <div class="hm-habit-sec-t">
           <span><span class="txt-ct">●</span> CT 防守方常驻点位 TOP 5</span>
-          <span class="hm-sec-hint">点击位置查站位与交火线</span>
+          <span class="hm-sec-hint">点击位置查区域与交火线</span>
         </div>
         ${renderZoneBars(pMap.ct_z, zones, 'is-ct', 'ct', activeZoneFocus)}
       </div>
@@ -932,7 +1076,7 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
       <div class="hm-habit-sec">
         <div class="hm-habit-sec-t">
           <span><span class="txt-t">●</span> T 进攻方常规落位 TOP 5</span>
-          <span class="hm-sec-hint">点击位置查站位与交火线</span>
+          <span class="hm-sec-hint">点击位置查区域与交火线</span>
         </div>
         ${renderZoneBars(pMap.t_z, zones, 'is-t', 't', activeZoneFocus)}
       </div>
@@ -949,7 +1093,7 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
               const fullLbl = zones[zi] || '';
               const focused = isZoneFocused(activeZoneFocus, zi, 'all');
               return `
-                <button type="button" class="hm-kz-item is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${zi}" data-zone-side="all" title="点击查看「${esc(fullLbl)}」全部站位点与交火线">
+                <button type="button" class="hm-kz-item is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${zi}" data-zone-side="all" title="点击查看「${esc(fullLbl)}」区域轮廓与交火线">
                   <span class="hm-kz-name">${esc(fullLbl.split(' (')[0])}</span>
                   <span class="hm-kz-stat mono">
                     <span class="txt-good">${k}</span>-<span class="txt-bad">${d}</span>
@@ -968,16 +1112,23 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
 function getLegendInfo(state, q) {
   if (state.zoneFocus) {
     const isSingle = state.playerId !== 'all' || state.teamId !== 'all';
+    if (q?.onlyOpen) {
+      return {
+        grad: LEGEND_GRADIENTS.pos_all,
+        left: '高亮轮廓=所选区域 · 绿/蓝/橙点=首杀发起点',
+        right: '箭头指向被首杀点位（×=被首杀）',
+      };
+    }
     if (isSingle) {
       return {
-        grad: 'linear-gradient(90deg, #38bdf8, #fbbf24, #34d399, #fb7185)',
-        left: '蓝/橙圆点=该区全部站位点',
-        right: '绿实线=此处击杀（黄点=AWP） · 红虚线/×=此处阵亡',
+        grad: 'linear-gradient(90deg, #38bdf8, #34d399, #facc15, #fb7185)',
+        left: '高亮轮廓=所选点位区域',
+        right: '绿实线/圆点=击杀（黄点=AWP） · 红虚线/×=阵亡',
       };
     }
     return {
       grad: 'linear-gradient(90deg, #38bdf8, #f59e0b, #fb7185)',
-      left: '圆点=该区站位点',
+      left: '高亮轮廓=所选交火区范围',
       right: '蓝线=CT击杀 · 橙线=T击杀 · 红虚线=外部击入',
     };
   }
@@ -1062,9 +1213,10 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
     playerId: player.id,
     teamId: 'all',
     zoneFocus: null,
-    zfShowPos: true,
+    zfShowOutline: true,
     zfShowKills: true,
     zfShowDeaths: true,
+    zfOpeningOnly: false,
   };
 
   let curMapData = null;
@@ -1193,7 +1345,7 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
 
       const leg = getLegendInfo(state, curQuery);
       const sampleDesc = state.zoneFocus
-        ? `聚焦点位 ${curQuery.posPts.length} 处 · 交火线 ${curQuery.filteredDuels.length} 条`
+        ? `交火线 ${curQuery.filteredDuels.length} 条${curQuery.onlyOpen ? '（仅首杀）' : ''}`
         : (state.layer === 'pos'
           ? `热力网格点 ${curQuery.posPts.length} 格`
           : `筛选出 ${curQuery.filteredDuels.length} 次交火`);
@@ -1256,9 +1408,10 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
     showVectors: false,
     showDots: true,
     zoneFocus: null,
-    zfShowPos: true,
+    zfShowOutline: true,
     zfShowKills: true,
     zfShowDeaths: true,
+    zfOpeningOnly: false,
   };
 
   let curMapData = null;
@@ -1410,7 +1563,7 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
           <div class="hm-habit-card">
             <div class="hm-habit-head">
               <strong>${esc(curMapData.map_name)} · 高发交火区 TOP 8</strong>
-              <span class="hm-sec-hint">点击位置查站位与交火线</span>
+              <span class="hm-sec-hint">点击位置查区域与交火线</span>
             </div>
             <div class="hm-hotspot-list">
               ${(curMapData.hotspots || []).slice(0, 8).map((hs, i) => {
@@ -1418,7 +1571,7 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
                 const tPct = (100 - hs.ct_pct).toFixed(1);
                 const focused = isZoneFocused(state.zoneFocus, hs.z, 'all');
                 return `
-                  <button type="button" class="hm-hs-row is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${hs.z}" data-zone-side="all" title="点击查看「${esc(zlbl)}」全部站位点与交火线">
+                  <button type="button" class="hm-hs-row is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${hs.z}" data-zone-side="all" title="点击查看「${esc(zlbl)}」区域轮廓与交火线">
                     <div class="hm-hs-top">
                       <span class="hm-hs-name"><em class="mono txt-muted">${i + 1}.</em> <strong>${esc(zlbl)}</strong></span>
                       <span class="mono hm-hs-meta">${hs.kills} 杀 (${hs.kill_share}%) · 首杀 ${hs.open_k}</span>
@@ -1513,7 +1666,7 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
       }
       const leg = getLegendInfo(state, curQuery);
       const cntTxt = state.zoneFocus
-        ? `站位点 ${curQuery.posPts.length} 处 · 交火线 ${curQuery.filteredDuels.length} 条`
+        ? `交火线 ${curQuery.filteredDuels.length} 条${curQuery.onlyOpen ? '（仅首杀）' : ''}`
         : (state.layer === 'pos'
           ? `热力网格 ${curQuery.posPts.length} 格`
           : (state.layer === 'plants' ? `下包 ${curQuery.filteredPlants.length} 次` : `交火 ${curQuery.filteredDuels.length} 次`));
