@@ -617,12 +617,15 @@ function initWingGallery() {
   const rightEl = document.getElementById('sideWingRight');
   if (!leftEl || !rightEl || WING_GALLERY.length < 2) return;
 
+  const WING_VER = '?v=nw1';
+  const withVer = src => (src.includes('?') ? src : `${src}${WING_VER}`);
   const preload = src => {
     const pre = new Image();
-    pre.src = src;
+    pre.src = withVer(src);
   };
 
   const swapWing = (wingEl, src) => {
+    const verSrc = withVer(src);
     const imgs = wingEl.querySelectorAll('img.wing-img');
     if (imgs.length < 2) return;
     const activeIdx = imgs[0].classList.contains('is-active') ? 0 : 1;
@@ -635,7 +638,7 @@ function initWingGallery() {
       prevImg.classList.remove('is-active');
     };
 
-    if (nextImg.getAttribute('src') === src && nextImg.complete) {
+    if (nextImg.getAttribute('src') === verSrc && nextImg.complete) {
       reveal();
       return;
     }
@@ -643,7 +646,7 @@ function initWingGallery() {
       nextImg.onload = null;
       reveal();
     };
-    nextImg.setAttribute('src', src);
+    nextImg.setAttribute('src', verSrc);
     if (nextImg.complete) {
       nextImg.onload = null;
       reveal();
