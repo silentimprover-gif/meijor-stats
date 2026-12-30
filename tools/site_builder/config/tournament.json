@@ -810,7 +810,9 @@
       "group": null,
       "bo": "BO3",
       "home": "SF1负者",
-      "away": "SF2负者"
+      "away": "SF2负者",
+      "home_id": "fup",
+      "away_id": "wld"
     },
     {
       "no": 42,
@@ -822,7 +824,9 @@
       "group": null,
       "bo": "BO5",
       "home": "SF1胜者",
-      "away": "SF2胜者"
+      "away": "SF2胜者",
+      "home_id": "sft",
+      "away_id": "plmm"
     }
   ],
   "vetos": {
