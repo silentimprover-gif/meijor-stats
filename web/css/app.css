@@ -437,18 +437,19 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   position: fixed;
   top: 56px;
   bottom: 0;
-  width: clamp(118px, calc(50vw - 510px), 340px);
   z-index: 12;
   overflow: hidden;
   background: #101418;
   display: block;
 }
 .side-wing-left {
-  right: calc(50% + 506px);
+  left: 0;
+  right: calc(50% + 504px);
   border-right: 1px solid rgba(92, 166, 235, 0.28);
 }
 .side-wing-right {
-  left: calc(50% + 506px);
+  left: calc(50% + 504px);
+  right: 0;
   border-left: 1px solid rgba(226, 164, 66, 0.28);
 }
 .side-wing img,
@@ -478,18 +479,14 @@ button, input, select { font-family: inherit; font-size: inherit; color: inherit
   z-index: 2;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(16, 20, 24, 0.32) 0%, rgba(16, 20, 24, 0) 16%, rgba(16, 20, 24, 0) 68%, rgba(16, 20, 24, 0.94) 100%);
-}
-.side-wing-left .wing-vignette {
-  box-shadow: inset 32px 0 36px rgba(16, 20, 24, 0.72);
-}
-.side-wing-right .wing-vignette {
-  box-shadow: inset -32px 0 36px rgba(16, 20, 24, 0.72);
+    linear-gradient(180deg, rgba(16, 20, 24, 0.28) 0%, rgba(16, 20, 24, 0) 14%, rgba(16, 20, 24, 0) 70%, rgba(16, 20, 24, 0.92) 100%);
 }
 .wing-label {
   position: absolute;
-  left: 10px;
-  right: 10px;
+  left: 12px;
+  right: 12px;
+  max-width: 280px;
+  margin: 0 auto;
   z-index: 3;
   bottom: 18px;
   display: flex;
