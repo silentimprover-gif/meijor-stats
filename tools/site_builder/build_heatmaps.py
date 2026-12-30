@@ -35,7 +35,7 @@ DEFAULT_SPATIAL_CACHE = os.path.join(BASE_DIR, "cache_spatial")
 DEFAULT_WEB_DATA = os.path.join(PROJECT_ROOT, "web", "data")
 DEFAULT_OUT_DIR = os.path.join(DEFAULT_WEB_DATA, "heatmaps")
 
-SPATIAL_SCHEMA_VER = 1
+SPATIAL_SCHEMA_VER = 2
 GRID_STEP = 8  # 8/1000 => 125x125 cells across 2000x2000 radar (16px cell)
 
 # Verified pixel-exact calibration parameters against the 7 uploaded 2000x2000 radar floor plans
@@ -146,7 +146,7 @@ CALLOUT_ZH = {
     "Quad": "死点/四箱 (Quad)",
     "SecondMid": "二中 (Second Mid)",
     "Bridge_inf": "二楼桥",
-    "TStairs": "匪楼梯",
+    "TStairs": "匪家楼梯 (T Stairs)",
     "Boiler": "锅炉房 (Boiler)",
     "Speedway": "警家通道 (Speedway)",
     "BackAlley_inf": "侧道",
@@ -256,6 +256,7 @@ MAP_CALLOUT_ZH = {
     "de_anubis": {
         "OutsideLong": "A大门外 (Outside A)",
         "Palace": "神殿/B后 (Palace)",
+        "PalaceInterior": "B后神殿 (Palace)",
         "Bridge": "中路桥 (Bridge)",
     },
     "de_nuke": {
@@ -485,9 +486,9 @@ def extract_demo_spatial(dem_path: str, dem_name: str, source_file: str) -> dict
             u, v = world_to_uv(mp, fx, fy, fz)
             ub = min(996, (u // GRID_STEP) * GRID_STEP + GRID_STEP // 2)
             vb = min(996, (v // GRID_STEP) * GRID_STEP + GRID_STEP // 2)
-            pos_bins[sid][(ub, vb, side, ph)] += 1
-
             pl = clean_place(mp, pr.get("last_place_name"), fx, fy, fz)
+            pos_bins[sid][(ub, vb, side, ph, pl)] += 1
+
             sk = "ct" if side == 1 else "t"
             place_counts[sid][sk][pl] += 1
             if ph == 0:
@@ -536,7 +537,7 @@ def extract_demo_spatial(dem_path: str, dem_name: str, source_file: str) -> dict
     players_ser = {}
     for sid, pm in players_meta.items():
         clan = pm["clan"].most_common(1)[0][0] if pm["clan"] else ""
-        bins_list = [[ub, vb, side, ph, cnt] for (ub, vb, side, ph), cnt in pos_bins[sid].items()]
+        bins_list = [[ub, vb, side, ph, cnt, pl] for (ub, vb, side, ph, pl), cnt in pos_bins[sid].items()]
         players_ser[sid] = {
             "name": pm["name"],
             "clan": clan,
@@ -896,8 +897,10 @@ def main():
                 p_ct_r[pid] += int(pdata.get("ct_r") or 0)
                 p_t_r[pid] += int(pdata.get("t_r") or 0)
                 p_matches[pid] += 1
-                for ub, vb, side, ph, cnt in pdata.get("bins", []):
-                    p_bins[pid][(int(ub), int(vb), int(side), int(ph))] += int(cnt)
+                for item_bin in pdata.get("bins", []):
+                    ub, vb, side, ph, cnt = item_bin[:5]
+                    b_pl = item_bin[5] if len(item_bin) > 5 else "Other"
+                    p_bins[pid][(int(ub), int(vb), int(side), int(ph), zidx(b_pl))] += int(cnt)
                 pls = pdata.get("places", {})
                 for key in ("ct", "t", "ct_early", "t_early"):
                     for pl, cnt in (pls.get(key) or {}).items():
@@ -1000,8 +1003,8 @@ def main():
                 open_z_lbl=open_z_lbl,
             )
 
-            # Compact bins: [ub, vb, side, ph, count]
-            bins_compact = [[ub, vb, side, ph, cnt] for (ub, vb, side, ph), cnt in p_bins[pid].items()]
+            # Compact bins: [ub, vb, side, ph, count, z_idx]
+            bins_compact = [[ub, vb, side, ph, cnt, bzi] for (ub, vb, side, ph, bzi), cnt in p_bins[pid].items()]
             kills_tot = sum(p_kz[pid].values())
             deaths_tot = sum(p_dz[pid].values())
 

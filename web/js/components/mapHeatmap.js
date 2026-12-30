@@ -191,10 +191,11 @@ function renderHeatLayer(points, paletteKey, radiusNorm = 24, canvasSize = 260) 
   return off;
 }
 
-function drawArrowLine(ctx, x1, y1, x2, y2, color, width = 1.6) {
+function drawArrowLine(ctx, x1, y1, x2, y2, color, width = 1.6, dashed = false) {
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
+  if (dashed) ctx.setLineDash([5, 4]);
   ctx.beginPath();
   ctx.moveTo(x1, y1);
   ctx.lineTo(x2, y2);
@@ -203,14 +204,15 @@ function drawArrowLine(ctx, x1, y1, x2, y2, color, width = 1.6) {
   const ang = Math.atan2(y2 - y1, x2 - x1);
   const len = Math.hypot(x2 - x1, y2 - y1);
   if (len > 14) {
-    const hl = Math.min(9, len * 0.25);
+    ctx.setLineDash([]);
+    const hl = Math.min(9.5, Math.max(5.5, len * 0.24));
     const mx = x2 - Math.cos(ang) * 5;
     const my = y2 - Math.sin(ang) * 5;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(mx, my);
-    ctx.lineTo(mx - hl * Math.cos(ang - 0.45), my - hl * Math.sin(ang - 0.45));
-    ctx.lineTo(mx - hl * Math.cos(ang + 0.45), my - hl * Math.sin(ang + 0.45));
+    ctx.lineTo(mx - hl * Math.cos(ang - 0.44), my - hl * Math.sin(ang - 0.44));
+    ctx.lineTo(mx - hl * Math.cos(ang + 0.44), my - hl * Math.sin(ang + 0.44));
     ctx.closePath();
     ctx.fill();
   }
@@ -241,6 +243,10 @@ function queryMapData(mapData, opts) {
     side = 'all',   // 'all' | 'ct' | 't'
     phase = 'all',  // 'all' | '0' | '1' | '2'
     layer = 'pos',  // 'pos' | 'kills' | 'deaths' | 'opening' | 'plants'
+    zoneFocus = null, // { zIdx: number, side: 'all'|'ct'|'t', label: string }
+    zfShowPos = true,
+    zfShowKills = true,
+    zfShowDeaths = true,
   } = opts;
 
   const players = mapData.players || [];
@@ -255,8 +261,113 @@ function queryMapData(mapData, opts) {
     }
   });
 
-  const sideNum = side === 'ct' ? 1 : (side === 't' ? 0 : -1);
   const phNum = phase === 'all' ? -1 : Number(phase);
+  const isSingleScope = playerId !== 'all' || teamId !== 'all';
+
+  // ==================== ZONE FOCUS MODE ====================
+  if (zoneFocus && Number.isInteger(zoneFocus.zIdx)) {
+    const zIdx = zoneFocus.zIdx;
+    const effSide = zoneFocus.side && zoneFocus.side !== 'all' ? zoneFocus.side : side;
+    const effSideNum = effSide === 'ct' ? 1 : (effSide === 't' ? 0 : -1);
+
+    // 1. All standing positions belonging to this zone
+    const agg = new Map(); // key -> [total, ctCnt, tCnt]
+    let totalDwell = 0;
+    for (const idx of matchPIdx) {
+      const p = players[idx];
+      for (const bin of (p.pos || [])) {
+        const ub = bin[0], vb = bin[1], s = bin[2], ph = bin[3], cnt = bin[4], bzi = bin[5];
+        if (bzi !== zIdx) continue;
+        if (effSideNum !== -1 && s !== effSideNum) continue;
+        if (phNum !== -1 && ph !== phNum) continue;
+        const key = (ub << 10) | vb;
+        let rec = agg.get(key);
+        if (!rec) {
+          rec = [0, 0, 0];
+          agg.set(key, rec);
+        }
+        rec[0] += cnt;
+        if (s === 1) rec[1] += cnt;
+        else rec[2] += cnt;
+        totalDwell += cnt;
+      }
+    }
+
+    const posPts = [];
+    const posHover = [];
+    for (const [key, rec] of agg.entries()) {
+      const u = key >> 10;
+      const v = key & 1023;
+      posPts.push([u, v, rec[0], rec[1], rec[2]]);
+      if (zfShowPos) {
+        posHover.push({ u, v, cnt: rec[0], ctCnt: rec[1], tCnt: rec[2], zIdx, kind: 'zone_pos' });
+      }
+    }
+
+    // 2. All combat duel lines originating from OR terminating at this zone
+    const duels = mapData.duels || [];
+    const filteredDuels = [];
+    const duelHover = [];
+    let zfKillCount = 0;
+    let zfDeathCount = 0;
+
+    for (const d of duels) {
+      const [ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ] = d;
+      const vSide = kSide === 1 ? 0 : 1;
+      const kMatch = matchPIdx.has(kIdx);
+      const vMatch = matchPIdx.has(vIdx);
+
+      if (isSingleScope) {
+        if (kMatch && kZ === zIdx && (effSideNum === -1 || kSide === effSideNum)) {
+          zfKillCount++;
+          if (zfShowKills) {
+            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: 'zf_kill' });
+            duelHover.push({ u: ku, v: kv, d, kind: 'zf_kill' });
+          }
+        }
+        if (vMatch && vZ === zIdx && (effSideNum === -1 || vSide === effSideNum)) {
+          zfDeathCount++;
+          if (zfShowDeaths) {
+            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: 'zf_death' });
+            duelHover.push({ u: vu, v: vv, d, kind: 'zf_death' });
+          }
+        }
+      } else {
+        const isOutKill = kZ === zIdx && (effSideNum === -1 || kSide === effSideNum);
+        const isInDeath = vZ === zIdx && kZ !== zIdx && (effSideNum === -1 || vSide === effSideNum);
+        if (isOutKill) {
+          zfKillCount++;
+          if (zfShowKills) {
+            const knd = kSide === 1 ? 'zf_ct_kill' : 'zf_t_kill';
+            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: knd });
+            duelHover.push({ u: ku, v: kv, d, kind: knd });
+          }
+        } else if (isInDeath) {
+          zfDeathCount++;
+          if (zfShowDeaths) {
+            filteredDuels.push({ ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ, kind: 'zf_death' });
+            duelHover.push({ u: vu, v: vv, d, kind: 'zf_death' });
+          }
+        }
+      }
+    }
+
+    return {
+      isZoneFocus: true,
+      effSide,
+      posPts,
+      totalDwell,
+      heatPts: [],
+      filteredDuels,
+      filteredPlants: [],
+      zfKillCount,
+      zfDeathCount,
+      hoverItems: duelHover,
+      posHoverItems: posHover,
+    };
+  }
+
+  const sideNum = side === 'ct' ? 1 : (side === 't' ? 0 : -1);
 
   // 1. Position heat points
   const posPts = [];
@@ -264,7 +375,8 @@ function queryMapData(mapData, opts) {
     const agg = new Map();
     for (const idx of matchPIdx) {
       const p = players[idx];
-      for (const [ub, vb, s, ph, cnt] of (p.pos || [])) {
+      for (const bin of (p.pos || [])) {
+        const ub = bin[0], vb = bin[1], s = bin[2], ph = bin[3], cnt = bin[4];
         if (sideNum !== -1 && s !== sideNum) continue;
         if (phNum !== -1 && ph !== phNum) continue;
         const key = (ub << 10) | vb;
@@ -283,7 +395,6 @@ function queryMapData(mapData, opts) {
   const hoverItems = [];
 
   if (layer === 'kills' || layer === 'deaths' || layer === 'opening') {
-    const isSingleScope = playerId !== 'all' || teamId !== 'all';
     for (const d of duels) {
       const [ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ] = d;
       const isOpen = (flags & 1) !== 0;
@@ -339,7 +450,7 @@ function queryMapData(mapData, opts) {
     }
   }
 
-  return { posPts, heatPts, filteredDuels, filteredPlants, hoverItems };
+  return { isZoneFocus: false, posPts, heatPts, filteredDuels, filteredPlants, hoverItems, posHoverItems: [] };
 }
 
 /**
@@ -362,107 +473,228 @@ async function drawRadarScene(canvas, mapData, state) {
 
   // 1. Crisp 2D radar floor plan
   ctx.drawImage(radarImg, 0, 0, cssSize, cssSize);
-  // Subtle dark glaze so thermal glow stands out sharply
-  ctx.fillStyle = 'rgba(10, 14, 22, 0.18)';
+  const q = queryMapData(mapData, state);
+  // Subtle dark glaze (slightly deeper in zone-focus mode so positions & duel lines pop)
+  ctx.fillStyle = q.isZoneFocus ? 'rgba(10, 14, 22, 0.36)' : 'rgba(10, 14, 22, 0.18)';
   ctx.fillRect(0, 0, cssSize, cssSize);
 
-  const q = queryMapData(mapData, state);
   const toXY = (u, v) => [(u / 1000) * cssSize, (v / 1000) * cssSize];
   const { layer, side, showVectors, showDots, playerId, teamId } = state;
 
-  // 2. Gaussian thermal layer
-  if (layer === 'pos' && q.posPts.length) {
-    const pal = side === 'ct' ? 'pos_ct' : (side === 't' ? 'pos_t' : 'pos_all');
-    const radius = playerId !== 'all' ? 28 : 22;
-    const heat = renderHeatLayer(q.posPts, pal, radius, 260);
-    ctx.save();
-    ctx.globalAlpha = 0.88;
-    ctx.drawImage(heat, 0, 0, cssSize, cssSize);
-    ctx.restore();
-  } else if ((layer === 'kills' || layer === 'deaths') && q.heatPts.length) {
-    const radius = playerId !== 'all' ? 30 : 23;
-    const heat = renderHeatLayer(q.heatPts, layer, radius, 260);
-    ctx.save();
-    ctx.globalAlpha = 0.82;
-    ctx.drawImage(heat, 0, 0, cssSize, cssSize);
-    ctx.restore();
-  } else if (layer === 'plants' && q.heatPts.length) {
-    const heat = renderHeatLayer(q.heatPts, 'plants', 22, 260);
-    ctx.save();
-    ctx.globalAlpha = 0.78;
-    ctx.drawImage(heat, 0, 0, cssSize, cssSize);
-    ctx.restore();
-  } else if (layer === 'opening' && playerId === 'all' && teamId === 'all' && q.heatPts.length) {
-    const pal = side === 'ct' ? 'pos_ct' : (side === 't' ? 'pos_t' : 'pos_all');
-    const heat = renderHeatLayer(q.heatPts, pal, 24, 260);
-    ctx.save();
-    ctx.globalAlpha = 0.62;
-    ctx.drawImage(heat, 0, 0, cssSize, cssSize);
-    ctx.restore();
-  }
+  if (q.isZoneFocus) {
+    const zfShowPos = state.zfShowPos !== false;
+    const isDense = q.posPts.length > 120;
 
-  // 3. Duel vector arrows (Killer -> Victim)
-  const capVectors = q.filteredDuels.length > 180 ? q.filteredDuels.slice(-180) : q.filteredDuels;
-  if ((layer === 'kills' || layer === 'deaths' || layer === 'opening') && (showVectors || layer === 'opening')) {
-    for (const d of capVectors) {
-      const [x1, y1] = toXY(d.ku, d.kv);
-      const [x2, y2] = toXY(d.vu, d.vv);
-      let col = 'rgba(52, 211, 153, 0.42)';
-      if (d.kind === 'death' || d.kind === 'open_loss') col = 'rgba(248, 113, 113, 0.46)';
-      else if (d.kind === 'open_win') col = 'rgba(52, 211, 153, 0.72)';
-      else if (d.kind === 'open_ct') col = 'rgba(56, 189, 248, 0.42)';
-      else if (d.kind === 'open_t') col = 'rgba(245, 158, 11, 0.42)';
-      drawArrowLine(ctx, x1, y1, x2, y2, col, layer === 'opening' ? 1.8 : 1.35);
-    }
-  }
+    // A. Soft focused thermal footprint for this zone
+    if (zfShowPos && q.posPts.length) {
+      const pal = q.effSide === 'ct' ? 'pos_ct' : (q.effSide === 't' ? 'pos_t' : 'pos_all');
+      const heat = renderHeatLayer(q.posPts, pal, isDense ? 18 : 22, 260);
+      ctx.save();
+      ctx.globalAlpha = 0.56;
+      ctx.drawImage(heat, 0, 0, cssSize, cssSize);
+      ctx.restore();
 
-  // 4. Crisp marker dots
-  if ((layer === 'kills' || layer === 'deaths') && showDots) {
-    const dotR = playerId !== 'all' ? 4.2 : 2.8;
-    for (const d of q.filteredDuels) {
-      const isAwp = (d.flags & 4) !== 0;
-      const isOpen = (d.flags & 1) !== 0;
-      if (layer === 'kills') {
-        const [x, y] = toXY(d.ku, d.kv);
+      // B. Every exact standing position dot in this zone
+      const maxW = Math.max(1, ...q.posPts.map(p => p[2]));
+      const sortedPos = q.posPts.slice().sort((a, b) => a[2] - b[2]);
+      for (const [u, v, w, ctCnt, tCnt] of sortedPos) {
+        const [x, y] = toXY(u, v);
+        const ratio = Math.sqrt(w / maxW);
+        const r = (isDense ? 2.1 : 2.8) + ratio * (isDense ? 2.8 : 3.4);
+        const dotCol = q.effSide === 'ct'
+          ? '#38bdf8'
+          : (q.effSide === 't' ? '#fbbf24' : (ctCnt >= tCnt ? '#38bdf8' : '#fbbf24'));
+
+        // High-frequency anchor halo
+        if (ratio > 0.65) {
+          ctx.beginPath();
+          ctx.arc(x, y, r + 2.8, 0, Math.PI * 2);
+          ctx.fillStyle = q.effSide === 't' || (q.effSide === 'all' && tCnt > ctCnt)
+            ? 'rgba(251, 191, 36, 0.28)'
+            : 'rgba(56, 189, 248, 0.28)';
+          ctx.fill();
+        }
         ctx.beginPath();
-        ctx.arc(x, y, isOpen ? dotR + 1.2 : dotR, 0, Math.PI * 2);
-        ctx.fillStyle = isAwp ? '#facc15' : '#34d399';
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = dotCol;
+        ctx.globalAlpha = 0.62 + ratio * 0.36;
         ctx.fill();
-        ctx.lineWidth = 1.1;
-        ctx.strokeStyle = 'rgba(10, 14, 22, 0.85)';
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 1.05;
+        ctx.strokeStyle = 'rgba(8, 12, 20, 0.88)';
         ctx.stroke();
-      } else {
-        const [x, y] = toXY(d.vu, d.vv);
-        drawCross(ctx, x, y, dotR, isOpen ? '#fbbf24' : '#f87171', playerId !== 'all' ? 2.0 : 1.5);
       }
     }
-  } else if (layer === 'opening') {
-    const dotR = playerId !== 'all' ? 5.2 : 3.6;
-    for (const d of q.filteredDuels) {
-      if (d.kind === 'open_loss') {
-        const [x, y] = toXY(d.vu, d.vv);
-        drawCross(ctx, x, y, dotR, '#fb7185', 2.2);
+
+    // C. All combat duel lines originating from / hitting this zone
+    const capDuels = q.filteredDuels.length > 260 ? q.filteredDuels.slice(-260) : q.filteredDuels;
+    const isSingle = playerId !== 'all' || teamId !== 'all';
+    for (const d of capDuels) {
+      const [x1, y1] = toXY(d.ku, d.kv);
+      const [x2, y2] = toXY(d.vu, d.vv);
+      if (d.kind === 'zf_death') {
+        drawArrowLine(ctx, x1, y1, x2, y2, isSingle ? 'rgba(251, 113, 133, 0.84)' : 'rgba(251, 113, 133, 0.45)', isSingle ? 1.85 : 1.35, true);
+      } else if (d.kind === 'zf_ct_kill') {
+        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(56, 189, 248, 0.56)', 1.45, false);
+      } else if (d.kind === 'zf_t_kill') {
+        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(251, 191, 36, 0.56)', 1.45, false);
       } else {
-        const [x, y] = toXY(d.ku, d.kv);
+        drawArrowLine(ctx, x1, y1, x2, y2, 'rgba(52, 211, 153, 0.88)', 2.0, false);
+      }
+    }
+
+    // D. Crisp endpoint markers for each duel line
+    const markR = isSingle ? 4.4 : 3.2;
+    for (const d of capDuels) {
+      const isAwp = (d.flags & 4) !== 0;
+      const isOpen = (d.flags & 1) !== 0;
+      const [x1, y1] = toXY(d.ku, d.kv);
+      const [x2, y2] = toXY(d.vu, d.vv);
+      if (d.kind === 'zf_death') {
+        // Enemy shooter origin dot
         ctx.beginPath();
-        ctx.arc(x, y, dotR, 0, Math.PI * 2);
-        ctx.fillStyle = d.kind === 'open_win' ? '#34d399' : (d.kSide === 1 ? '#38bdf8' : '#f59e0b');
+        ctx.arc(x1, y1, Math.max(2.3, markR - 1.3), 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.92)';
         ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#0b1018';
+        ctx.stroke();
+        // Death X inside focused zone
+        drawCross(ctx, x2, y2, isOpen ? markR + 1.0 : markR, '#fb7185', isSingle ? 2.2 : 1.6);
+      } else {
+        // Target victim hollow ring
+        ctx.beginPath();
+        ctx.arc(x2, y2, Math.max(2.4, markR - 1.2), 0, Math.PI * 2);
+        ctx.strokeStyle = d.kind === 'zf_ct_kill' ? 'rgba(125, 211, 252, 0.85)'
+          : (d.kind === 'zf_t_kill' ? 'rgba(253, 224, 71, 0.85)' : 'rgba(110, 231, 183, 0.85)');
         ctx.lineWidth = 1.4;
+        ctx.stroke();
+        // Killer origin dot inside focused zone
+        ctx.beginPath();
+        ctx.arc(x1, y1, isOpen ? markR + 1.1 : markR, 0, Math.PI * 2);
+        ctx.fillStyle = isAwp ? '#facc15'
+          : (d.kind === 'zf_ct_kill' ? '#38bdf8' : (d.kind === 'zf_t_kill' ? '#f59e0b' : '#34d399'));
+        ctx.fill();
+        ctx.lineWidth = 1.35;
         ctx.strokeStyle = '#0b1018';
         ctx.stroke();
       }
     }
-  } else if (layer === 'plants') {
-    for (const pl of q.filteredPlants) {
-      const [x, y] = toXY(pl.u, pl.v);
-      ctx.beginPath();
-      ctx.arc(x, y, 4.2, 0, Math.PI * 2);
-      ctx.fillStyle = pl.siteIdx === 0 ? '#f59e0b' : '#22d3ee';
-      ctx.fill();
-      ctx.lineWidth = 1.3;
-      ctx.strokeStyle = '#0b1018';
-      ctx.stroke();
+
+    // E. Subtle zone-focus pill on top-right of radar
+    const zfBadgeTxt = `聚焦点位 · ${state.zoneFocus.label}`;
+    ctx.save();
+    ctx.font = '700 11.5px "Microsoft YaHei", system-ui, sans-serif';
+    const tw = ctx.measureText(zfBadgeTxt).width;
+    const bx = Math.max(10, cssSize - tw - 26);
+    const by = 10;
+    ctx.fillStyle = 'rgba(13, 18, 28, 0.88)';
+    ctx.strokeStyle = q.effSide === 'ct' ? 'rgba(56, 189, 248, 0.85)'
+      : (q.effSide === 't' ? 'rgba(251, 191, 36, 0.85)' : 'rgba(52, 211, 153, 0.85)');
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, tw + 16, 22, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(zfBadgeTxt, bx + 8, by + 15);
+    ctx.restore();
+  } else {
+    // ==================== STANDARD HEATMAP / LAYER MODE ====================
+    // 2. Gaussian thermal layer
+    if (layer === 'pos' && q.posPts.length) {
+      const pal = side === 'ct' ? 'pos_ct' : (side === 't' ? 'pos_t' : 'pos_all');
+      const radius = playerId !== 'all' ? 28 : 22;
+      const heat = renderHeatLayer(q.posPts, pal, radius, 260);
+      ctx.save();
+      ctx.globalAlpha = 0.88;
+      ctx.drawImage(heat, 0, 0, cssSize, cssSize);
+      ctx.restore();
+    } else if ((layer === 'kills' || layer === 'deaths') && q.heatPts.length) {
+      const radius = playerId !== 'all' ? 30 : 23;
+      const heat = renderHeatLayer(q.heatPts, layer, radius, 260);
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.drawImage(heat, 0, 0, cssSize, cssSize);
+      ctx.restore();
+    } else if (layer === 'plants' && q.heatPts.length) {
+      const heat = renderHeatLayer(q.heatPts, 'plants', 22, 260);
+      ctx.save();
+      ctx.globalAlpha = 0.78;
+      ctx.drawImage(heat, 0, 0, cssSize, cssSize);
+      ctx.restore();
+    } else if (layer === 'opening' && playerId === 'all' && teamId === 'all' && q.heatPts.length) {
+      const pal = side === 'ct' ? 'pos_ct' : (side === 't' ? 'pos_t' : 'pos_all');
+      const heat = renderHeatLayer(q.heatPts, pal, 24, 260);
+      ctx.save();
+      ctx.globalAlpha = 0.62;
+      ctx.drawImage(heat, 0, 0, cssSize, cssSize);
+      ctx.restore();
+    }
+
+    // 3. Duel vector arrows (Killer -> Victim)
+    const capVectors = q.filteredDuels.length > 180 ? q.filteredDuels.slice(-180) : q.filteredDuels;
+    if ((layer === 'kills' || layer === 'deaths' || layer === 'opening') && (showVectors || layer === 'opening')) {
+      for (const d of capVectors) {
+        const [x1, y1] = toXY(d.ku, d.kv);
+        const [x2, y2] = toXY(d.vu, d.vv);
+        let col = 'rgba(52, 211, 153, 0.42)';
+        if (d.kind === 'death' || d.kind === 'open_loss') col = 'rgba(248, 113, 113, 0.46)';
+        else if (d.kind === 'open_win') col = 'rgba(52, 211, 153, 0.72)';
+        else if (d.kind === 'open_ct') col = 'rgba(56, 189, 248, 0.42)';
+        else if (d.kind === 'open_t') col = 'rgba(245, 158, 11, 0.42)';
+        drawArrowLine(ctx, x1, y1, x2, y2, col, layer === 'opening' ? 1.8 : 1.35);
+      }
+    }
+
+    // 4. Crisp marker dots
+    if ((layer === 'kills' || layer === 'deaths') && showDots) {
+      const dotR = playerId !== 'all' ? 4.2 : 2.8;
+      for (const d of q.filteredDuels) {
+        const isAwp = (d.flags & 4) !== 0;
+        const isOpen = (d.flags & 1) !== 0;
+        if (layer === 'kills') {
+          const [x, y] = toXY(d.ku, d.kv);
+          ctx.beginPath();
+          ctx.arc(x, y, isOpen ? dotR + 1.2 : dotR, 0, Math.PI * 2);
+          ctx.fillStyle = isAwp ? '#facc15' : '#34d399';
+          ctx.fill();
+          ctx.lineWidth = 1.1;
+          ctx.strokeStyle = 'rgba(10, 14, 22, 0.85)';
+          ctx.stroke();
+        } else {
+          const [x, y] = toXY(d.vu, d.vv);
+          drawCross(ctx, x, y, dotR, isOpen ? '#fbbf24' : '#f87171', playerId !== 'all' ? 2.0 : 1.5);
+        }
+      }
+    } else if (layer === 'opening') {
+      const dotR = playerId !== 'all' ? 5.2 : 3.6;
+      for (const d of q.filteredDuels) {
+        if (d.kind === 'open_loss') {
+          const [x, y] = toXY(d.vu, d.vv);
+          drawCross(ctx, x, y, dotR, '#fb7185', 2.2);
+        } else {
+          const [x, y] = toXY(d.ku, d.kv);
+          ctx.beginPath();
+          ctx.arc(x, y, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = d.kind === 'open_win' ? '#34d399' : (d.kSide === 1 ? '#38bdf8' : '#f59e0b');
+          ctx.fill();
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = '#0b1018';
+          ctx.stroke();
+        }
+      }
+    } else if (layer === 'plants') {
+      for (const pl of q.filteredPlants) {
+        const [x, y] = toXY(pl.u, pl.v);
+        ctx.beginPath();
+        ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+        ctx.fillStyle = pl.siteIdx === 0 ? '#f59e0b' : '#22d3ee';
+        ctx.fill();
+        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = '#0b1018';
+        ctx.stroke();
+      }
     }
   }
 
@@ -504,22 +736,40 @@ function attachHoverTooltip(canvas, tipEl, mapData, getQuery) {
 
   canvas.onmousemove = e => {
     const q = getQuery();
-    if (!q || !q.hoverItems || !q.hoverItems.length) {
+    const hasDuel = q && q.hoverItems && q.hoverItems.length;
+    const hasPos = q && q.posHoverItems && q.posHoverItems.length;
+    if (!hasDuel && !hasPos) {
       tipEl.hidden = true;
       return;
     }
     const rect = canvas.getBoundingClientRect();
     const u = ((e.clientX - rect.left) / rect.width) * 1000;
     const v = ((e.clientY - rect.top) / rect.height) * 1000;
+
+    // Prioritize duel/plant markers first, then fall back to focused standing position dots
     let best = null;
-    let bestD2 = 22 * 22;
-    for (const item of q.hoverItems) {
-      const dx = item.u - u;
-      const dy = item.v - v;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        best = item;
+    if (hasDuel) {
+      let bestD2 = 22 * 22;
+      for (const item of q.hoverItems) {
+        const dx = item.u - u;
+        const dy = item.v - v;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = item;
+        }
+      }
+    }
+    if (!best && hasPos) {
+      let bestD2 = 18 * 18;
+      for (const item of q.posHoverItems) {
+        const dx = item.u - u;
+        const dy = item.v - v;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = item;
+        }
       }
     }
     if (!best) {
@@ -528,7 +778,16 @@ function attachHoverTooltip(canvas, tipEl, mapData, getQuery) {
     }
 
     let html = '';
-    if (best.kind === 'plant') {
+    if (best.kind === 'zone_pos') {
+      const zName = zones[best.zIdx] || '常驻区';
+      const sideBreak = (best.ctCnt > 0 && best.tCnt > 0)
+        ? `（CT ${best.ctCnt} · T ${best.tCnt}）`
+        : (best.ctCnt > 0 ? '（CT 防守）' : '（T 进攻）');
+      html = `
+        <div class="hm-tip-title">常驻站位点 · ${esc(zName)}</div>
+        <div class="hm-tip-sub">停留采样：<strong>${best.cnt} 次</strong> ${esc(sideBreak)}</div>
+      `;
+    } else if (best.kind === 'plant') {
       const [, , siteIdx, pIdx] = best.plant;
       const planter = pIdx >= 0 ? players[pIdx]?.name : 'T 方选手';
       html = `
@@ -545,47 +804,85 @@ function attachHoverTooltip(canvas, tipEl, mapData, getQuery) {
       if (flags & 4) tags.push('狙杀');
       if (flags & 8) tags.push('穿烟/盲杀');
       const kSideStr = kSide === 1 ? 'CT' : 'T';
-      const zoneStr = best.kind === 'death' || best.kind === 'open_loss' ? (zones[vZ] || '') : (zones[kZ] || '');
+      const kzLbl = (zones[kZ] || '').split(' (')[0] || '未知';
+      const vzLbl = (zones[vZ] || '').split(' (')[0] || '未知';
+      const routeStr = kzLbl === vzLbl ? (zones[kZ] || kzLbl) : `${kzLbl} → ${vzLbl}`;
       html = `
         <div class="hm-tip-title">
           <span class="${kSide === 1 ? 'txt-ct' : 'txt-t'}">[${kSideStr}]</span>
           ${esc(kn)} → ${esc(vn)}
           ${tags.length ? `<span class="hm-tip-tag">${esc(tags.join('·'))}</span>` : ''}
         </div>
-        <div class="hm-tip-sub">位置：${esc(zoneStr || '交火区')}</div>
+        <div class="hm-tip-sub">交火路线：${esc(routeStr)}</div>
       `;
     }
     tipEl.innerHTML = html;
     tipEl.hidden = false;
-    const tx = Math.min(rect.width - 210, Math.max(8, e.clientX - rect.left + 12));
-    const ty = Math.min(rect.height - 64, Math.max(8, e.clientY - rect.top - 48));
+    const tx = Math.min(rect.width - 220, Math.max(8, e.clientX - rect.left + 12));
+    const ty = Math.min(rect.height - 68, Math.max(8, e.clientY - rect.top - 50));
     tipEl.style.left = `${tx}px`;
     tipEl.style.top = `${ty}px`;
   };
   canvas.onmouseleave = () => { tipEl.hidden = true; };
 }
 
-function renderZoneBars(zonePairs, zones, barClass) {
+function isZoneFocused(zf, zIdx, side) {
+  return Boolean(zf && zf.zIdx === zIdx && (zf.side || 'all') === (side || 'all'));
+}
+
+function renderZoneFocusBar(state, q) {
+  if (!state.zoneFocus) return '';
+  const zf = state.zoneFocus;
+  const effSide = q?.effSide || zf.side || state.side || 'all';
+  const sideBadge = effSide === 'ct'
+    ? '<span class="hm-zf-side is-ct">CT 防守</span>'
+    : (effSide === 't' ? '<span class="hm-zf-side is-t">T 进攻</span>' : '<span class="hm-zf-side is-all">全阵营</span>');
+  const posCnt = q?.posPts?.length ?? 0;
+  const kCnt = q?.zfKillCount ?? 0;
+  const dCnt = q?.zfDeathCount ?? 0;
+  const isSingle = state.playerId !== 'all' || state.teamId !== 'all';
+  const kLbl = isSingle ? '击杀线' : '区内击杀线';
+  const dLbl = isSingle ? '阵亡线' : '外部击入线';
+  return `
+    <div class="hm-zf-bar" id="hmZoneFocusBar">
+      <div class="hm-zf-main">
+        <span class="hm-zf-dot"></span>
+        <strong class="hm-zf-name">${esc(zf.label)}</strong>
+        ${sideBadge}
+        <span class="hm-zf-stats mono">站位点 <b>${posCnt}</b> · ${kLbl} <b class="txt-good">${kCnt}</b> · ${dLbl} <b class="txt-bad">${dCnt}</b></span>
+      </div>
+      <div class="hm-zf-actions">
+        <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfShowPos" ${state.zfShowPos !== false ? 'checked' : ''}/> 站位点</label>
+        <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfShowKills" ${state.zfShowKills !== false ? 'checked' : ''}/> ${kLbl}</label>
+        <label class="hm-zf-chk"><input type="checkbox" data-zf-toggle="zfShowDeaths" ${state.zfShowDeaths !== false ? 'checked' : ''}/> ${dLbl}</label>
+        <button type="button" class="hm-zf-clear" data-zf-clear="1" title="退出点位聚焦，恢复全局热力图">✕ 退出聚焦</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderZoneBars(zonePairs, zones, barClass, focusSide, activeZoneFocus) {
   if (!zonePairs || !zonePairs.length) {
     return '<div class="txt-muted" style="font-size:12.5px;padding:6px 0">该阵营暂无足够站位样本</div>';
   }
   const maxPct = Math.max(15, ...zonePairs.map(x => x[1]));
   return zonePairs.slice(0, 5).map(([zi, pct], idx) => {
     const lbl = zones[zi] || '其他';
+    const focused = isZoneFocused(activeZoneFocus, zi, focusSide);
     return `
-      <div class="hm-zbar-row">
+      <button type="button" class="hm-zbar-row is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${zi}" data-zone-side="${focusSide}" title="点击查看「${esc(lbl)}」全部站位点与交火线">
         <span class="hm-zbar-rk mono">${idx + 1}.</span>
-        <span class="hm-zbar-lbl" title="${esc(lbl)}">${esc(lbl)}</span>
+        <span class="hm-zbar-lbl">${esc(lbl)}</span>
         <div class="hm-zbar-track">
           <div class="hm-zbar-fill ${barClass}" style="width:${Math.min(100, (pct / maxPct) * 100).toFixed(1)}%"></div>
         </div>
         <span class="hm-zbar-val mono">${pct.toFixed(1)}%</span>
-      </div>
+      </button>
     `;
   }).join('');
 }
 
-function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = null } = {}) {
+function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = null, activeZoneFocus = null } = {}) {
   const zones = mapData.zones || [];
   const openAtt = (pMap.ok || 0) + (pMap.od || 0);
   const openWr = openAtt > 0 ? Math.round((pMap.ok / openAtt) * 100) : null;
@@ -625,29 +922,40 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
       </div>
 
       <div class="hm-habit-sec">
-        <div class="hm-habit-sec-t"><span class="txt-ct">●</span> CT 防守方常驻点位 TOP 5</div>
-        ${renderZoneBars(pMap.ct_z, zones, 'is-ct')}
+        <div class="hm-habit-sec-t">
+          <span><span class="txt-ct">●</span> CT 防守方常驻点位 TOP 5</span>
+          <span class="hm-sec-hint">点击位置查站位与交火线</span>
+        </div>
+        ${renderZoneBars(pMap.ct_z, zones, 'is-ct', 'ct', activeZoneFocus)}
       </div>
 
       <div class="hm-habit-sec">
-        <div class="hm-habit-sec-t"><span class="txt-t">●</span> T 进攻方常规落位 TOP 5</div>
-        ${renderZoneBars(pMap.t_z, zones, 'is-t')}
+        <div class="hm-habit-sec-t">
+          <span><span class="txt-t">●</span> T 进攻方常规落位 TOP 5</span>
+          <span class="hm-sec-hint">点击位置查站位与交火线</span>
+        </div>
+        ${renderZoneBars(pMap.t_z, zones, 'is-t', 't', activeZoneFocus)}
       </div>
 
       <div class="hm-habit-sec">
-        <div class="hm-habit-sec-t">主要交火点位 K-D 明细</div>
+        <div class="hm-habit-sec-t">
+          <span>主要交火点位 K-D 明细</span>
+          <span class="hm-sec-hint">点击聚焦该区</span>
+        </div>
         ${(pMap.kz && pMap.kz.length) ? `
           <div class="hm-kz-grid">
             ${pMap.kz.slice(0, 6).map(([zi, k, d]) => {
               const df = k - d;
+              const fullLbl = zones[zi] || '';
+              const focused = isZoneFocused(activeZoneFocus, zi, 'all');
               return `
-                <div class="hm-kz-item">
-                  <span class="hm-kz-name" title="${esc(zones[zi] || '')}">${esc((zones[zi] || '').split(' (')[0])}</span>
+                <button type="button" class="hm-kz-item is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${zi}" data-zone-side="all" title="点击查看「${esc(fullLbl)}」全部站位点与交火线">
+                  <span class="hm-kz-name">${esc(fullLbl.split(' (')[0])}</span>
                   <span class="hm-kz-stat mono">
                     <span class="txt-good">${k}</span>-<span class="txt-bad">${d}</span>
                     <em class="${df > 0 ? 'txt-good' : (df < 0 ? 'txt-bad' : 'txt-muted')}">(${df >= 0 ? '+' : ''}${df})</em>
                   </span>
-                </div>
+                </button>
               `;
             }).join('')}
           </div>
@@ -657,7 +965,22 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
   `;
 }
 
-function getLegendInfo(state) {
+function getLegendInfo(state, q) {
+  if (state.zoneFocus) {
+    const isSingle = state.playerId !== 'all' || state.teamId !== 'all';
+    if (isSingle) {
+      return {
+        grad: 'linear-gradient(90deg, #38bdf8, #fbbf24, #34d399, #fb7185)',
+        left: '蓝/橙圆点=该区全部站位点',
+        right: '绿实线=此处击杀（黄点=AWP） · 红虚线/×=此处阵亡',
+      };
+    }
+    return {
+      grad: 'linear-gradient(90deg, #38bdf8, #f59e0b, #fb7185)',
+      left: '圆点=该区站位点',
+      right: '蓝线=CT击杀 · 橙线=T击杀 · 红虚线=外部击入',
+    };
+  }
   const { layer, side } = state;
   if (layer === 'pos') {
     const k = side === 'ct' ? 'pos_ct' : (side === 't' ? 'pos_t' : 'pos_all');
@@ -668,6 +991,37 @@ function getLegendInfo(state) {
   if (layer === 'deaths') return { grad: LEGEND_GRADIENTS.deaths, left: '零星阵亡', right: '高危阵亡点（× 标记落点）' };
   if (layer === 'opening') return { grad: LEGEND_GRADIENTS.pos_all, left: '绿/蓝/橙=首杀发起点', right: '箭头指向被首杀点位（×=被首杀）' };
   return { grad: LEGEND_GRADIENTS.plants, left: '金橙=A包点下包', right: '青蓝=B包点下包' };
+}
+
+function bindZoneInteractions(scopeEl, mapData, state, onChange) {
+  if (!scopeEl || !mapData) return;
+  const zones = mapData.zones || [];
+  scopeEl.querySelectorAll('[data-zone-idx]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const zIdx = Number(btn.dataset.zoneIdx);
+      const zSide = btn.dataset.zoneSide || 'all';
+      if (isZoneFocused(state.zoneFocus, zIdx, zSide)) {
+        state.zoneFocus = null;
+      } else {
+        state.zoneFocus = { zIdx, side: zSide, label: zones[zIdx] || '选定区域' };
+      }
+      onChange();
+    });
+  });
+}
+
+function bindZoneFocusBar(barHost, state, onChange) {
+  if (!barHost) return;
+  barHost.querySelectorAll('[data-zf-toggle]').forEach(chk => {
+    chk.addEventListener('change', e => {
+      state[chk.dataset.zfToggle] = Boolean(e.target.checked);
+      onChange();
+    });
+  });
+  barHost.querySelector('[data-zf-clear]')?.addEventListener('click', () => {
+    state.zoneFocus = null;
+    onChange();
+  });
 }
 
 /**
@@ -707,6 +1061,10 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
     showDots: true,
     playerId: player.id,
     teamId: 'all',
+    zoneFocus: null,
+    zfShowPos: true,
+    zfShowKills: true,
+    zfShowDeaths: true,
   };
 
   let curMapData = null;
@@ -771,6 +1129,7 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
 
           <div class="hm-stage-grid">
             <div class="hm-canvas-col">
+              <div id="hmPlayerFocusHost"></div>
               <div class="hm-canvas-wrap">
                 <canvas id="hmPlayerCanvas" class="hm-canvas"></canvas>
                 <div id="hmPlayerTip" class="hm-tooltip" hidden></div>
@@ -789,6 +1148,7 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
     container.querySelectorAll('#hmPlayerMapPills button').forEach(btn => {
       btn.addEventListener('click', () => {
         state.mapCode = btn.dataset.map;
+        state.zoneFocus = null;
         renderShell();
       });
     });
@@ -796,6 +1156,8 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
       btn.addEventListener('click', () => {
         const key = btn.parentElement.dataset.ctrl;
         state[key] = btn.dataset.val;
+        if (key === 'layer') state.zoneFocus = null;
+        else if (key === 'side' && state.zoneFocus) state.zoneFocus = { ...state.zoneFocus, side: state.side };
         renderShell();
       });
     });
@@ -818,15 +1180,23 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
       const tipEl = container.querySelector('#hmPlayerTip');
       const legEl = container.querySelector('#hmPlayerLegend');
       const habEl = container.querySelector('#hmPlayerHabitMount');
+      const zfHost = container.querySelector('#hmPlayerFocusHost');
       if (!canvas) return;
 
       curQuery = await drawRadarScene(canvas, curMapData, state);
       attachHoverTooltip(canvas, tipEl, curMapData, () => curQuery);
 
-      const leg = getLegendInfo(state);
-      const sampleDesc = state.layer === 'pos'
-        ? `热力网格点 ${curQuery.posPts.length} 格`
-        : `筛选出 ${curQuery.filteredDuels.length} 次交火`;
+      if (zfHost) {
+        zfHost.innerHTML = renderZoneFocusBar(state, curQuery);
+        bindZoneFocusBar(zfHost, state, paint);
+      }
+
+      const leg = getLegendInfo(state, curQuery);
+      const sampleDesc = state.zoneFocus
+        ? `聚焦点位 ${curQuery.posPts.length} 处 · 交火线 ${curQuery.filteredDuels.length} 条`
+        : (state.layer === 'pos'
+          ? `热力网格点 ${curQuery.posPts.length} 格`
+          : `筛选出 ${curQuery.filteredDuels.length} 次交火`);
       if (legEl) {
         legEl.innerHTML = `
           <span class="hm-leg-lbl">${esc(leg.left)}</span>
@@ -839,8 +1209,13 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
       const pMap = (curMapData.players || []).find(x => x.id === player.id);
       if (habEl) {
         habEl.innerHTML = pMap
-          ? renderPlayerHabitCard(pMap, curMapData, { showProfileLink: false, team: db.teamById.get(player.team_id) })
+          ? renderPlayerHabitCard(pMap, curMapData, {
+              showProfileLink: false,
+              team: db.teamById.get(player.team_id),
+              activeZoneFocus: state.zoneFocus,
+            })
           : '<div class="txt-muted" style="padding:16px">该图暂无此选手数据</div>';
+        bindZoneInteractions(habEl, curMapData, state, paint);
       }
     };
 
@@ -880,6 +1255,10 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
     phase: 'all',
     showVectors: false,
     showDots: true,
+    zoneFocus: null,
+    zfShowPos: true,
+    zfShowKills: true,
+    zfShowDeaths: true,
   };
 
   let curMapData = null;
@@ -989,6 +1368,7 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
           <div class="hm-stage-grid">
             <!-- 左侧：2D 平面图画布 -->
             <div class="hm-canvas-col">
+              <div id="hmHubFocusHost"></div>
               <div class="hm-canvas-wrap">
                 <canvas id="hmHubCanvas" class="hm-canvas"></canvas>
                 <div id="hmHubTip" class="hm-tooltip" hidden></div>
@@ -1003,92 +1383,115 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
             </div>
 
             <!-- 右侧：选中选手习惯卡 OR 全图热点排行 + 选手快捷切换 -->
-            <div class="hm-side-col" id="hmHubSideCol">
-              ${state.playerId !== 'all'
-                ? renderPlayerHabitCard(
-                    visiblePlayers.find(x => x.id === state.playerId),
-                    curMapData,
-                    { showProfileLink: true, team: db.teamById.get(visiblePlayers.find(x => x.id === state.playerId)?.tid) }
-                  )
-                : `
-                  <div class="hm-habit-card">
-                    <div class="hm-habit-head">
-                      <strong>${esc(curMapData.map_name)} · 高发交火区 TOP 8</strong>
-                      <span class="txt-muted" style="font-size:12px">CT vs T 击杀占比</span>
-                    </div>
-                    <div class="hm-hotspot-list">
-                      ${(curMapData.hotspots || []).slice(0, 8).map((hs, i) => {
-                        const zlbl = curMapData.zones[hs.z] || '未知';
-                        const tPct = (100 - hs.ct_pct).toFixed(1);
-                        return `
-                          <div class="hm-hs-row">
-                            <div class="hm-hs-top">
-                              <span class="hm-hs-name"><em class="mono txt-muted">${i + 1}.</em> <strong>${esc(zlbl)}</strong></span>
-                              <span class="mono hm-hs-meta">${hs.kills} 杀 (${hs.kill_share}%) · 首杀 ${hs.open_k}</span>
-                            </div>
-                            <div class="hm-hs-bar">
-                              <div class="hm-hs-ct" style="width:${hs.ct_pct}%" title="CT 击杀 ${hs.ct_k} (${hs.ct_pct}%)"></div>
-                              <div class="hm-hs-t" style="width:${tPct}%" title="T 击杀 ${hs.t_k} (${tPct}%)"></div>
-                            </div>
-                          </div>
-                        `;
-                      }).join('')}
-                    </div>
-
-                    <div class="hm-habit-sec" style="margin-top:12px">
-                      <div class="hm-habit-sec-t">
-                        点击任意选手立即查看 TA 在 ${esc(curMapData.map_name)} 的 2D 热力与站位习惯
-                      </div>
-                      <div class="hm-player-chips" id="hmQuickPlayers">
-                        ${visiblePlayers.slice(0, 16).map(p => {
-                          const tm = db.teamById.get(p.tid);
-                          const pObj = db.playerById.get(p.id);
-                          return `
-                            <button type="button" class="hm-pchip" data-pid="${esc(p.id)}" title="${esc(p.sum)}">
-                              ${pObj ? playerAvatar(pObj, 'xs', tm?.color) : ''}
-                              <span class="hm-pchip-nm">${esc(p.name)}</span>
-                              <span class="hm-pchip-tag">${esc(p.ct_tag)}</span>
-                              <span class="hm-pchip-kd mono">${p.k}-${p.d}</span>
-                            </button>
-                          `;
-                        }).join('')}
-                      </div>
-                    </div>
-                  </div>
-                `
-              }
-            </div>
+            <div class="hm-side-col" id="hmHubSideCol"></div>
           </div>
         </div>
       </div>
     `;
 
+    const renderSideCol = () => {
+      const sideCol = container.querySelector('#hmHubSideCol');
+      if (!sideCol) return;
+      if (state.playerId !== 'all') {
+        const curP = visiblePlayers.find(x => x.id === state.playerId);
+        sideCol.innerHTML = curP
+          ? renderPlayerHabitCard(curP, curMapData, {
+              showProfileLink: true,
+              team: db.teamById.get(curP.tid),
+              activeZoneFocus: state.zoneFocus,
+            })
+          : '<div class="txt-muted" style="padding:16px">该图暂无此选手数据</div>';
+        bindZoneInteractions(sideCol, curMapData, state, () => {
+          renderSideCol();
+          paintCanvas();
+        });
+      } else {
+        sideCol.innerHTML = `
+          <div class="hm-habit-card">
+            <div class="hm-habit-head">
+              <strong>${esc(curMapData.map_name)} · 高发交火区 TOP 8</strong>
+              <span class="hm-sec-hint">点击位置查站位与交火线</span>
+            </div>
+            <div class="hm-hotspot-list">
+              ${(curMapData.hotspots || []).slice(0, 8).map((hs, i) => {
+                const zlbl = curMapData.zones[hs.z] || '未知';
+                const tPct = (100 - hs.ct_pct).toFixed(1);
+                const focused = isZoneFocused(state.zoneFocus, hs.z, 'all');
+                return `
+                  <button type="button" class="hm-hs-row is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${hs.z}" data-zone-side="all" title="点击查看「${esc(zlbl)}」全部站位点与交火线">
+                    <div class="hm-hs-top">
+                      <span class="hm-hs-name"><em class="mono txt-muted">${i + 1}.</em> <strong>${esc(zlbl)}</strong></span>
+                      <span class="mono hm-hs-meta">${hs.kills} 杀 (${hs.kill_share}%) · 首杀 ${hs.open_k}</span>
+                    </div>
+                    <div class="hm-hs-bar">
+                      <div class="hm-hs-ct" style="width:${hs.ct_pct}%" title="CT 击杀 ${hs.ct_k} (${hs.ct_pct}%)"></div>
+                      <div class="hm-hs-t" style="width:${tPct}%" title="T 击杀 ${hs.t_k} (${tPct}%)"></div>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            <div class="hm-habit-sec" style="margin-top:12px">
+              <div class="hm-habit-sec-t">
+                <span>点击任意选手立即查看 TA 在 ${esc(curMapData.map_name)} 的 2D 热力与站位习惯</span>
+              </div>
+              <div class="hm-player-chips" id="hmQuickPlayers">
+                ${visiblePlayers.slice(0, 16).map(p => {
+                  const tm = db.teamById.get(p.tid);
+                  const pObj = db.playerById.get(p.id);
+                  return `
+                    <button type="button" class="hm-pchip" data-pid="${esc(p.id)}" title="${esc(p.sum)}">
+                      ${pObj ? playerAvatar(pObj, 'xs', tm?.color) : ''}
+                      <span class="hm-pchip-nm">${esc(p.name)}</span>
+                      <span class="hm-pchip-tag">${esc(p.ct_tag)}</span>
+                      <span class="hm-pchip-kd mono">${p.k}-${p.d}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+        bindZoneInteractions(sideCol, curMapData, state, () => {
+          renderSideCol();
+          paintCanvas();
+        });
+        sideCol.querySelectorAll('#hmQuickPlayers button').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.playerId = btn.dataset.pid;
+            state.zoneFocus = null;
+            drawHub();
+          });
+        });
+      }
+    };
+
     // Bind events
     container.querySelectorAll('#hmHubMapCards button').forEach(btn => {
       btn.addEventListener('click', () => {
         state.mapCode = btn.dataset.map;
+        state.zoneFocus = null;
         drawHub();
       });
     });
     container.querySelector('#hmTeamSel')?.addEventListener('change', e => {
       state.teamId = e.target.value;
       state.playerId = 'all';
+      state.zoneFocus = null;
       drawHub();
     });
     container.querySelector('#hmPlayerSel')?.addEventListener('change', e => {
       state.playerId = e.target.value;
+      state.zoneFocus = null;
       drawHub();
     });
     container.querySelectorAll('.hm-seg button').forEach(btn => {
       btn.addEventListener('click', () => {
         const key = btn.parentElement.dataset.ctrl;
         state[key] = btn.dataset.val;
-        drawHub();
-      });
-    });
-    container.querySelectorAll('#hmQuickPlayers button').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.playerId = btn.dataset.pid;
+        if (key === 'layer') state.zoneFocus = null;
+        else if (key === 'side' && state.zoneFocus) state.zoneFocus = { ...state.zoneFocus, side: state.side };
         drawHub();
       });
     });
@@ -1097,13 +1500,23 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
       const canvas = container.querySelector('#hmHubCanvas');
       const tipEl = container.querySelector('#hmHubTip');
       const legEl = container.querySelector('#hmHubLegend');
+      const zfHost = container.querySelector('#hmHubFocusHost');
       if (!canvas) return;
       curQuery = await drawRadarScene(canvas, curMapData, state);
       attachHoverTooltip(canvas, tipEl, curMapData, () => curQuery);
-      const leg = getLegendInfo(state);
-      const cntTxt = state.layer === 'pos'
-        ? `热力网格 ${curQuery.posPts.length} 格`
-        : (state.layer === 'plants' ? `下包 ${curQuery.filteredPlants.length} 次` : `交火 ${curQuery.filteredDuels.length} 次`);
+      if (zfHost) {
+        zfHost.innerHTML = renderZoneFocusBar(state, curQuery);
+        bindZoneFocusBar(zfHost, state, () => {
+          renderSideCol();
+          paintCanvas();
+        });
+      }
+      const leg = getLegendInfo(state, curQuery);
+      const cntTxt = state.zoneFocus
+        ? `站位点 ${curQuery.posPts.length} 处 · 交火线 ${curQuery.filteredDuels.length} 条`
+        : (state.layer === 'pos'
+          ? `热力网格 ${curQuery.posPts.length} 格`
+          : (state.layer === 'plants' ? `下包 ${curQuery.filteredPlants.length} 次` : `交火 ${curQuery.filteredDuels.length} 次`));
       if (legEl) {
         legEl.innerHTML = `
           <span class="hm-leg-lbl">${esc(leg.left)}</span>
@@ -1123,6 +1536,7 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
       paintCanvas();
     });
 
+    renderSideCol();
     await paintCanvas();
   };
 
