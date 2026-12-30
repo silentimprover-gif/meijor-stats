@@ -18,15 +18,15 @@
       "short": "2026 S3",
       "dates": "2026.12.22 – 2026.12.30",
       "prize_pool": "RMB 200,000",
-      "status": "live",
-      "status_label": "进行中",
+      "status": "completed",
+      "status_label": "已完赛",
       "data_prefix": "data",
       "matches": 42,
       "total_scheduled": 42,
-      "rounds": 1319,
+      "rounds": 1332,
       "teams": 12,
       "players": 60,
-      "champion": ""
+      "champion": "十分甜"
     },
     {
       "id": "2026-s2",
@@ -57,7 +57,7 @@
       "data_prefix": "data/seasons/2026-all",
       "matches": 64,
       "total_scheduled": 64,
-      "rounds": 2078,
+      "rounds": 2091,
       "teams": 20,
       "players": 69,
       "champion": ""

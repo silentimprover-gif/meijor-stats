@@ -1425,6 +1425,11 @@ def main() -> None:
     s2_ov, s2_tm, s2_pl = build_s2_season(s3_by_name)
     all_ov = build_2026_combined(s3_ov, s3_tm, s3_pl, s2_ov, s2_tm, s2_pl)
 
+    s3_team_names = {t["id"]: t["name"] for t in s3_tm.get("teams", [])}
+    s3_gf = next((sc for sc in s3_ov.get("schedule", []) if sc.get("round") == "GF"), None)
+    s3_done = bool(s3_gf and s3_gf.get("series_status") == "completed" and s3_gf.get("winner_id"))
+    s3_champ = s3_team_names.get(s3_gf["winner_id"], "") if s3_done else ""
+
     seasons_manifest = {
         "default_season": "2026-s3",
         "years": [
@@ -1439,15 +1444,15 @@ def main() -> None:
                 "short": "2026 S3",
                 "dates": s3_ov["tournament"]["dates"],
                 "prize_pool": s3_ov["tournament"]["prize_pool"],
-                "status": "live",
-                "status_label": "进行中",
+                "status": "completed" if s3_done else "live",
+                "status_label": "已完赛" if s3_done else "进行中",
                 "data_prefix": "data",
                 "matches": s3_ov["summary"]["parsed_matches"],
                 "total_scheduled": s3_ov["summary"]["total_scheduled"],
                 "rounds": s3_ov["summary"]["total_rounds"],
                 "teams": s3_ov["summary"]["total_teams"],
                 "players": s3_ov["summary"]["total_players"],
-                "champion": "",
+                "champion": s3_champ,
             },
             {
                 "id": "2026-s2",

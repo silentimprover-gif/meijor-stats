@@ -597,8 +597,12 @@ def parse_demo_file(dem_path: str, dem_name: str, source_file: str = "") -> dict
         t_team = t_clans.most_common(1)[0][0] if t_clans else "T"
         ct_team = ct_clans.most_common(1)[0][0] if ct_clans else "CT"
         winner_team = t_team if rm["winner"] == "T" else ct_team
+        team_scores.setdefault(t_team, 0)
+        team_scores.setdefault(ct_team, 0)
         team_scores[winner_team] += 1
         h_bucket = 1 if rnum <= 12 else (2 if rnum <= 24 else 3)
+        half_scores[h_bucket].setdefault(t_team, 0)
+        half_scores[h_bucket].setdefault(ct_team, 0)
         half_scores[h_bucket][winner_team] += 1
 
         for nm in t_alive_start:
