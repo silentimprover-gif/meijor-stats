@@ -9,7 +9,7 @@ import {
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg, renderSparklineSvg } from '../components/radarChart.js';
 import { mountTournamentHeatmapHub } from '../components/mapHeatmap.js?v=hm6';
-import { mountTournamentReplayHub } from '../components/matchReplay2d.js?v=rp1';
+import { mountTournamentReplayHub } from '../components/matchReplay2d.js?v=rp2';
 import { renderAbout } from './about.js';
 
 function renderStatsSubnav(active) {
@@ -20,7 +20,7 @@ function renderStatsSubnav(active) {
     { key: 'leaderboards', label: '单项排行榜', href: '#/stats/leaderboards' },
     { key: 'maps', label: '地图统计', href: '#/stats/maps' },
     { key: 'heatmaps', label: '2D 地图热力图', href: '#/stats/heatmaps' },
-    { key: 'replays', label: '2D 战术回放', href: '#/stats/replays' },
+    { key: 'replays', label: '2D 战术回放', href: '#/replays' },
     { key: 'tactics', label: '三轨战术统计', href: '#/stats/tactics' },
     { key: 'about', label: '算法与合规', href: '#/stats/about' },
   ];

@@ -10,7 +10,7 @@ import {
 import { teamChip, playerAvatar } from '../components/badges.js';
 import { renderRoundTimeline, bindRoundTimeline } from '../components/roundTimeline.js';
 import { renderHighlightsSection, bindHighlightsSection } from '../components/highlightPlayer.js';
-import { mountMatchDetailReplaySection } from '../components/matchReplay2d.js?v=rp1';
+import { mountMatchDetailReplaySection } from '../components/matchReplay2d.js?v=rp2';
 
 function msRatingHtml(r) {
   const v = Number(r || 0);

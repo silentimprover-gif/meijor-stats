@@ -11,13 +11,14 @@ import { renderOverview } from './views/overview.js';
 import { renderNews, renderNewsArticle } from './views/news.js';
 import { renderMatches } from './views/matches.js';
 import { renderResults } from './views/results.js';
-import { renderMatchDetail } from './views/matchDetail.js?v=rp1';
+import { renderMatchDetail } from './views/matchDetail.js?v=rp2';
 import { renderUpcomingMatch } from './views/upcomingMatch.js';
 import { renderDemosPage } from './views/demos.js';
 import { renderEvents } from './views/events.js';
 import { renderPlayersHub } from './views/players.js';
 import { renderTeamDetail } from './views/teams.js';
-import { renderStatsHub } from './views/stats.js?v=rp1';
+import { renderStatsHub } from './views/stats.js?v=rp2';
+import { mountTournamentReplayHub } from './components/matchReplay2d.js?v=rp2';
 import { renderPlayerDetail } from './views/playerProfile.js?v=hm6';
 import { renderDraftHub } from './views/draft.js?v=36';
 
@@ -119,6 +120,9 @@ async function renderCurrentRoute() {
     updateTopStrip(db);
     syncSeasonSelectors(db);
 
+    const isReplayTheater = head === 'replays' || (head === 'stats' && sub === 'replays');
+    document.body.classList.toggle('is-replay-theater', isReplayTheater);
+
     if (!head) {
       setActiveNav('');
       renderOverview(root, db);
@@ -165,9 +169,17 @@ async function renderCurrentRoute() {
     } else if (head === 'team' && sub) {
       setActiveNav('players');
       renderTeamDetail(root, db, sub);
+    } else if (head === 'replays') {
+      setActiveNav('replays');
+      await mountTournamentReplayHub(root, db, { initialReplayId: sub || null, standalone: true });
     } else if (head === 'stats') {
-      setActiveNav('stats');
-      renderStatsHub(root, db, sub || 'overview', arg);
+      if (sub === 'replays') {
+        setActiveNav('replays');
+        await mountTournamentReplayHub(root, db, { initialReplayId: arg || null, standalone: true });
+      } else {
+        setActiveNav('stats');
+        renderStatsHub(root, db, sub || 'overview', arg);
+      }
     } else if (head === 'draft') {
       setActiveNav('draft');
       await renderDraftHub(root, db, sub || 'recap');
