@@ -8,6 +8,7 @@ import {
 } from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg, renderSparklineSvg } from '../components/radarChart.js';
+import { mountTournamentHeatmapHub } from '../components/mapHeatmap.js?v=hm1';
 import { renderAbout } from './about.js';
 
 function renderStatsSubnav(active) {
@@ -17,6 +18,7 @@ function renderStatsSubnav(active) {
     { key: 'teams', label: '战队数据榜', href: '#/stats/teams' },
     { key: 'leaderboards', label: '单项排行榜', href: '#/stats/leaderboards' },
     { key: 'maps', label: '地图统计', href: '#/stats/maps' },
+    { key: 'heatmaps', label: '2D 地图热力图', href: '#/stats/heatmaps' },
     { key: 'tactics', label: '三轨战术统计', href: '#/stats/tactics' },
     { key: 'about', label: '算法与合规', href: '#/stats/about' },
   ];
@@ -564,6 +566,9 @@ function renderMapsTab(mount, db) {
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">CT 默认防守胜率</span><span class="mono">${mp.ct_tactics.Default.w}/${mp.ct_tactics.Default.r} (${pctStr(mp.ct_tactics.Default.pct)})</span></div>
               <div style="display:flex;justify-content:space-between"><span class="txt-muted">CT 既定前压/赌点</span><span class="mono">${mp.ct_tactics.SetStrat.w}/${mp.ct_tactics.SetStrat.r} (${pctStr(mp.ct_tactics.SetStrat.pct)})</span></div>
             </div>
+            <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);text-align:right">
+              <a href="#/stats/heatmaps/${encodeURIComponent(mp.map)}" class="inline-link" style="font-size:12.5px;font-weight:700">查看 2D 平面图热力与站位 →</a>
+            </div>
           </div>
         </div>
       `;
@@ -666,8 +671,8 @@ function renderTacticsTab(mount, db) {
   `;
 }
 
-export function renderStatsHub(root, db, sub = 'overview') {
-  const valid = ['overview', 'players', 'teams', 'leaderboards', 'maps', 'tactics', 'about'];
+export function renderStatsHub(root, db, sub = 'overview', arg = '') {
+  const valid = ['overview', 'players', 'teams', 'leaderboards', 'maps', 'heatmaps', 'tactics', 'about'];
   const active = valid.includes(sub) ? sub : 'overview';
 
   root.innerHTML = `${renderSeasonFilterBar(db)}${renderStatsSubnav(active)}<div id="statsHubMount"></div>`;
@@ -679,6 +684,7 @@ export function renderStatsHub(root, db, sub = 'overview') {
   else if (active === 'teams') renderStatsTeamsTab(mount, db);
   else if (active === 'leaderboards') renderLeaderboardsTab(mount, db);
   else if (active === 'maps') renderMapsTab(mount, db);
+  else if (active === 'heatmaps') mountTournamentHeatmapHub(mount, db, { initialMap: arg || null });
   else if (active === 'tactics') renderTacticsTab(mount, db);
   else renderAbout(mount, db);
 }

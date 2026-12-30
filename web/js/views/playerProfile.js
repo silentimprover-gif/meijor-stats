@@ -9,6 +9,7 @@
  */
 import { esc, ratingBadge, diffHtml, rankHtml, renderSeasonFilterBar, bindSeasonFilterBar } from '../store.js';
 import { teamChip, roleBadge, playerAvatar } from '../components/badges.js';
+import { mountPlayerHeatmapPanel } from '../components/mapHeatmap.js?v=hm1';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -420,6 +421,7 @@ export function renderPlayerDetail(root, db, playerId) {
 
   // Interactive UI state
   let activeTab = 'overview';
+  let heatmapMapCode = null;
   let showAvg = false;
   let ecoAdjust = false;
   let simFilter = 'all'; // 'all' | 'role'
@@ -561,16 +563,20 @@ export function renderPlayerDetail(root, db, playerId) {
       `;
     }
 
+    if (activeTab === 'heatmaps') {
+      return `<div id="ppHeatmapMount"></div>`;
+    }
+
     if (activeTab === 'maps') {
       return `
-        <div class="box">
-          <div class="card-h"><h3>分图详细表现</h3><span class="card-h-sub">共出场 ${p.maps.length} 张地图</span></div>
+        <div class="box" style="margin-bottom:12px">
+          <div class="card-h"><h3>分图详细表现</h3><span class="card-h-sub">共出场 ${p.maps.length} 张地图 · 点击任意地图查看 2D 热力与站位习惯</span></div>
           <div class="card-b flush tbl-wrap">
             <table class="dt">
-              <thead><tr><th>Map</th><th class="num">Matches</th><th class="num">Wins</th><th class="num">Rounds</th><th class="num">K-D</th><th class="num">ADR</th><th class="num">KAST</th><th class="num">MEI Rating</th></tr></thead>
+              <thead><tr><th>Map</th><th class="num">Matches</th><th class="num">Wins</th><th class="num">Rounds</th><th class="num">K-D</th><th class="num">ADR</th><th class="num">KAST</th><th class="num">MEI Rating</th><th class="num">2D 热力</th></tr></thead>
               <tbody>
                 ${p.maps.map(m => `
-                  <tr>
+                  <tr class="pp-map-row-hm" data-map="${esc(m.map)}" style="cursor:pointer">
                     <td><strong>${esc(m.map_name)}</strong></td>
                     <td class="num">${m.matches}</td>
                     <td class="num">${m.wins} (${Math.round(m.wins / Math.max(1, m.matches) * 100)}%)</td>
@@ -579,12 +585,14 @@ export function renderPlayerDetail(root, db, playerId) {
                     <td class="num">${m.adr.toFixed(1)}</td>
                     <td class="num">${m.kast.toFixed(1)}%</td>
                     <td class="num">${ratingBadge(m.rating)}</td>
+                    <td class="num"><button type="button" class="btn pp-open-hm-btn" data-map="${esc(m.map)}" style="padding:3px 8px;font-size:12px">热力图 →</button></td>
                   </tr>
                 `).join('')}
               </tbody>
             </table>
           </div>
         </div>
+        <div id="ppHeatmapMount"></div>
       `;
     }
 
@@ -789,6 +797,13 @@ export function renderPlayerDetail(root, db, playerId) {
         </div>
       </div>
 
+      <!-- 2D 地图热力图与站位习惯面板 -->
+      <div class="pp-sec-head">
+        <span class="pp-sec-title">2D Map Heatmaps &amp; Habits</span>
+        <span class="pp-sec-sub">基于 S3 真实 Demo 逐回合投影至 2D 平面图 · 站位热力 / 击杀 / 阵亡 / 首杀对枪</span>
+      </div>
+      <div id="ppHeatmapMount" style="margin-bottom:12px"></div>
+
       <!-- 常用武器击杀分布（保留实用明细） -->
       <div class="box">
         <div class="card-h"><h3>武器击杀分布 · Top Weapons</h3><span class="card-h-sub">总击杀 ${p.kills} · 爆头率 ${p.hs_pct.toFixed(1)}% · AWP ${p.awp_kills} 杀</span></div>
@@ -824,6 +839,7 @@ export function renderPlayerDetail(root, db, playerId) {
 
       <nav class="subnav" id="plProfileSubnav">
         <button type="button" class="${activeTab === 'overview' ? 'is-active' : ''}" data-tab="overview">数据总览 (Stats)</button>
+        <button type="button" class="${activeTab === 'heatmaps' ? 'is-active' : ''}" data-tab="heatmaps">2D 热力图与习惯</button>
         <button type="button" class="${activeTab === 'matches' ? 'is-active' : ''}" data-tab="matches">比赛记录 <span class="subnav-cnt">${p.history.length}</span></button>
         <button type="button" class="${activeTab === 'maps' ? 'is-active' : ''}" data-tab="maps">地图表现 <span class="subnav-cnt">${p.maps.length}</span></button>
         <button type="button" class="${activeTab === 'h2h' ? 'is-active' : ''}" data-tab="h2h">对枪账 <span class="subnav-cnt">${h2hRows.length}</span></button>
@@ -874,6 +890,20 @@ export function renderPlayerDetail(root, db, playerId) {
         draw();
       });
     });
+
+    root.querySelectorAll('.pp-map-row-hm, .pp-open-hm-btn').forEach(el => {
+      el.addEventListener('click', e => {
+        e.stopPropagation();
+        heatmapMapCode = el.dataset.map;
+        activeTab = 'heatmaps';
+        draw();
+      });
+    });
+
+    const hmMount = root.querySelector('#ppHeatmapMount');
+    if (hmMount) {
+      mountPlayerHeatmapPanel(hmMount, db, p, { initialMap: heatmapMapCode });
+    }
   };
 
   draw();

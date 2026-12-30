@@ -1978,6 +1978,13 @@ def main():
         except Exception as exc:
             print(f"[WARN] 自动同步 S2 / 全年汇总数据失败: {exc}")
 
+    # 自动增量同步 2D 地图热力图与选手站位习惯数据
+    try:
+        import build_heatmaps
+        build_heatmaps.main()
+    except Exception as exc:
+        print(f"[WARN] 自动同步 2D 地图热力图数据失败: {exc}")
+
 
 if __name__ == "__main__":
     main()
