@@ -393,6 +393,125 @@ function drawZoneContour(ctx, bins, cssSize, { stroke, glow, fillRgb }) {
   ctx.restore();
 }
 
+const PHASE_META = {
+  all: { short: '全回合', label: '全回合', ctTitle: 'CT 防守方常驻点位 TOP 5', tTitle: 'T 进攻方常规落位 TOP 5', hsTitle: '高发交火区 TOP 8', range: '全阶段汇总' },
+  '0': { short: '开局',   label: '开局 (0-25s)', ctTitle: 'CT 防守方开局点位 TOP 5', tTitle: 'T 进攻方开局落位 TOP 5', hsTitle: '开局高发交火区 TOP 8', range: '0-25s 默认/抢点' },
+  '1': { short: '中期',   label: '中期 (25-60s)', ctTitle: 'CT 防守方中期点位 TOP 5', tTitle: 'T 进攻方中期落位 TOP 5', hsTitle: '中期高发交火区 TOP 8', range: '25-60s 控图/转点' },
+  '2': { short: '残局',   label: '残局 (60s+/下包后)', ctTitle: 'CT 防守方残局点位 TOP 5', tTitle: 'T 进攻方残局落位 TOP 5', hsTitle: '残局高发交火区 TOP 8', range: '60s+ 或下包后' },
+};
+const PHASE_NAMES = ['开局', '中期', '残局'];
+
+function isExcludedZoneLabel(lbl) {
+  if (!lbl) return true;
+  return lbl === '其他区域' || lbl.includes('CT Spawn') || lbl.includes('T Spawn') || lbl.startsWith('警家 (') || lbl.startsWith('匪家 (');
+}
+
+function computePlayerPhaseZones(pMap, zones, sideNum, phase) {
+  const byZone = new Map(); // zIdx -> [c0, c1, c2]
+  for (const bin of (pMap.pos || [])) {
+    const s = bin[2], ph = bin[3], cnt = bin[4], zi = bin[5];
+    if (s !== sideNum || !Number.isInteger(zi)) continue;
+    if (isExcludedZoneLabel(zones[zi])) continue;
+    let rec = byZone.get(zi);
+    if (!rec) {
+      rec = [0, 0, 0];
+      byZone.set(zi, rec);
+    }
+    if (ph >= 0 && ph <= 2) rec[ph] += cnt;
+  }
+  const phNum = phase === 'all' ? -1 : Number(phase);
+  let total = 0;
+  const rows = [];
+  for (const [zi, rec] of byZone.entries()) {
+    const zAll = rec[0] + rec[1] + rec[2];
+    const cnt = phNum === -1 ? zAll : (rec[phNum] || 0);
+    if (cnt <= 0) continue;
+    total += cnt;
+    const p0 = zAll > 0 ? Math.round((rec[0] / zAll) * 100) : 0;
+    const p1 = zAll > 0 ? Math.round((rec[1] / zAll) * 100) : 0;
+    const p2 = Math.max(0, 100 - p0 - p1);
+    rows.push({ zi, cnt, p0, p1, p2 });
+  }
+  if (total <= 0) return [];
+  rows.sort((a, b) => b.cnt - a.cnt);
+  return rows.slice(0, 5).map(r => ({
+    ...r,
+    pct: (r.cnt / total) * 100,
+  }));
+}
+
+function computePlayerPhaseKZ(pMap, mapData, phase) {
+  if (phase === 'all') return pMap.kz || [];
+  const phNum = Number(phase);
+  const players = mapData.players || [];
+  const zones = mapData.zones || [];
+  const pIdx = players.findIndex(p => p.id === pMap.id);
+  if (pIdx < 0) return [];
+  const kMap = new Map();
+  const dMap = new Map();
+  for (const d of (mapData.duels || [])) {
+    const kIdx = d[5], vIdx = d[6], flags = d[7], kZ = d[8], vZ = d[9];
+    if (((flags >> 4) & 3) !== phNum) continue;
+    if (kIdx === pIdx && !isExcludedZoneLabel(zones[kZ])) {
+      kMap.set(kZ, (kMap.get(kZ) || 0) + 1);
+    }
+    if (vIdx === pIdx && !isExcludedZoneLabel(zones[vZ])) {
+      dMap.set(vZ, (dMap.get(vZ) || 0) + 1);
+    }
+  }
+  const allZ = new Set([...kMap.keys(), ...dMap.keys()]);
+  return [...allZ]
+    .map(zi => [zi, kMap.get(zi) || 0, dMap.get(zi) || 0])
+    .sort((a, b) => (b[1] + b[2]) - (a[1] + a[2]))
+    .slice(0, 6);
+}
+
+function computePhaseHotspots(mapData, phase) {
+  if (phase === 'all') return mapData.hotspots || [];
+  const phNum = Number(phase);
+  const zones = mapData.zones || [];
+  const stats = new Map(); // z -> { kills, ct_k, t_k, open_k }
+  let totalK = 0;
+  for (const d of (mapData.duels || [])) {
+    const kSide = d[4], flags = d[7], kZ = d[8];
+    if (((flags >> 4) & 3) !== phNum) continue;
+    if (isExcludedZoneLabel(zones[kZ])) continue;
+    totalK++;
+    let st = stats.get(kZ);
+    if (!st) {
+      st = { z: kZ, kills: 0, ct_k: 0, t_k: 0, open_k: 0 };
+      stats.set(kZ, st);
+    }
+    st.kills++;
+    if (kSide === 1) st.ct_k++;
+    else st.t_k++;
+    if (flags & 1) st.open_k++;
+  }
+  if (!totalK) return [];
+  return [...stats.values()]
+    .sort((a, b) => b.kills - a.kills)
+    .slice(0, 8)
+    .map(st => ({
+      ...st,
+      kill_share: Number(((st.kills / totalK) * 100).toFixed(1)),
+      ct_pct: Number(((st.ct_k / Math.max(1, st.kills)) * 100).toFixed(1)),
+    }));
+}
+
+function renderInlinePhaseBar(phase) {
+  return `
+    <div class="hm-phase-bar">
+      <span class="hm-phase-lbl">点位时间段</span>
+      <div class="hm-phase-seg" data-inline-phase="1">
+        <button type="button" class="${phase === 'all' ? 'is-active' : ''}" data-phase="all" title="全回合汇总">全部</button>
+        <button type="button" class="${phase === '0' ? 'is-active is-p0' : ''}" data-phase="0" title="0-25 秒：开局默认/抢点">开局</button>
+        <button type="button" class="${phase === '1' ? 'is-active is-p1' : ''}" data-phase="1" title="25-60 秒：中期控图/转点">中期</button>
+        <button type="button" class="${phase === '2' ? 'is-active is-p2' : ''}" data-phase="2" title="60 秒后或下包后：守包/回防残局">残局</button>
+      </div>
+    </div>
+  `;
+}
+
 /**
  * Filter & collect data for current view state
  */
@@ -455,6 +574,7 @@ function queryMapData(mapData, opts) {
 
     for (const d of duels) {
       const [ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ] = d;
+      if (phNum !== -1 && ((flags >> 4) & 3) !== phNum) continue;
       const isOpen = (flags & 1) !== 0;
       const vSide = kSide === 1 ? 0 : 1;
       const kMatch = matchPIdx.has(kIdx);
@@ -558,6 +678,7 @@ function queryMapData(mapData, opts) {
   if (layer === 'kills' || layer === 'deaths' || layer === 'opening') {
     for (const d of duels) {
       const [ku, kv, vu, vv, kSide, kIdx, vIdx, flags, kZ, vZ] = d;
+      if (phNum !== -1 && ((flags >> 4) & 3) !== phNum) continue;
       const isOpen = (flags & 1) !== 0;
       if (layer === 'opening' && !isOpen) continue;
 
@@ -723,7 +844,8 @@ async function drawRadarScene(canvas, mapData, state) {
     }
 
     // D. Subtle zone-focus pill on top-right of radar
-    const zfBadgeTxt = `${q.onlyOpen ? '首杀聚焦' : '聚焦区域'} · ${state.zoneFocus.label}`;
+    const phTag = state.phase !== 'all' ? ` · ${PHASE_META[state.phase]?.short || ''}` : '';
+    const zfBadgeTxt = `${q.onlyOpen ? '首杀聚焦' : '聚焦区域'} · ${state.zoneFocus.label}${phTag}`;
     ctx.save();
     ctx.font = '700 11.5px "Microsoft YaHei", system-ui, sans-serif';
     const tw = ctx.measureText(zfBadgeTxt).width;
@@ -940,6 +1062,8 @@ function attachHoverTooltip(canvas, tipEl, mapData, getQuery) {
       const kn = players[kIdx]?.name || '?';
       const vn = players[vIdx]?.name || '?';
       const tags = [];
+      const dPh = (flags >> 4) & 3;
+      if (PHASE_NAMES[dPh]) tags.push(PHASE_NAMES[dPh]);
       if (flags & 1) tags.push('首杀');
       if (flags & 2) tags.push('爆头');
       if (flags & 4) tags.push('狙杀');
@@ -978,6 +1102,10 @@ function renderZoneFocusBar(state, q) {
   const sideBadge = effSide === 'ct'
     ? '<span class="hm-zf-side is-ct">CT 防守</span>'
     : (effSide === 't' ? '<span class="hm-zf-side is-t">T 进攻</span>' : '<span class="hm-zf-side is-all">全阵营</span>');
+  const phMeta = PHASE_META[state.phase] || PHASE_META.all;
+  const phaseBadge = state.phase !== 'all'
+    ? `<span class="hm-zf-phase is-p${esc(state.phase)}">${esc(phMeta.short)}</span>`
+    : '';
   const kCnt = q?.zfKillCount ?? 0;
   const dCnt = q?.zfDeathCount ?? 0;
   const oCnt = q?.zfOpenCount ?? 0;
@@ -992,6 +1120,7 @@ function renderZoneFocusBar(state, q) {
         <span class="hm-zf-dot"></span>
         <strong class="hm-zf-name">${esc(zf.label)}</strong>
         ${sideBadge}
+        ${phaseBadge}
         <span class="hm-zf-stats mono">${kLbl} <b class="txt-good">${kCnt}</b> · ${dLbl} <b class="txt-bad">${dCnt}</b> · 首杀 <b>${oCnt}</b></span>
       </div>
       <div class="hm-zf-actions">
@@ -1005,32 +1134,46 @@ function renderZoneFocusBar(state, q) {
   `;
 }
 
-function renderZoneBars(zonePairs, zones, barClass, focusSide, activeZoneFocus) {
-  if (!zonePairs || !zonePairs.length) {
-    return '<div class="txt-muted" style="font-size:12.5px;padding:6px 0">该阵营暂无足够站位样本</div>';
+function renderZoneBars(zoneRows, zones, barClass, focusSide, activeZoneFocus, phase) {
+  if (!zoneRows || !zoneRows.length) {
+    const phLbl = PHASE_META[phase]?.short || '该阶段';
+    return `<div class="txt-muted" style="font-size:12.5px;padding:6px 0">${esc(phLbl)}暂无足够站位样本</div>`;
   }
-  const maxPct = Math.max(15, ...zonePairs.map(x => x[1]));
-  return zonePairs.slice(0, 5).map(([zi, pct], idx) => {
-    const lbl = zones[zi] || '其他';
-    const focused = isZoneFocused(activeZoneFocus, zi, focusSide);
+  const maxPct = Math.max(15, ...zoneRows.map(x => x.pct));
+  const showSplit = phase === 'all';
+  return zoneRows.slice(0, 5).map((row, idx) => {
+    const lbl = zones[row.zi] || '其他';
+    const focused = isZoneFocused(activeZoneFocus, row.zi, focusSide);
+    const tipTitle = `点击查看「${lbl}」区域轮廓与交火线（开局 ${row.p0}% / 中期 ${row.p1}% / 残局 ${row.p2}%）`;
     return `
-      <button type="button" class="hm-zbar-row is-clickable ${focused ? 'is-focused' : ''}" data-zone-idx="${zi}" data-zone-side="${focusSide}" title="点击查看「${esc(lbl)}」区域轮廓与交火线">
+      <button type="button" class="hm-zbar-row is-clickable ${showSplit ? 'has-split' : ''} ${focused ? 'is-focused' : ''}" data-zone-idx="${row.zi}" data-zone-side="${focusSide}" title="${esc(tipTitle)}">
         <span class="hm-zbar-rk mono">${idx + 1}.</span>
         <span class="hm-zbar-lbl">${esc(lbl)}</span>
         <div class="hm-zbar-track">
-          <div class="hm-zbar-fill ${barClass}" style="width:${Math.min(100, (pct / maxPct) * 100).toFixed(1)}%"></div>
+          <div class="hm-zbar-fill ${barClass}" style="width:${Math.min(100, (row.pct / maxPct) * 100).toFixed(1)}%"></div>
         </div>
-        <span class="hm-zbar-val mono">${pct.toFixed(1)}%</span>
+        <span class="hm-zbar-val mono">${row.pct.toFixed(1)}%</span>
+        ${showSplit ? `
+          <span class="hm-zbar-split mono">
+            <em class="hm-sp is-p0">开${row.p0}%</em>
+            <em class="hm-sp is-p1">中${row.p1}%</em>
+            <em class="hm-sp is-p2">残${row.p2}%</em>
+          </span>
+        ` : ''}
       </button>
     `;
   }).join('');
 }
 
-function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = null, activeZoneFocus = null } = {}) {
+function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = null, activeZoneFocus = null, phase = 'all' } = {}) {
   const zones = mapData.zones || [];
   const openAtt = (pMap.ok || 0) + (pMap.od || 0);
   const openWr = openAtt > 0 ? Math.round((pMap.ok / openAtt) * 100) : null;
   const kdDiff = (pMap.k || 0) - (pMap.d || 0);
+  const phMeta = PHASE_META[phase] || PHASE_META.all;
+  const ctRows = computePlayerPhaseZones(pMap, zones, 1, phase);
+  const tRows = computePlayerPhaseZones(pMap, zones, 0, phase);
+  const kzRows = computePlayerPhaseKZ(pMap, mapData, phase);
 
   return `
     <div class="hm-habit-card">
@@ -1065,30 +1208,32 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
         </div>
       </div>
 
+      ${renderInlinePhaseBar(phase)}
+
       <div class="hm-habit-sec">
         <div class="hm-habit-sec-t">
-          <span><span class="txt-ct">●</span> CT 防守方常驻点位 TOP 5</span>
-          <span class="hm-sec-hint">点击位置查区域与交火线</span>
+          <span><span class="txt-ct">●</span> ${esc(phMeta.ctTitle)}</span>
+          <span class="hm-sec-hint">${phase === 'all' ? '点击位置查区域与交火线' : esc(phMeta.range)}</span>
         </div>
-        ${renderZoneBars(pMap.ct_z, zones, 'is-ct', 'ct', activeZoneFocus)}
+        ${renderZoneBars(ctRows, zones, 'is-ct', 'ct', activeZoneFocus, phase)}
       </div>
 
       <div class="hm-habit-sec">
         <div class="hm-habit-sec-t">
-          <span><span class="txt-t">●</span> T 进攻方常规落位 TOP 5</span>
+          <span><span class="txt-t">●</span> ${esc(phMeta.tTitle)}</span>
           <span class="hm-sec-hint">点击位置查区域与交火线</span>
         </div>
-        ${renderZoneBars(pMap.t_z, zones, 'is-t', 't', activeZoneFocus)}
+        ${renderZoneBars(tRows, zones, 'is-t', 't', activeZoneFocus, phase)}
       </div>
 
       <div class="hm-habit-sec">
         <div class="hm-habit-sec-t">
-          <span>主要交火点位 K-D 明细</span>
+          <span>${phase === 'all' ? '主要交火点位 K-D 明细' : `${esc(phMeta.short)}交火点位 K-D 明细`}</span>
           <span class="hm-sec-hint">点击聚焦该区</span>
         </div>
-        ${(pMap.kz && pMap.kz.length) ? `
+        ${(kzRows && kzRows.length) ? `
           <div class="hm-kz-grid">
-            ${pMap.kz.slice(0, 6).map(([zi, k, d]) => {
+            ${kzRows.slice(0, 6).map(([zi, k, d]) => {
               const df = k - d;
               const fullLbl = zones[zi] || '';
               const focused = isZoneFocused(activeZoneFocus, zi, 'all');
@@ -1103,7 +1248,7 @@ function renderPlayerHabitCard(pMap, mapData, { showProfileLink = false, team = 
               `;
             }).join('')}
           </div>
-        ` : '<div class="txt-muted" style="font-size:12.5px">暂无点位交火明细</div>'}
+        ` : `<div class="txt-muted" style="font-size:12.5px">${esc(phMeta.short)}暂无点位交火明细</div>`}
       </div>
     </div>
   `;
@@ -1144,7 +1289,7 @@ function getLegendInfo(state, q) {
   return { grad: LEGEND_GRADIENTS.plants, left: '金橙=A包点下包', right: '青蓝=B包点下包' };
 }
 
-function bindZoneInteractions(scopeEl, mapData, state, onChange) {
+function bindZoneInteractions(scopeEl, mapData, state, onChange, onPhaseChange = null) {
   if (!scopeEl || !mapData) return;
   const zones = mapData.zones || [];
   scopeEl.querySelectorAll('[data-zone-idx]').forEach(btn => {
@@ -1157,6 +1302,15 @@ function bindZoneInteractions(scopeEl, mapData, state, onChange) {
         state.zoneFocus = { zIdx, side: zSide, label: zones[zIdx] || '选定区域' };
       }
       onChange();
+    });
+  });
+  scopeEl.querySelectorAll('[data-inline-phase] button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextPh = btn.dataset.phase || 'all';
+      if (state.phase === nextPh) return;
+      state.phase = nextPh;
+      if (onPhaseChange) onPhaseChange(nextPh);
+      else onChange();
     });
   });
 }
@@ -1261,22 +1415,22 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
               </div>
             </div>
 
-            ${state.layer === 'pos' ? `
-              <div class="hm-ctrl-grp">
-                <span class="hm-ctrl-lbl">回合阶段</span>
-                <div class="hm-seg" data-ctrl="phase">
-                  <button type="button" class="${state.phase === 'all' ? 'is-active' : ''}" data-val="all">全回合</button>
-                  <button type="button" class="${state.phase === '0' ? 'is-active' : ''}" data-val="0">开局默认</button>
-                  <button type="button" class="${state.phase === '1' ? 'is-active' : ''}" data-val="1">中期控图</button>
-                  <button type="button" class="${state.phase === '2' ? 'is-active' : ''}" data-val="2">残局后期</button>
-                </div>
+            <div class="hm-ctrl-grp">
+              <span class="hm-ctrl-lbl">时间段</span>
+              <div class="hm-seg" data-ctrl="phase">
+                <button type="button" class="${state.phase === 'all' ? 'is-active' : ''}" data-val="all">全回合</button>
+                <button type="button" class="${state.phase === '0' ? 'is-active' : ''}" data-val="0" title="0-25 秒">开局</button>
+                <button type="button" class="${state.phase === '1' ? 'is-active' : ''}" data-val="1" title="25-60 秒">中期</button>
+                <button type="button" class="${state.phase === '2' ? 'is-active' : ''}" data-val="2" title="60 秒后或下包后">残局</button>
               </div>
-            ` : `
+            </div>
+
+            ${state.layer !== 'pos' ? `
               <div class="hm-ctrl-grp">
                 <label class="hm-chk"><input type="checkbox" id="hmChkVec" ${state.showVectors || state.layer === 'opening' ? 'checked' : ''} ${state.layer === 'opening' ? 'disabled' : ''}/> 显示交火连线</label>
                 ${state.layer !== 'opening' ? `<label class="hm-chk"><input type="checkbox" id="hmChkDots" ${state.showDots ? 'checked' : ''}/> 显示精准落点</label>` : ''}
               </div>
-            `}
+            ` : ''}
           </div>
 
           <div class="hm-stage-grid">
@@ -1365,9 +1519,15 @@ export async function mountPlayerHeatmapPanel(container, db, player, { initialMa
               showProfileLink: false,
               team: db.teamById.get(player.team_id),
               activeZoneFocus: state.zoneFocus,
+              phase: state.phase,
             })
           : '<div class="txt-muted" style="padding:16px">该图暂无此选手数据</div>';
-        bindZoneInteractions(habEl, curMapData, state, paint);
+        bindZoneInteractions(habEl, curMapData, state, paint, () => {
+          container.querySelectorAll('.hm-seg[data-ctrl="phase"] button').forEach(b => {
+            b.classList.toggle('is-active', b.dataset.val === state.phase);
+          });
+          paint();
+        });
       }
     };
 
@@ -1500,22 +1660,24 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
               </div>
             </div>
 
-            ${state.layer === 'pos' ? `
+            ${state.layer !== 'plants' ? `
               <div class="hm-ctrl-grp">
-                <span class="hm-ctrl-lbl">阶段</span>
+                <span class="hm-ctrl-lbl">时间段</span>
                 <div class="hm-seg" data-ctrl="phase">
                   <button type="button" class="${state.phase === 'all' ? 'is-active' : ''}" data-val="all">全回合</button>
-                  <button type="button" class="${state.phase === '0' ? 'is-active' : ''}" data-val="0">开局默认</button>
-                  <button type="button" class="${state.phase === '1' ? 'is-active' : ''}" data-val="1">中期控图</button>
-                  <button type="button" class="${state.phase === '2' ? 'is-active' : ''}" data-val="2">残局后期</button>
+                  <button type="button" class="${state.phase === '0' ? 'is-active' : ''}" data-val="0" title="0-25 秒">开局</button>
+                  <button type="button" class="${state.phase === '1' ? 'is-active' : ''}" data-val="1" title="25-60 秒">中期</button>
+                  <button type="button" class="${state.phase === '2' ? 'is-active' : ''}" data-val="2" title="60 秒后或下包后">残局</button>
                 </div>
               </div>
-            ` : (state.layer !== 'plants' ? `
+            ` : ''}
+
+            ${state.layer !== 'pos' && state.layer !== 'plants' ? `
               <div class="hm-ctrl-grp">
                 <label class="hm-chk"><input type="checkbox" id="hmHubVec" ${state.showVectors || state.layer === 'opening' ? 'checked' : ''} ${state.layer === 'opening' ? 'disabled' : ''}/> 显示交火连线</label>
                 ${state.layer !== 'opening' ? `<label class="hm-chk"><input type="checkbox" id="hmHubDots" ${state.showDots ? 'checked' : ''}/> 显示精准落点</label>` : ''}
               </div>
-            ` : '')}
+            ` : ''}
           </div>
 
           <div class="hm-stage-grid">
@@ -1542,9 +1704,20 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
       </div>
     `;
 
+    const syncTopPhase = () => {
+      container.querySelectorAll('.hm-seg[data-ctrl="phase"] button').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.val === state.phase);
+      });
+    };
+
     const renderSideCol = () => {
       const sideCol = container.querySelector('#hmHubSideCol');
       if (!sideCol) return;
+      const onInlinePhase = () => {
+        syncTopPhase();
+        renderSideCol();
+        paintCanvas();
+      };
       if (state.playerId !== 'all') {
         const curP = visiblePlayers.find(x => x.id === state.playerId);
         sideCol.innerHTML = curP
@@ -1552,21 +1725,25 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
               showProfileLink: true,
               team: db.teamById.get(curP.tid),
               activeZoneFocus: state.zoneFocus,
+              phase: state.phase,
             })
           : '<div class="txt-muted" style="padding:16px">该图暂无此选手数据</div>';
         bindZoneInteractions(sideCol, curMapData, state, () => {
           renderSideCol();
           paintCanvas();
-        });
+        }, onInlinePhase);
       } else {
+        const phMeta = PHASE_META[state.phase] || PHASE_META.all;
+        const hsList = computePhaseHotspots(curMapData, state.phase);
         sideCol.innerHTML = `
           <div class="hm-habit-card">
             <div class="hm-habit-head">
-              <strong>${esc(curMapData.map_name)} · 高发交火区 TOP 8</strong>
+              <strong>${esc(curMapData.map_name)} · ${esc(phMeta.hsTitle)}</strong>
               <span class="hm-sec-hint">点击位置查区域与交火线</span>
             </div>
+            ${renderInlinePhaseBar(state.phase)}
             <div class="hm-hotspot-list">
-              ${(curMapData.hotspots || []).slice(0, 8).map((hs, i) => {
+              ${hsList.length ? hsList.map((hs, i) => {
                 const zlbl = curMapData.zones[hs.z] || '未知';
                 const tPct = (100 - hs.ct_pct).toFixed(1);
                 const focused = isZoneFocused(state.zoneFocus, hs.z, 'all');
@@ -1582,7 +1759,7 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
                     </div>
                   </button>
                 `;
-              }).join('')}
+              }).join('') : `<div class="txt-muted" style="font-size:12.5px;padding:6px 0">${esc(phMeta.short)}暂无交火热点样本</div>`}
             </div>
 
             <div class="hm-habit-sec" style="margin-top:12px">
@@ -1609,7 +1786,7 @@ export async function mountTournamentHeatmapHub(container, db, { initialMap = nu
         bindZoneInteractions(sideCol, curMapData, state, () => {
           renderSideCol();
           paintCanvas();
-        });
+        }, onInlinePhase);
         sideCol.querySelectorAll('#hmQuickPlayers button').forEach(btn => {
           btn.addEventListener('click', () => {
             state.playerId = btn.dataset.pid;

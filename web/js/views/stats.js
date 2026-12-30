@@ -8,7 +8,7 @@ import {
 } from '../store.js';
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg, renderSparklineSvg } from '../components/radarChart.js';
-import { mountTournamentHeatmapHub } from '../components/mapHeatmap.js?v=hm4';
+import { mountTournamentHeatmapHub } from '../components/mapHeatmap.js?v=hm6';
 import { renderAbout } from './about.js';
 
 function renderStatsSubnav(active) {

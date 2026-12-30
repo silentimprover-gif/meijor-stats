@@ -35,7 +35,7 @@ DEFAULT_SPATIAL_CACHE = os.path.join(BASE_DIR, "cache_spatial")
 DEFAULT_WEB_DATA = os.path.join(PROJECT_ROOT, "web", "data")
 DEFAULT_OUT_DIR = os.path.join(DEFAULT_WEB_DATA, "heatmaps")
 
-SPATIAL_SCHEMA_VER = 2
+SPATIAL_SCHEMA_VER = 3
 GRID_STEP = 8  # 8/1000 => 125x125 cells across 2000x2000 radar (16px cell)
 
 # Verified pixel-exact calibration parameters against the 7 uploaded 2000x2000 radar floor plans
@@ -494,10 +494,11 @@ def extract_demo_spatial(dem_path: str, dem_name: str, source_file: str) -> dict
             if ph == 0:
                 place_counts[sid][f"{sk}_early"][pl] += 1
 
-    # Extract duels (kill events) per live round
+    # Extract duels (kill events) per live round (flags bits: 0=open,1=hs,2=awp,3=smoke/wall/blind,4..5=phase 0/1/2)
     duels_out = []
     for rm in rounds_meta:
-        fe, et = rm["fe"], rm["et"]
+        fe, et, rnum = rm["fe"], rm["et"], rm["round"]
+        ptk = plant_tick_by_r.get(rnum)
         kd = deaths[(deaths["tick"] >= fe) & (deaths["tick"] <= et)] if len(deaths) else pd.DataFrame()
         if len(kd) == 0:
             continue
@@ -530,6 +531,15 @@ def extract_demo_spatial(dem_path: str, dem_name: str, source_file: str) -> dict
                 flags |= 4
             if bool(row.get("thrusmoke")) or bool(row.get("attackerblind")) or int(row.get("penetrated") or 0) > 0:
                 flags |= 8
+            tk_k = int(row["tick"])
+            sec_k = (tk_k - fe) / 64.0
+            if (ptk is not None and tk_k >= ptk) or sec_k >= 60.0:
+                d_ph = 2
+            elif sec_k < 25.0:
+                d_ph = 0
+            else:
+                d_ph = 1
+            flags |= (d_ph << 4)
             k_pl = clean_place(mp, row.get("attacker_last_place_name"), float(ax), float(ay), float(az))
             v_pl = clean_place(mp, row.get("user_last_place_name"), float(vx), float(vy), float(vz))
             duels_out.append([ku, kv, vu, vv, k_side, atk_sid, vic_sid, flags, k_pl, v_pl])

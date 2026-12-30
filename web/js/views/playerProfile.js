@@ -9,7 +9,7 @@
  */
 import { esc, ratingBadge, diffHtml, rankHtml, renderSeasonFilterBar, bindSeasonFilterBar } from '../store.js';
 import { teamChip, roleBadge, playerAvatar } from '../components/badges.js';
-import { mountPlayerHeatmapPanel } from '../components/mapHeatmap.js?v=hm4';
+import { mountPlayerHeatmapPanel } from '../components/mapHeatmap.js?v=hm6';
 
 const clamp = (v, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
