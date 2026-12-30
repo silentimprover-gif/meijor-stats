@@ -10,6 +10,7 @@ import {
 import { teamChip, playerAvatar } from '../components/badges.js';
 import { renderRoundTimeline, bindRoundTimeline } from '../components/roundTimeline.js';
 import { renderHighlightsSection, bindHighlightsSection } from '../components/highlightPlayer.js';
+import { mountMatchDetailReplaySection } from '../components/matchReplay2d.js?v=rp1';
 
 function msRatingHtml(r) {
   const v = Number(r || 0);
@@ -716,6 +717,9 @@ export async function renderMatchDetail(root, db, matchId) {
       <div class="card-b flush" id="mdTimelineBox"></div>
     </div>
 
+    <!-- 3.5 2D 战队回合动态战术回放 -->
+    <div id="mdReplayMount"></div>
+
     <!-- 4. Match stats (支持 BO3 单图/全场切换 + Side + Detailed stats) -->
     <div id="mdStatsAnchor" class="hltv-ms-top">
       <h2 class="hltv-ms-title">Match stats</h2>
@@ -818,6 +822,7 @@ export async function renderMatchDetail(root, db, matchId) {
 
   drawTimeline(0);
   drawBoardsAndKm();
+  mountMatchDetailReplaySection(root.querySelector('#mdReplayMount'), matchDb, match.id);
 
   root.querySelectorAll('#mdRhMapTabs .tab-btn').forEach(btn => {
     btn.addEventListener('click', () => drawTimeline(Number(btn.dataset.rhMap)));
