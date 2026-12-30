@@ -1133,7 +1133,7 @@ export async function mountMatchReplayPlayer(
     showTrails: true,
     persistKillLines: false,
     realTimePause: false,
-    fitViewport: false, // false = 2D地图等比放大到最大宽度; true = 适应单屏高度
+    fitViewport: true, // true = 保证整张 2D 地图全貌完整可见（等比最大化适配当前屏幕高度）；false = 超大滚动画幅
     selectedPi: -1,
   };
 
@@ -1161,7 +1161,7 @@ export async function mountMatchReplayPlayer(
 
   const totalPauses = replay.rounds.filter(r => r.pause).length;
   container.innerHTML = `
-    <div class="rp-shell ${theaterMode ? 'is-theater' : ''}" id="rpShell">
+    <div class="rp-shell ${theaterMode ? 'is-theater' : ''} ${theaterMode && state.fitViewport ? 'is-fit-screen' : ''}" id="rpShell">
       ${compactHeader ? '' : `
         <div class="rp-top-meta">
           <div class="rp-meta-left">
@@ -1212,17 +1212,17 @@ export async function mountMatchReplayPlayer(
           <span class="rp-time-tot mono" id="rpTimeTot">1:55</span>
         </div>
 
-        <div class="rp-ctrl-right">
-          ${theaterMode ? '<button type="button" class="rp-btn" id="rpBtnSizeMode" title="切换最大画幅 / 单屏完整显示">⊞ 适应一屏</button>' : ''}
-          <button type="button" class="rp-btn" id="rpBtnFullscreen" title="全屏影院模式">⛶ 全屏</button>
-        </div>
-
         <div class="rp-ctrl-toggles">
           <label class="rp-chk"><input type="checkbox" id="rpChkLabels" checked/> 名字/枪械</label>
           <label class="rp-chk"><input type="checkbox" id="rpChkFov" checked/> 朝向</label>
           <label class="rp-chk"><input type="checkbox" id="rpChkTrails" checked/> 道具轨迹</label>
-          <label class="rp-chk"><input type="checkbox" id="rpChkKillLines"/> 保留交火线</label>
+          <label class="rp-chk"><input type="checkbox" id="rpChkKillLines"/> 交火线</label>
           <label class="rp-chk"><input type="checkbox" id="rpChkAutoNext" checked/> 连播</label>
+        </div>
+
+        <div class="rp-ctrl-right">
+          ${theaterMode ? '<button type="button" class="rp-btn" id="rpBtnSizeMode" title="在「整图全貌自适应」与「超大滚动画幅」之间切换">🔍 超大画幅</button>' : ''}
+          <button type="button" class="rp-btn" id="rpBtnFullscreen" title="全屏影院模式">⛶ 全屏</button>
         </div>
       </div>
 
@@ -1698,7 +1698,7 @@ export async function mountMatchReplayPlayer(
   btnSizeMode?.addEventListener('click', () => {
     state.fitViewport = !state.fitViewport;
     shellEl.classList.toggle('is-fit-screen', state.fitViewport);
-    btnSizeMode.textContent = state.fitViewport ? '⛶ 最大画幅' : '⊞ 适应一屏';
+    btnSizeMode.textContent = state.fitViewport ? '🔍 超大画幅' : '⊞ 整图全貌';
     requestAnimationFrame(() => renderFrame(true));
   });
 
@@ -1873,43 +1873,36 @@ export async function mountTournamentReplayHub(container, db, { initialReplayId 
       state.replayId = filtered[0].replay_id;
     }
 
+    const curMeta = filtered.find(r => r.replay_id === state.replayId) || filtered[0] || null;
+    const matchHref = curMeta ? `#/match/${encodeURIComponent(curMeta.match_id)}` : '#/results';
+
     container.innerHTML = `
       <div class="box hm-box rp-theater-box">
-        <div class="card-h">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <h2 style="margin:0;font-size:16px">2D 战术回放台 · Tactical 2D Replay Theater</h2>
-            <span class="rp-live-tag">${allReplays.length} 张真实比赛录像</span>
+        <div class="rp-theater-toolbar">
+          <div class="rp-tb-brand">
+            <span class="rp-live-tag">2D 战术回放台</span>
+            <span class="txt-muted mono rp-tb-cnt">${allReplays.length} 场</span>
           </div>
-          <span class="card-h-sub">等比最大画幅 2D 雷达 · 赛事级左右选手状态栏 · 阵营分色阵亡叉与五类具象道具特效 · 支持空格暂停/方向键快进/全屏</span>
+          <div class="rp-tb-filters">
+            <select id="rpHubTeamSel" class="hm-select rp-tb-sel" aria-label="筛选战队">
+              <option value="all">全部战队 (${teamSet.length} 队)</option>
+              ${teamSet.map(([tid, nm]) => `<option value="${esc(tid)}" ${state.teamFilter === tid ? 'selected' : ''}>${esc(nm)}</option>`).join('')}
+            </select>
+            <select id="rpHubMapSel" class="hm-select rp-tb-sel" aria-label="筛选地图">
+              <option value="all">全部 7 张地图</option>
+              ${mapSet.map(([mc, lbl]) => `<option value="${esc(mc)}" ${state.mapFilter === mc ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
+            </select>
+            <select id="rpHubMatchSel" class="hm-select rp-tb-match" aria-label="选择比赛场次">
+              ${filtered.map(r => `
+                <option value="${esc(r.replay_id)}" ${r.replay_id === state.replayId ? 'selected' : ''}>
+                  [${esc(r.date)} · ${esc(r.stage_label)}] ${esc(r.team_a.name)} ${r.score_a}:${r.score_b} ${esc(r.team_b.name)} · ${esc(r.map_name)}${r.maps_total > 1 ? ` (图${r.map_no})` : ''} · ${r.rounds_count}R${r.pauses_count ? ` · ${r.pauses_count}暂停` : ''}
+                </option>
+              `).join('')}
+            </select>
+          </div>
+          <a id="rpHubMatchLink" href="${matchHref}" class="inline-link rp-tb-link">完整战报 →</a>
         </div>
         <div class="card-b">
-          <div class="hm-controls rp-hub-bar" style="margin-bottom:10px">
-            <div class="hm-ctrl-grp">
-              <span class="hm-ctrl-lbl">战队</span>
-              <select id="rpHubTeamSel" class="hm-select">
-                <option value="all">全部战队 (${teamSet.length} 队)</option>
-                ${teamSet.map(([tid, nm]) => `<option value="${esc(tid)}" ${state.teamFilter === tid ? 'selected' : ''}>${esc(nm)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="hm-ctrl-grp">
-              <span class="hm-ctrl-lbl">地图</span>
-              <select id="rpHubMapSel" class="hm-select">
-                <option value="all">全部 7 张地图</option>
-                ${mapSet.map(([mc, lbl]) => `<option value="${esc(mc)}" ${state.mapFilter === mc ? 'selected' : ''}>${esc(lbl)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="hm-ctrl-grp" style="flex:1;min-width:260px">
-              <span class="hm-ctrl-lbl">场次</span>
-              <select id="rpHubMatchSel" class="hm-select" style="max-width:none;flex:1">
-                ${filtered.map(r => `
-                  <option value="${esc(r.replay_id)}" ${r.replay_id === state.replayId ? 'selected' : ''}>
-                    [${esc(r.date)} · ${esc(r.stage_label)}] ${esc(r.team_a.name)} ${r.score_a}:${r.score_b} ${esc(r.team_b.name)} · ${esc(r.map_name)}${r.maps_total > 1 ? ` (图${r.map_no})` : ''} · ${r.rounds_count}R${r.pauses_count ? ` · ${r.pauses_count}暂停` : ''}
-                  </option>
-                `).join('')}
-              </select>
-            </div>
-          </div>
-
           <div id="rpHubStageMount"></div>
         </div>
       </div>
@@ -1925,13 +1918,16 @@ export async function mountTournamentReplayHub(container, db, { initialReplayId 
     });
     container.querySelector('#rpHubMatchSel')?.addEventListener('change', e => {
       state.replayId = e.target.value;
+      const selMeta = filtered.find(r => r.replay_id === state.replayId);
+      const lnk = container.querySelector('#rpHubMatchLink');
+      if (lnk && selMeta) lnk.href = `#/match/${encodeURIComponent(selMeta.match_id)}`;
       const mount = container.querySelector('#rpHubStageMount');
-      mountMatchReplayPlayer(mount, db, state.replayId, { compactHeader: false, theaterMode: standalone });
+      mountMatchReplayPlayer(mount, db, state.replayId, { compactHeader: true, theaterMode: standalone });
     });
 
     const mount = container.querySelector('#rpHubStageMount');
     if (filtered.length) {
-      mountMatchReplayPlayer(mount, db, state.replayId, { compactHeader: false, theaterMode: standalone });
+      mountMatchReplayPlayer(mount, db, state.replayId, { compactHeader: true, theaterMode: standalone });
     } else {
       mount.innerHTML = '<div class="rp-loading txt-muted">当前筛选条件下暂无回放录像。</div>';
     }
