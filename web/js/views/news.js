@@ -65,8 +65,8 @@ export function renderNews(root, db, activeCat = 'all') {
             <div class="news-date-hdr">置顶头条 · HEADLINES（按时间倒序 · ${pinnedList.length} 条）</div>
             <div>
               ${pinnedList.map(n => `
-                <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row" style="padding:10px 12px;align-items:flex-start">
-                  <span class="news-tag hot" style="margin-top:2px">${esc(n.category_label)}</span>
+                <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row ${n.is_champion ? 'is-champ-row' : ''}" style="padding:10px 12px;align-items:flex-start">
+                  <span class="news-tag ${n.is_champion ? 'champ' : 'hot'}" style="margin-top:2px">${esc(n.category_label)}</span>
                   <div style="flex:1;min-width:0">
                     <div style="font-weight:800;font-size:15px;color:var(--text-strong);line-height:1.4">${esc(n.title)}</div>
                     <div class="txt-sec" style="font-size:13px;margin-top:3px;line-height:1.5">${esc(n.summary)}</div>
@@ -206,7 +206,7 @@ export async function renderNewsArticle(root, db, articleId) {
       <article class="box">
         <div class="card-b" style="padding:16px 18px">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <span class="tag-pill map">${esc(art.category_label)}</span>
+            <span class="tag-pill ${art.is_champion ? 'champ' : 'map'}">${esc(art.category_label)}</span>
             <span class="mono txt-muted" style="font-size:13px">${esc(art.date)}</span>
             ${(art.tags || []).map(tg => `<span class="tag-pill">${esc(tg)}</span>`).join('')}
           </div>

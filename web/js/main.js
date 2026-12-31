@@ -7,14 +7,14 @@ import {
   esc, ratingBadge,
 } from './store.js';
 import { teamMonogram, playerAvatar } from './components/badges.js';
-import { renderOverview } from './views/overview.js';
-import { renderNews, renderNewsArticle } from './views/news.js';
+import { renderOverview } from './views/overview.js?v=ch1';
+import { renderNews, renderNewsArticle } from './views/news.js?v=ch1';
 import { renderMatches } from './views/matches.js';
 import { renderResults } from './views/results.js';
 import { renderMatchDetail } from './views/matchDetail.js?v=rp3';
 import { renderUpcomingMatch } from './views/upcomingMatch.js';
 import { renderDemosPage } from './views/demos.js';
-import { renderEvents } from './views/events.js';
+import { renderEvents } from './views/events.js?v=ch1';
 import { renderPlayersHub } from './views/players.js';
 import { renderTeamDetail } from './views/teams.js';
 import { renderStatsHub } from './views/stats.js?v=rp3';

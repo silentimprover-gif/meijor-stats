@@ -8,6 +8,12 @@
     "dates": "2026.12.22 – 2026.12.30",
     "location": "线上赛 (Online)",
     "prize_pool": "RMB 200,000",
+    "champion_id": "sft",
+    "champion_name": "十分甜",
+    "runner_up_name": "PLMM",
+    "third_place_name": "玩赖的",
+    "fourth_place_name": "Fired Up",
+    "mvp_name": "薯条大王",
     "map_pool": [
       "de_mirage",
       "de_dust2",
@@ -1195,6 +1201,31 @@
     }
   },
   "custom_news": [
+    {
+      "id": "champion-2026-12-30-sft",
+      "date": "2026-12-30",
+      "category": "announcement",
+      "category_label": "冠军头条",
+      "featured": true,
+      "is_champion": true,
+      "kicker": "🏆 鱼姚妹JOR S3 · 总冠军诞生",
+      "title": "十分甜 3-0 横扫 PLMM 加冕鱼姚妹JOR S3 总冠军！图三 Ancient 13:0 零封登顶，薯条大王 2.14 Rating 荣膺总决赛 MVP",
+      "hero_sub": "B组第3一路一穿四连赢7图夺冠 · Mirage 13:7 / Nuke 13:10 / Ancient 13:0 · 十分甜斩获 ¥50,000 冠军奖金，玩赖的获季军 · 点击看夺冠战报 →",
+      "summary": "2026 年 12 月 30 日晚，鱼姚妹JOR S3 总决赛（BO5）圆满收官：三酒领衔、xiaosaGe 执教的「十分甜」以 3-0 横扫 PLMM（Mirage 13:7、Nuke 13:10、Ancient 13:0 零封）强势捧杯，完成从 B 组第 3 一穿四夺冠的传奇逆袭；薯条大王三图狂砍 2.14 MEI Rating 荣膺总决赛 MVP 并以 1.83 Rating 领跑全赛事个人榜。",
+      "match_id": "m42",
+      "tags": [
+        "总冠军",
+        "十分甜",
+        "BO5横扫",
+        "13:0零封"
+      ],
+      "paragraphs": [
+        "2026 年 12 月 30 日 21:00，鱼姚妹JOR S3 总决赛 BO5 终极之战正式落下帷幕。领队三酒、教练 xiaosaGe（潇洒哥）率领的「十分甜」（薯条大王、橘子可、洛宝、钓钓、绵小绵）以 3-0 横扫 B 组头名 PLMM，三张地图分别打出 Mirage 13:7、Nuke 13:10 以及图三 Ancient 13:0 的绝对零封，强势加冕本届鱼姚妹JOR S3 总冠军，独揽 ¥50,000 冠军奖金！",
+        "回顾十分甜的夺冠之路堪称本届最大传奇：小组赛阶段，十分甜在 B 组仅取得 2 胜 3 负位列第 3（含揭幕战 8:13 负于 PLMM 及第 10 场对阵胡闹幼稚园的开麦判负风波），被迫落入附加晋级赛。然而进入淘汰赛后全队彻底爆发，先在附加赛 P2 以 2-1 逆转你頔我饼（10:13、13:3、13:2），八强赛 QF2 以 2-1 复仇 B 组榜首胡闹幼稚园（5:13、13:8、13:5），半决赛 SF1 以 2-0 横扫 A 组头名 Fired Up（13:3、13:6），最终在总决赛 3-0 复仇 PLMM，淘汰赛豪取四连胜、小图 9 胜 2 负，从八强赛图二起以一波 7 连小图全胜强势登顶！",
+        "个人表现方面，十分甜核心狙击手兼火力支柱「薯条大王」打出统治级表现：总决赛三图 56 回合轰出 78 杀 22 死（+56）、137.6 ADR、91.1% KAST、+11.46% Swing、2.14 MEI Rating，并在 Mirage 第 10 局与 Nuke 第 22 局两度贡献四杀，包揽了十分甜淘汰赛全部四场系列赛 MVP（P2 1.77 / QF2 1.67 / SF1 2.21 / GF 2.14），最终以整届 1.83 MEI Rating、119.3 ADR、14 次残局胜利的断层数据荣膺本届赛事总 MVP。",
+        "冠军阵容同样多点开花：洛宝在总决赛交出 1.32 Rating 与 88.2 ADR，橘子可贡献 1.25 Rating 并在 Ancient 零封局连续上演 4K 与 3K，钓钓在 Ancient 第 5 局与第 7 局接连斩获 4K、3K 彻底锁死包点，绵小绵则以 89.3% KAST 稳固团队协防与 Mirage 手枪局三连爆头。此前进行的季军赛（BO3）中，「玩赖的」以 2-0 击败 Fired Up（Dust II 16:12 OT、Mirage 13:8，刀妹 1.31 Rating 当选 MVP）锁定季军，PLMM 与 Fired Up 分获亚军与殿军。点击下方关联对局卡片即可重温总决赛全部三图战报、2D 回合动态回放与 3K/4K 精彩集锦。"
+      ]
+    },
     {
       "id": "story-2026-12-26-exp-hair-vow",
       "date": "2026-12-26",

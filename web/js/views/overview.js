@@ -11,7 +11,52 @@ import {
 } from '../store.js';
 import { teamChip, teamMonogram, playerAvatar } from '../components/badges.js';
 
-function buildHeroSvg() {
+function buildHeroSvg(isChamp = false) {
+  if (isChamp) {
+    return `
+      <svg class="hltv-hero-art" viewBox="0 0 540 202" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs>
+          <linearGradient id="hChampBg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#1e1b13"/>
+            <stop offset="48%" stop-color="#161f2c"/>
+            <stop offset="100%" stop-color="#2c210e"/>
+          </linearGradient>
+          <radialGradient id="hChampGlow" cx="80%" cy="38%" r="48%">
+            <stop offset="0%" stop-color="rgba(250, 204, 21, 0.34)"/>
+            <stop offset="55%" stop-color="rgba(245, 158, 11, 0.11)"/>
+            <stop offset="100%" stop-color="rgba(245, 158, 11, 0)"/>
+          </radialGradient>
+          <linearGradient id="hGold" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#fef08a"/>
+            <stop offset="50%" stop-color="#f59e0b"/>
+            <stop offset="100%" stop-color="#b45309"/>
+          </linearGradient>
+          <pattern id="hChampGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+            <path d="M24 0H0v24" fill="none" stroke="rgba(250,204,21,0.07)" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="540" height="202" fill="url(#hChampBg)"/>
+        <rect width="540" height="202" fill="url(#hChampGrid)"/>
+        <rect width="540" height="202" fill="url(#hChampGlow)"/>
+        <circle cx="442" cy="76" r="64" fill="none" stroke="rgba(250,204,21,0.22)" stroke-width="1.2"/>
+        <circle cx="442" cy="76" r="44" fill="none" stroke="rgba(250,204,21,0.16)" stroke-dasharray="4 3" stroke-width="1"/>
+        <!-- Minimalist Trophy Silhouette -->
+        <g transform="translate(414, 34)" opacity="0.88">
+          <path d="M12 6 H44 V26 C44 40 36 48 28 50 C20 48 12 40 12 26 Z" fill="url(#hGold)"/>
+          <path d="M12 12 H4 C4 24 8 30 14 31" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
+          <path d="M44 12 H52 C52 24 48 30 42 31" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
+          <rect x="24" y="49" width="8" height="14" rx="1.5" fill="url(#hGold)"/>
+          <rect x="15" y="63" width="26" height="6" rx="2" fill="#f59e0b"/>
+          <rect x="11" y="69" width="34" height="5" rx="1.5" fill="#d97706"/>
+          <polygon points="28,15 30.2,21.2 36.8,21.2 31.5,25 33.5,31.2 28,27.5 22.5,31.2 24.5,25 19.2,21.2 25.8,21.2" fill="#1b1914" opacity="0.45"/>
+        </g>
+        <circle cx="388" cy="48" r="2.2" fill="#fef08a" opacity="0.8"/>
+        <circle cx="496" cy="54" r="2.5" fill="#fbbf24" opacity="0.75"/>
+        <circle cx="484" cy="98" r="1.8" fill="#fef08a" opacity="0.65"/>
+        <circle cx="372" cy="86" r="1.8" fill="#f59e0b" opacity="0.6"/>
+      </svg>
+    `;
+  }
   return `
     <svg class="hltv-hero-art" viewBox="0 0 540 182" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <defs>
@@ -172,12 +217,15 @@ export function renderOverview(root, db) {
   ];
 
   const standingsSub = isS2 ? '第1直进胜半 · 2-3胜首轮' : '前2直晋 · 3-6附加';
-  const heroStatusTag = isS2 ? 'S2 ARCHIVE' : (isAll ? '2026 ANNUAL' : 'LIVE TELEMETRY');
+  const isChampHero = Boolean(headline?.is_champion || (!isAll && !isS2 && t.champion_name));
+  const heroStatusTag = isS2 ? 'S2 ARCHIVE' : (isAll ? '2026 ANNUAL' : (t.champion_name ? 'S3 CHAMPION' : 'LIVE TELEMETRY'));
   const heroLine2 = isAll
-    ? `覆盖 2026 妹力对决 S2 (6月 · 22场) + 鱼姚妹JOR S3 (12月 · ${s.parsed_matches - 22}场) · ${s.total_players} 位去重选手`
+    ? `2026 S2 冠军：頔頔大大 · S3 冠军：${esc(t.champion_name || '十分甜')} · 共 ${s.parsed_matches} 场 / ${s.total_players} 位去重选手`
     : (isS2
       ? `总冠军：${esc(t.champion_name || '頔頔大大')} (6-0全胜) · 亚军：尼孩妹jor冠军 · 季军：豪色闪光`
-      : `A组领跑：${esc(topA?.name || '—')} (${topA?.pts ?? 0}分) · B组领跑：${esc(topB?.name || '—')} (${topB?.pts ?? 0}分)`);
+      : (t.champion_name
+        ? `冠军：${esc(t.champion_name)} (3-0 ${esc(t.runner_up_name || 'PLMM')} · 终局13:0) · 季军：${esc(t.third_place_name || '玩赖的')}`
+        : `A组领跑：${esc(topA?.name || '—')} (${topA?.pts ?? 0}分) · B组领跑：${esc(topB?.name || '—')} (${topB?.pts ?? 0}分)`));
 
   const yearSeasonsCards = isAll ? `
     <div class="box">
@@ -251,12 +299,12 @@ export function renderOverview(root, db) {
           <div class="col-heading"><span>EVENT INFO</span><a href="#/events">专题页</a></div>
           <div class="box">
             <div class="card-b" style="font-size:13px;display:flex;flex-direction:column;gap:5px">
-              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">赛事</span><strong style="text-align:right">${esc(db.season?.short || t.name)}</strong></div>
-              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">日期</span><span class="mono" style="font-size:12px">${esc(t.dates)}</span></div>
-              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">形式</span><span>${esc(t.location)}</span></div>
-              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">奖金</span><span class="mono">${esc(t.prize_pool)}</span></div>
-              ${t.champion_name ? `<div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">冠军</span><strong class="txt-good">🏆 ${esc(t.champion_name)}</strong></div>` : ''}
-              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted">已收录</span><span class="mono">${s.parsed_matches}/${s.total_scheduled} 场</span></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted" style="white-space:nowrap">赛事</span><strong style="text-align:right">${esc(db.season?.short || t.name)}</strong></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted" style="white-space:nowrap">日期</span><span class="mono" style="font-size:11.5px;text-align:right">${esc(String(t.dates || '').replace(/(\d{4})([.-])(\d{2}\2\d{2})\s*[–~-]\s*\1\2/, '$1$2$3–'))}</span></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted" style="white-space:nowrap">形式</span><span>${esc(t.location)}</span></div>
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted" style="white-space:nowrap">奖金</span><span class="mono">${esc(t.prize_pool)}</span></div>
+              ${t.champion_name ? `<div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted" style="white-space:nowrap">冠军</span><strong class="txt-good">🏆 ${esc(t.champion_name)}</strong></div>` : ''}
+              <div style="display:flex;justify-content:space-between;gap:6px"><span class="txt-muted" style="white-space:nowrap">已收录</span><span class="mono">${s.parsed_matches}/${s.total_scheduled} 场</span></div>
               <div style="margin-top:4px;padding-top:6px;border-top:1px solid var(--border-light)">
                 <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px">
                   <span class="txt-t">T ${s.t_win_pct}%</span>
@@ -275,11 +323,11 @@ export function renderOverview(root, db) {
       <!-- ==================== 第 2 栏（主内容 1fr）：头条卡 + 新闻流 + AB分组 + 地图 ==================== -->
       <section class="col-stack">
         <div>
-          <a href="${heroHref}" class="hltv-hero-card" id="ovHeroLink">
-            ${buildHeroSvg()}
+          <a href="${heroHref}" class="hltv-hero-card ${isChampHero ? 'is-champion' : ''}" id="ovHeroLink">
+            ${buildHeroSvg(isChampHero)}
             <div class="hltv-hero-topmeta">
-              <div class="mono" style="color:#73b0e8;font-weight:700">${esc(db.season?.short || 'MEIJOR')} · ${heroStatusTag} · ${s.parsed_matches}/${s.total_scheduled} 场 · ${s.total_rounds} 回合</div>
-              <div class="mono" style="color:rgba(255,255,255,0.68);margin-top:2px">${heroLine2}</div>
+              <div class="mono" style="color:${isChampHero ? '#fbbf24' : '#73b0e8'};font-weight:800">${esc(db.season?.short || 'MEIJOR')} · ${heroStatusTag} · ${s.parsed_matches}/${s.total_scheduled} 场 · ${s.total_rounds} 回合</div>
+              <div class="mono" style="color:rgba(255,255,255,0.78);margin-top:2px">${heroLine2}</div>
             </div>
             <div class="hltv-hero-overlay">
               <span class="hltv-hero-kicker" id="ovHeroKicker">${esc(headline?.kicker || `${t.name} · ${headline?.category_label || '赛事头条'}`)}</span>
@@ -297,8 +345,8 @@ export function renderOverview(root, db) {
             <a href="#/news" class="inline-link" style="font-size:12px;font-weight:600;text-transform:none">全部新闻 →</a>
           </div>
           ${todayItems.map(n => `
-            <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row">
-              <span class="news-tag hot">${esc(n.category_label)}</span>
+            <a href="#/news/article/${encodeURIComponent(n.id)}" class="news-row ${n.is_champion ? 'is-champ-row' : ''}">
+              <span class="news-tag ${n.is_champion ? 'champ' : 'hot'}">${esc(n.category_label)}</span>
               <span class="news-text" style="font-weight:700">${esc(n.title)}</span>
               <span class="news-meta mono">${esc((n.date || '').slice(5))}</span>
             </a>

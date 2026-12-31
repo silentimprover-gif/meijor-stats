@@ -40,13 +40,16 @@ function renderEventBanner(db) {
   const s = db.overview.summary;
   const isS2 = db.seasonId === '2026-s2';
   const isAll = db.seasonId === '2026-all';
-  const pillCls = isS2 ? 'pill-live is-done' : (isAll ? 'pill-live is-all' : 'pill-live');
-  const pillTxt = isS2 ? '已完赛 · ARCHIVE' : (isAll ? '年度合并 · 2026 ALL' : '进行中 · LIVE');
+  const isDone = isS2 || db.season?.status === 'completed' || Boolean(t.champion_name);
+  const pillCls = isAll ? 'pill-live is-all' : (isDone ? 'pill-live is-done' : 'pill-live');
+  const pillTxt = isS2 ? '已完赛 · ARCHIVE' : (isAll ? '年度合并 · 2026 ALL' : (isDone ? '已收官 · 冠军诞生' : '进行中 · LIVE'));
   const ctaHtml = isS2
     ? `<a href="#/match/s2_m22" class="btn primary">查看 S2 总决赛战报 →</a>`
     : (isAll
       ? `<a href="#/stats/players" class="btn primary">查看 2026 全年选手榜 →</a>`
-      : `<a href="#/matches/pickem" class="btn primary">进入免费作业模拟 →</a>`);
+      : (isDone
+        ? `<a href="#/match/m42" class="btn primary">查看 S3 总决赛战报 →</a>`
+        : `<a href="#/matches/pickem" class="btn primary">进入免费作业模拟 →</a>`));
 
   return `
     <div class="event-hub-banner">
