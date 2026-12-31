@@ -7156,15 +7156,17 @@ body.is-replay-theater .page-wrap {
   flex-shrink: 0;
 }
 .rp-u-svg {
-  width: 13px;
-  height: 16px;
+  width: auto;
+  height: 15px;
+  max-width: 17px;
   color: #7c8796;
   flex-shrink: 0;
   display: block;
 }
 .rp-u-svg.is-c4 {
-  width: 16px;
+  width: auto;
   height: 14px;
+  max-width: 20px;
   color: #f5a614;
 }
 .rp-u-svg.is-active {
@@ -7178,8 +7180,9 @@ body.is-replay-theater .page-wrap {
   color: #43b0e6;
 }
 .rp-kit-svg {
-  width: 17px;
-  height: 16px;
+  width: auto;
+  height: 15px;
+  max-width: 19px;
   display: block;
 }
 
@@ -7282,12 +7285,13 @@ body.is-replay-theater .page-wrap {
   justify-content: center;
 }
 .rp-arm-svg {
-  width: 13px;
+  width: auto;
   height: 13px;
+  max-width: 15px;
   display: block;
 }
 
-/* 武器侧影：手持状态亮白 / 背负状态深黑剪影；T 指向右(图一) / CT 指向左(图二) */
+/* CS2 官方购买界面武器矢量侧影：手持亮白 / 背负深黑；原生枪口朝右(= 左侧 T)，右侧 CT 镜像朝左指向中央战场 */
 .rp-esl-wpn {
   display: inline-flex;
   align-items: center;
@@ -7301,15 +7305,15 @@ body.is-replay-theater .page-wrap {
 .rp-wpn-svg {
   height: 16px;
   width: auto;
-  max-width: 64px;
+  max-width: 78px;
   display: block;
 }
 .rp-shell.is-theater .rp-wpn-svg {
   height: 18px;
-  max-width: 74px;
+  max-width: 88px;
 }
-/* 基准 SVG 枪口朝左 (= 图二 CT 朝向)；T 侧水平翻转使枪口朝右 (= 图一 T 朝向)，两队均指向中央战场 */
-.rp-esl-card.is-t .rp-wpn-svg {
+/* 官方 CS2 武器 SVG 原生枪口朝右 (= 左侧 T 指向中央战场)；右侧 CT 水平翻转使枪口朝左指向中央战场 */
+.rp-esl-card.is-ct .rp-wpn-svg {
   transform: scaleX(-1);
 }
 .rp-esl-wpn.is-active {
@@ -7393,12 +7397,22 @@ body.is-replay-theater .page-wrap {
   opacity: 0.85;
 }
 .rp-kf-wpn {
-  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px;
   border-radius: 2px;
   background: rgba(255, 255, 255, 0.08);
-  color: #cbd5e1;
+  color: #f8fafc;
   font-size: 10.5px;
   font-family: "JetBrains Mono", monospace;
+}
+.rp-kf-wpn-svg {
+  height: 13px;
+  width: auto;
+  max-width: 54px;
+  display: block;
+  color: #f8fafc;
 }
 .rp-kf-wpn em {
   font-style: normal;

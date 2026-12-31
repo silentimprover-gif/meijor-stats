@@ -10,6 +10,9 @@
  */
 import { esc } from '../store.js';
 import { teamMonogram } from './badges.js';
+import {
+  renderCs2IconSvg, measureCs2IconWidth, drawCs2IconCanvas,
+} from './cs2WeaponIcons.js?v=wpn2';
 
 let _replayIndexPromise = null;
 const _replayCache = new Map();
@@ -101,92 +104,36 @@ const SVG_SKULL = '<svg class="rp-hud-ico" viewBox="0 0 16 16" aria-hidden="true
 
 const SVG_HP_PLUS = '<svg class="rp-hp-plus" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M6.2 2h3.6v4.2H14v3.6H9.8V14H6.2V9.8H2V6.2h4.2z"/></svg>';
 
-const SVG_KIT = '<svg class="rp-kit-svg" viewBox="0 0 20 18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3.5 3.5l6.2 5.7M16.5 3.5l-6.2 5.7M9.7 9.2l4.8 6.4M10.3 9.2l-4.8 6.4"/><circle cx="10" cy="9" r="1.5" fill="currentColor"/></svg>';
+const SVG_KIT = renderCs2IconSvg('defuser', { cls: 'rp-kit-svg', title: '拆弹钳 (Defuse Kit)' });
 
 function hudArmorSvg(hasHelm) {
-  if (hasHelm) {
-    return '<svg class="rp-arm-svg" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.4L2.5 3.6v4.3c0 3.3 2.3 5.9 5.5 6.8 3.2-.9 5.5-3.5 5.5-6.8V3.6L8 1.4zm0 2.4c1.6 0 2.9 1.1 3.1 2.7H4.9C5.1 4.9 6.4 3.8 8 3.8zm-2.3 4h4.6v1.4c0 1.2-1 2.2-2.3 2.5-1.3-.3-2.3-1.3-2.3-2.5V7.8z"/></svg>';
-  }
-  return '<svg class="rp-arm-svg" viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" d="M8 1.8L2.9 3.8v4c0 3 2.1 5.4 5.1 6.3 3-.9 5.1-3.3 5.1-6.3v-4L8 1.8z"/></svg>';
+  return renderCs2IconSvg(hasHelm ? 'armor_helmet' : 'kevlar', {
+    cls: 'rp-arm-svg',
+    title: hasHelm ? '防弹衣 + 头盔' : '防弹衣',
+  });
 }
 
 function hudUtilSvg(kind, { isCt = false, active = false } = {}) {
   const cls = `rp-u-svg is-${kind} ${active ? 'is-active' : ''}`;
-  if (kind === 'he') {
-    return `<svg class="${cls}" viewBox="0 0 14 18" title="高爆手雷 (HE)"><path fill="currentColor" d="M5.5 1.5h3v1.8h-3zM8.5 2.2h2.2l1.2 2.4-1 .5-.9-1.7H8.5z"/><ellipse cx="7" cy="10.2" rx="4.7" ry="5.8" fill="currentColor"/><path d="M3.2 8.4h7.6M3.2 11.8h7.6" stroke="#11151b" stroke-width="1.1"/></svg>`;
-  }
-  if (kind === 'smoke') {
-    return `<svg class="${cls}" viewBox="0 0 12 18" title="烟雾弹 (Smoke)"><path fill="currentColor" d="M4.2 1.2h3.6v2H4.2zM7.8 2h1.6l.8 2.8-.9.3-.6-2H7.8z"/><rect x="2.6" y="3.6" width="6.8" height="12.6" rx="1.6" fill="currentColor"/><rect x="2.6" y="6.8" width="6.8" height="2" fill="#11151b" opacity="0.6"/></svg>`;
-  }
-  if (kind === 'flash') {
-    const rays = active
-      ? '<path stroke="currentColor" stroke-width="1.2" stroke-linecap="round" d="M1.2 4.5l1.6 1M12.8 4.5l-1.6 1M1 8.5h1.8M11.2 8.5H13M1.8 12.2l1.4-.9M12.2 12.2l-1.4-.9"/>'
-      : '';
-    return `<svg class="${cls}" viewBox="0 0 14 18" title="闪光弹 (Flash)">${rays}<path fill="currentColor" d="M5.2 1.4h3.6v1.8H5.2z"/><rect x="4.1" y="3.6" width="5.8" height="12.6" rx="1.4" fill="currentColor"/><rect x="4.1" y="6.4" width="5.8" height="1.5" fill="#11151b" opacity="0.65"/><rect x="4.1" y="11.6" width="5.8" height="1.5" fill="#11151b" opacity="0.65"/></svg>`;
-  }
-  if (kind === 'molo') {
-    if (isCt) {
-      // CT 燃烧弹 (Incendiary canister with flame emblem — matches b1t in reference image 2)
-      return `<svg class="${cls}" viewBox="0 0 13 18" title="燃烧弹 (Incendiary)"><path fill="currentColor" d="M4.6 1.2h3.8v1.9H4.6z"/><rect x="2.5" y="3.4" width="8" height="13" rx="1.5" fill="currentColor"/><path fill="#11151b" d="M6.5 6.2c.8 1.5 2 2.4 2 4a2 2 0 1 1-4 0c0-1 .5-2 1.2-2.7.1.7.5 1.1.9 1.2-.1-.9-.3-1.7-.1-2.5z"/></svg>`;
-    }
-    // T 燃烧瓶 (Molotov glass bottle + flame)
-    return `<svg class="${cls}" viewBox="0 0 13 18" title="燃烧瓶 (Molotov)"><path fill="currentColor" d="M6.6.8c1.1 1.2 1.4 2.2.7 3.1-.4.5-1 .6-1.4.2-.6-.6-.2-1.8.7-3.3zM5.2 4.3h2.6v2.6l2.1 2.5v6.4c0 .8-.6 1.4-1.4 1.4h-4c-.8 0-1.4-.6-1.4-1.4V9.4l2.1-2.5V4.3z"/></svg>`;
-  }
-  if (kind === 'decoy') {
-    return `<svg class="${cls}" viewBox="0 0 14 18" title="诱饵弹 (Decoy)"><rect x="4.9" y="3.2" width="4.2" height="13" rx="1.2" fill="currentColor"/><path fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" d="M3 6.2a4.5 4.5 0 0 0 0 5.6M11 6.2a4.5 4.5 0 0 1 0 5.6"/></svg>`;
-  }
-  if (kind === 'c4') {
-    return `<svg class="${cls} is-c4" viewBox="0 0 16 14" title="C4 炸弹"><rect x="1.5" y="2.2" width="13" height="9.6" rx="1.8" fill="currentColor"/><rect x="4.2" y="4.5" width="7.6" height="3.2" rx="0.6" fill="#11151b"/><circle cx="11.2" cy="9.7" r="1" fill="#ef4444"/></svg>`;
-  }
-  return '';
+  const map = {
+    he: ['hegrenade', '高爆手雷 (HE)'],
+    smoke: ['smokegrenade', '烟雾弹 (Smoke)'],
+    flash: ['flashbang', '闪光弹 (Flash)'],
+    molo: [isCt ? 'incgrenade' : 'molotov', isCt ? '燃烧弹 (Incendiary)' : '燃烧瓶 (Molotov)'],
+    decoy: ['decoy', '诱饵弹 (Decoy)'],
+    c4: ['c4', 'C4 炸弹'],
+  };
+  const pair = map[kind];
+  if (!pair) return '';
+  return renderCs2IconSvg(pair[0], { cls, title: pair[1], isCt });
 }
 
 /**
- * Crisp CS2 side-profile weapon silhouettes (drawn pointing LEFT for CT Image 2; T mirrors via CSS scaleX(-1) to point RIGHT matching Image 1)
+ * CS2 官方购买界面 / Panorama HUD 矢量枪械剪影（原生枪口朝右：左侧 T 指向中央战场，右侧 CT 经 CSS scaleX(-1) 朝左指向中央战场）
  */
-function hudWeaponSvg(wpnName) {
-  const w = String(wpnName || '');
-  // Snipers: AWP / SSG08 / G3SG1 / SCAR-20
-  if (w === 'AWP' || w === 'SSG08' || w === 'G3SG1' || w === 'SCAR-20') {
-    return '<svg class="rp-wpn-svg is-wide" viewBox="0 0 68 18" aria-hidden="true"><path fill="currentColor" d="M1 7.2h23v1.9H1zM24 5.8h17.5v1.3H24zM26 3.2h12.5v2H26zM23 7h22.5l4.2 1.2L65 6.8v7.6l-13.8-1.5-5.2-1.8h-4.5l-1 4.6h-3.6l.6-4.6h-5.8l-.8 3.6h-3.2l.4-3.6H23zM9 9.1l-3 4.8h2l2.6-4.8z"/></svg>';
-  }
-  // AK-47 / Galil
-  if (w === 'AK-47' || w === 'Galil') {
-    return '<svg class="rp-wpn-svg is-wide" viewBox="0 0 60 18" aria-hidden="true"><path fill="currentColor" d="M2 7.2h15v1.8H2zM14 5.2h3.5v2.2H14zM17 6.6h21.5l4 1.2 15.5-1.2v6.8l-14.2-1.6-4.6-1.4h-3.8l-2 5.4h-3.6l1.3-5.4h-4.2l-2.4 6.2h-4.2l2.2-6.2H17z"/></svg>';
-  }
-  // M4A1-S (long suppressed carbine)
-  if (w === 'M4A1-S') {
-    return '<svg class="rp-wpn-svg is-wide" viewBox="0 0 64 18" aria-hidden="true"><path fill="currentColor" d="M1 7.4h14.5v2.2H1zM15.5 7.8h8v1.4h-8zM22 5.4h2.4v2.6H22zM23.5 6.8h19.5v4.2h-4.2l-1 4.8h-3.3l.6-4.8h-4.5l-.9 5h-3.4l.7-5h-3.5zM31 4.2h9.5v2.2H31zM43 7.3h11.5v-1h7.5v6.4h-6.5l-1.5-2.2H43z"/></svg>';
-  }
-  // M4A4 / FAMAS / AUG / SG553
-  if (w === 'M4A4' || w === 'FAMAS' || w === 'AUG' || w === 'SG553') {
-    return '<svg class="rp-wpn-svg is-wide" viewBox="0 0 58 18" aria-hidden="true"><path fill="currentColor" d="M3 7.6h13.5v1.6H3zM15.5 5.2h2.2v2.6h-2.2zM16.5 6.6h22v4.3h-4.3l-1 4.9h-3.3l.6-4.9h-4.6l-.9 5h-3.5l.7-5h-5.7zM25.5 4.2h10v2h-10zM38.5 7.2h10v-1h7.5v6.6h-6.8l-1.5-2.2h-9.2z"/></svg>';
-  }
-  // Shotguns / LMGs
-  if (w === 'XM1014' || w === 'MAG-7' || w === 'Nova' || w === 'Sawed-Off' || w === 'Negev' || w === 'M249') {
-    return '<svg class="rp-wpn-svg is-wide" viewBox="0 0 58 18" aria-hidden="true"><path fill="currentColor" d="M2 6.8h24v2H2zM11 8.8h14v2H11zM25 6.4h17.5l4 1.6 9.5-1.2v6.6l-10.5-1.4-4-1.4h-5.5l-1.6 4.8h-3.6l1.2-4.8H25z"/></svg>';
-  }
-  // SMGs (MP9 / MAC-10 / MP7 / MP5-SD / UMP-45 / P90 / Bizon)
-  if (w === 'MP9' || w === 'MAC-10' || w === 'MP7' || w === 'MP5-SD' || w === 'UMP-45' || w === 'P90' || w === 'Bizon') {
-    return '<svg class="rp-wpn-svg is-med" viewBox="0 0 42 18" aria-hidden="true"><path fill="currentColor" d="M3 6.2h9v2H3zM11 4.8h18.5v5.2h-4.5l-1.2 6h-3.5l1-6h-3.6l-1.4 5.2h-3.4l1.1-5.2H11zM29.5 6h9.5v4.6h-3V7.6h-6.5z"/></svg>';
-  }
-  // Silenced Pistol (USP-S)
-  if (w === 'USP-S') {
-    return '<svg class="rp-wpn-svg is-sm" viewBox="0 0 36 18" aria-hidden="true"><path fill="currentColor" d="M2 5.4h11v2.6H2zM13 4.8h16.5v4.4h-4.2l1.8 6.8h-4.5l-2-6.8H13z"/></svg>';
-  }
-  // Heavy Pistol (Deagle / R8)
-  if (w === 'Deagle' || w === 'R8') {
-    return '<svg class="rp-wpn-svg is-sm" viewBox="0 0 34 18" aria-hidden="true"><path fill="currentColor" d="M4 4.2h23v5H22l2.2 7h-5.4l-2.3-7H9.5V6.6H4z"/></svg>';
-  }
-  // Standard Pistols (Glock / P250 / P2000 / Tec-9 / 5-7 / CZ75 / Dualies)
-  if (w === 'Glock' || w === 'P250' || w === 'P2000' || w === 'Tec-9' || w === '5-7' || w === 'CZ75' || w === 'Dualies') {
-    return '<svg class="rp-wpn-svg is-sm" viewBox="0 0 30 18" aria-hidden="true"><path fill="currentColor" d="M5 4.8h19.5v4.6h-4.5l1.9 6.6h-4.8l-2-6.6H5z"/></svg>';
-  }
-  // Knife / Zeus / fallback
-  if (w === 'Knife' || w === 'Zeus') {
-    return '<svg class="rp-wpn-svg is-sm" viewBox="0 0 34 18" aria-hidden="true"><path fill="currentColor" d="M3 10.6c5.5-4.4 12.2-6 18.8-5.4l1 2.8-4.2 1.2L30 8.5l1 2.6-10.6 1.6-2-1.8c-4.8 1-10.2.8-15.4-.3z"/></svg>';
-  }
-  return '';
+function hudWeaponSvg(wpnName, isCt = false) {
+  if (!wpnName) return '';
+  return renderCs2IconSvg(wpnName, { cls: 'rp-wpn-svg', title: wpnName, isCt });
 }
 
 function wpnToUtilKind(wpnName) {
@@ -1032,22 +979,45 @@ function drawReplayCanvas(canvas, radarImg, replay, round, t, opts) {
       ctx.stroke();
     }
 
-    // Optional compact Name / Weapon micro-label
+    // Optional compact Name + Official CS2 Weapon Silhouette micro-label on 2D radar
     if (opts.showLabels) {
       const pName = replay.players[pi]?.name || '';
       const wName = replay.weapons[p.dispW] || '';
-      const lbl = wName ? `${pName} · ${wName}` : pName;
       ctx.font = `700 ${Math.round(9.4 * uiScale)}px "Microsoft YaHei", system-ui, sans-serif`;
-      const tw = ctx.measureText(lbl).width;
-      const ly = py + dotR + 9.5 * uiScale;
-      ctx.fillStyle = 'rgba(10, 14, 22, 0.80)';
-      ctx.beginPath();
-      ctx.roundRect(px - tw / 2 - 4, ly - 6.2 * uiScale, tw + 8, 12.4 * uiScale, 2);
-      ctx.fill();
-      ctx.fillStyle = isCt ? '#bae6fd' : '#fef08a';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(lbl, px, ly);
+      const iconH = 10.2 * uiScale;
+      const iconW = wName ? measureCs2IconWidth(wName, iconH, isCt) : 0;
+      const ly = py + dotR + 9.8 * uiScale;
+      const pillH = 13.6 * uiScale;
+
+      if (iconW > 0) {
+        const nameW = ctx.measureText(pName).width;
+        const gap = 4 * uiScale;
+        const padX = 4.5 * uiScale;
+        const totW = nameW + gap + iconW + padX * 2;
+        const x0 = px - totW / 2;
+        ctx.fillStyle = 'rgba(10, 14, 22, 0.84)';
+        ctx.beginPath();
+        ctx.roundRect(x0, ly - pillH / 2, totW, pillH, 2.5);
+        ctx.fill();
+        ctx.fillStyle = isCt ? '#bae6fd' : '#fef08a';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(pName, x0 + padX, ly + 0.3);
+        const isSniper = wName === 'AWP' || wName === 'SSG08' || wName === 'SCAR-20' || wName === 'G3SG1';
+        const wCol = isSniper ? '#fde047' : '#f8fafc';
+        drawCs2IconCanvas(ctx, wName, x0 + padX + nameW + gap, ly - iconH / 2, iconH, wCol, { isCt });
+      } else {
+        const lbl = wName ? `${pName} · ${wName}` : pName;
+        const tw = ctx.measureText(lbl).width;
+        ctx.fillStyle = 'rgba(10, 14, 22, 0.82)';
+        ctx.beginPath();
+        ctx.roundRect(px - tw / 2 - 4, ly - pillH / 2, tw + 8, pillH, 2.5);
+        ctx.fill();
+        ctx.fillStyle = isCt ? '#bae6fd' : '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, px, ly + 0.3);
+      }
     }
     ctx.restore();
   }
@@ -1464,7 +1434,7 @@ export async function mountMatchReplayPlayer(
       if (curSimT - k[0] <= 6.5) recentKills.push(k);
     }
 
-    // Live Killfeed (top-right inside radar)
+    // Live Killfeed (top-right inside radar — official CS2 weapon silhouettes)
     if (recentKills.length) {
       kfEl.innerHTML = recentKills.slice(-4).map(k => {
         const [, , , , , , , ki, vi, wIdx, kfl] = k;
@@ -1472,9 +1442,11 @@ export async function mountMatchReplayPlayer(
         const vn = replay.players[vi]?.name || '?';
         const kSlot = ki >= 0 ? prep.slotLabelByPi[ki] : '';
         const vSlot = prep.slotLabelByPi[vi] || '';
-        const kSideCls = ki >= 0 && prep.sideByPi[ki] === 1 ? 'txt-ct' : 'txt-t';
+        const kIsCt = ki >= 0 && prep.sideByPi[ki] === 1;
+        const kSideCls = kIsCt ? 'txt-ct' : 'txt-t';
         const vSideCls = prep.sideByPi[vi] === 1 ? 'txt-ct' : 'txt-t';
         const wNm = replay.weapons[wIdx] || '击杀';
+        const wSvg = renderCs2IconSvg(wNm, { cls: 'rp-kf-wpn-svg', title: wNm, isCt: kIsCt });
         const extras = [];
         if (kfl & 1) extras.push('HS');
         if (kfl & 4) extras.push('烟');
@@ -1483,7 +1455,7 @@ export async function mountMatchReplayPlayer(
         return `
           <div class="rp-kf-item">
             <span class="${kSideCls}">${kSlot ? `<b>${kSlot}</b> ` : ''}${esc(kn)}</span>
-            <span class="rp-kf-wpn">${esc(wNm)}${extras.length ? `<em>${extras.join('·')}</em>` : ''}</span>
+            <span class="rp-kf-wpn" title="${esc(wNm)}">${wSvg || esc(wNm)}${extras.length ? `<em>${extras.join('·')}</em>` : ''}</span>
             <span class="${vSideCls}"><b>${vSlot}</b> ${esc(vn)}</span>
           </div>
         `;
@@ -1572,7 +1544,7 @@ export async function mountMatchReplayPlayer(
           </span>
         ` : `<span class="rp-esl-hp is-dead-lbl mono">${SVG_SKULL} DEAD</span>`;
 
-        const wpnSvg = alive ? hudWeaponSvg(wpnName) : '';
+        const wpnSvg = alive ? hudWeaponSvg(wpnName, isCt) : '';
         const wpnCluster = alive && wpnName ? `
           <span class="rp-esl-wpn ${isWpnActive ? 'is-active' : 'is-holstered'}" title="${esc(wpnName)}${isWpnActive ? '（当前手持）' : ''}">
             ${wpnSvg || `<span class="rp-wpn-txt mono">${esc(wpnName)}</span>`}
@@ -1812,7 +1784,7 @@ export async function mountMatchDetailReplaySection(container, db, matchId) {
               </div>
             ` : `<span class="card-h-sub">${esc(cur.map_name)} (${esc(cur.map_name_zh)}) · ${cur.rounds_count}R · ${cur.nades_count} 颗道具${cur.pauses_count ? ` · ${cur.pauses_count} 次暂停` : ''}</span>`}
           </div>
-          <a href="#/replays/${encodeURIComponent(cur.replay_id)}" class="btn primary sm">打开大屏 2D 回放台 →</a>
+          <a href="#/replays/${encodeURIComponent(cur.replay_id)}" class="btn primary sm" style="white-space:nowrap;flex-shrink:0">打开大屏 2D 回放台 →</a>
         </div>
         <div class="card-b" id="mdRpPlayerMount"></div>
       </div>
