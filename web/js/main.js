@@ -11,14 +11,14 @@ import { renderOverview } from './views/overview.js?v=ch1';
 import { renderNews, renderNewsArticle } from './views/news.js?v=ch1';
 import { renderMatches } from './views/matches.js';
 import { renderResults } from './views/results.js';
-import { renderMatchDetail } from './views/matchDetail.js?v=wpn1';
+import { renderMatchDetail } from './views/matchDetail.js?v=kf1';
 import { renderUpcomingMatch } from './views/upcomingMatch.js';
 import { renderDemosPage } from './views/demos.js';
 import { renderEvents } from './views/events.js?v=ch1';
 import { renderPlayersHub } from './views/players.js';
 import { renderTeamDetail } from './views/teams.js';
-import { renderStatsHub } from './views/stats.js?v=wpn1';
-import { mountTournamentReplayHub } from './components/matchReplay2d.js?v=wpn1';
+import { renderStatsHub } from './views/stats.js?v=kf1';
+import { mountTournamentReplayHub } from './components/matchReplay2d.js?v=kf1';
 import { renderPlayerDetail } from './views/playerProfile.js?v=hm6';
 import { renderDraftHub } from './views/draft.js?v=36';
 

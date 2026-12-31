@@ -12,7 +12,27 @@ import { esc } from '../store.js';
 import { teamMonogram } from './badges.js';
 import {
   renderCs2IconSvg, measureCs2IconWidth, drawCs2IconCanvas,
-} from './cs2WeaponIcons.js?v=wpn2';
+} from './cs2WeaponIcons.js?v=kf1';
+
+const MAP_RADAR_SCALE = {
+  de_mirage: 5.0,
+  de_dust2: 4.4,
+  de_ancient: 5.0,
+  de_inferno: 4.9,
+  de_anubis: 5.22,
+  de_nuke: 7.0,
+  de_cache: 5.5,
+};
+const HE_SMOKE_CLEAR_DUR = 3.6;
+let _smokeScratch = null;
+
+// Official CS2 In-Game Deathnotice (Killfeed) SVG Icons
+const KF_ICO_BLIND = renderCs2IconSvg('kf_blind', { cls: 'rp-kf-mod-svg is-blind', title: '被闪白盲杀' });
+const KF_ICO_SMOKE = renderCs2IconSvg('kf_smoke', { cls: 'rp-kf-mod-svg is-smoke', title: '混烟击杀' });
+const KF_ICO_PEN = renderCs2IconSvg('kf_penetrate', { cls: 'rp-kf-mod-svg is-pen', title: '穿墙击杀' });
+const KF_ICO_HS = renderCs2IconSvg('kf_headshot', { cls: 'rp-kf-mod-svg is-hs', title: '爆头击杀' });
+const KF_ICO_NOSCOPE = renderCs2IconSvg('kf_noscope', { cls: 'rp-kf-mod-svg is-noscope', title: '盲狙击杀' });
+const KF_ICO_VBLIND = renderCs2IconSvg('kf_flash_assist', { cls: 'rp-kf-mod-svg is-vblind', title: '目标被闪白' });
 
 let _replayIndexPromise = null;
 const _replayCache = new Map();
@@ -179,7 +199,7 @@ function ensureReplayCareerTotals(replay) {
  *  - Left T side: 1, 2, 3, 4, 5
  *  - Right CT side: 6, 7, 8, 9, 0
  */
-function ensureRoundPrepared(round, playersCount, weapons) {
+function ensureRoundPrepared(round, playersCount, weapons, mapCode = '', dt = 0.3125) {
   if (round._prep) return round._prep;
   const nF = round.frames.length;
 
@@ -228,6 +248,55 @@ function ensureRoundPrepared(round, playersCount, weapons) {
     gearSnap[fi] = cur.slice();
   }
 
+  // Precompute HE-breaks-Smoke (CS2 手雷炸烟) interactions per smoke nade
+  const scale = MAP_RADAR_SCALE[mapCode] || 5.0;
+  const breakDistUv = 255 / (scale * 1.024);
+  const nades = round.nades || [];
+  const heList = [];
+  for (let ni = 0; ni < nades.length; ni++) {
+    if (nades[ni].tp === 'he') heList.push(nades[ni]);
+  }
+  const smokeBreaksByNi = new Map();
+  const heSmokeEvents = [];
+  const seenHeT = new Set();
+  for (let ni = 0; ni < nades.length; ni++) {
+    const sm = nades[ni];
+    if (sm.tp !== 'smoke' || !sm.end) continue;
+    const brs = [];
+    for (let hi = 0; hi < heList.length; hi++) {
+      const he = heList[hi];
+      if (!he.end || he.end[2] !== sm.end[2]) continue;
+      if (he.t1 < sm.t1 - 0.15 || he.t1 > sm.t2 - 0.35) continue;
+      const dUv = Math.hypot(he.end[0] - sm.end[0], he.end[1] - sm.end[1]);
+      if (dUv <= breakDistUv) {
+        brs.push({ t: he.t1, u: he.end[0], v: he.end[1], isCt: he.sd === 1 });
+        const tKey = `${he.t1.toFixed(1)}_${he.end[0]}_${he.end[1]}`;
+        if (!seenHeT.has(tKey)) {
+          seenHeT.add(tKey);
+          heSmokeEvents.push({ t: he.t1, isCt: he.sd === 1 });
+        }
+      }
+    }
+    if (brs.length) {
+      brs.sort((a, b) => a.t - b.t);
+      smokeBreaksByNi.set(ni, brs);
+    }
+  }
+  heSmokeEvents.sort((a, b) => a.t - b.t);
+
+  // Precompute whether each kill's victim was flashed (被闪白) right at/before death tick
+  const stepDt = dt || 0.3125;
+  const killVictimBlind = (round.kills || []).map(k => {
+    const vi = k[8];
+    if (vi < 0 || vi >= playersCount || !nF) return false;
+    const fi = Math.max(0, Math.min(nF - 1, Math.floor(k[0] / stepDt)));
+    for (let f = Math.max(0, fi - 2); f <= fi; f++) {
+      const g = gearSnap[f]?.[vi];
+      if (g && (g[2] & 4)) return true;
+    }
+    return false;
+  });
+
   const prep = {
     ctIndices,
     tIndices,
@@ -236,6 +305,9 @@ function ensureRoundPrepared(round, playersCount, weapons) {
     startByPi,
     gearSnap,
     weapons,
+    smokeBreaksByNi,
+    heSmokeEvents,
+    killVictimBlind,
   };
   round._prep = prep;
   return prep;
@@ -465,8 +537,8 @@ function drawReplayCanvas(canvas, radarImg, replay, round, t, opts) {
   ctx.fillRect(0, 0, cssSize, cssSize);
 
   const toXY = (u, v) => [(u / 1000) * cssSize, (v / 1000) * cssSize];
-  const prep = ensureRoundPrepared(round, replay.players.length, replay.weapons);
   const dt = replay.dt || 0.3125;
+  const prep = ensureRoundPrepared(round, replay.players.length, replay.weapons, replay.map, dt);
   const simT = Math.max(0, t);
   const nF = round.frames.length;
   const fExact = Math.min(nF - 1, Math.max(0, simT / dt));
@@ -564,41 +636,168 @@ function drawReplayCanvas(canvas, radarImg, replay, round, t, opts) {
         const fadeOut = Math.min(1, remain / 2.2);
         const alpha = grow * fadeOut;
         const baseR = (10 + 18.5 * grow) * worldScale;
-        ctx.save();
-        const grad = ctx.createRadialGradient(ex, ey, baseR * 0.12, ex, ey, baseR);
-        if (isCt) {
-          grad.addColorStop(0, `rgba(186, 224, 250, ${0.80 * alpha})`);
-          grad.addColorStop(0.68, `rgba(96, 176, 232, ${0.58 * alpha})`);
-          grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
-        } else {
-          grad.addColorStop(0, `rgba(250, 232, 184, ${0.80 * alpha})`);
-          grad.addColorStop(0.68, `rgba(232, 186, 92, ${0.56 * alpha})`);
-          grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+
+        // Check active CS2 HE-breaks-Smoke (手雷炸烟) windows on this smoke cloud
+        const smBreaks = prep.smokeBreaksByNi?.get(ni) || [];
+        const activeBreaks = [];
+        for (let bi = 0; bi < smBreaks.length; bi++) {
+          const br = smBreaks[bi];
+          const bAge = simT - br.t;
+          if (bAge >= 0 && bAge <= HE_SMOKE_CLEAR_DUR) {
+            let cf;
+            if (bAge <= 0.22) cf = Math.pow(bAge / 0.22, 0.55);
+            else if (bAge <= 2.30) cf = 1.0;
+            else cf = Math.max(0, 1 - Math.pow((bAge - 2.30) / (HE_SMOKE_CLEAR_DUR - 2.30), 1.35));
+            activeBreaks.push({ br, age: bAge, cf });
+          }
         }
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(ex, ey, baseR, 0, Math.PI * 2);
-        ctx.fill();
 
-        ctx.strokeStyle = isCt
-          ? `rgba(56, 189, 248, ${0.78 * alpha})`
-          : `rgba(250, 204, 21, ${0.78 * alpha})`;
-        ctx.lineWidth = 1.8 * uiScale;
-        ctx.stroke();
+        const drawSmokeBody = (tctx, cx, cy) => {
+          tctx.save();
+          const grad = tctx.createRadialGradient(cx, cy, baseR * 0.12, cx, cy, baseR);
+          if (isCt) {
+            grad.addColorStop(0, `rgba(186, 224, 250, ${0.80 * alpha})`);
+            grad.addColorStop(0.68, `rgba(96, 176, 232, ${0.58 * alpha})`);
+            grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+          } else {
+            grad.addColorStop(0, `rgba(250, 232, 184, ${0.80 * alpha})`);
+            grad.addColorStop(0.68, `rgba(232, 186, 92, ${0.56 * alpha})`);
+            grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+          }
+          tctx.fillStyle = grad;
+          tctx.beginPath();
+          tctx.arc(cx, cy, baseR, 0, Math.PI * 2);
+          tctx.fill();
 
-        // Subtle inner dashed swirl
-        ctx.beginPath();
-        ctx.arc(ex, ey, baseR * 0.62, 0, Math.PI * 2);
-        ctx.strokeStyle = isCt
-          ? `rgba(224, 242, 254, ${0.32 * alpha})`
-          : `rgba(254, 249, 195, ${0.32 * alpha})`;
-        ctx.lineWidth = 1.1 * uiScale;
-        ctx.setLineDash([4 * uiScale, 4 * uiScale]);
-        ctx.stroke();
-        ctx.restore();
+          tctx.strokeStyle = isCt
+            ? `rgba(56, 189, 248, ${0.78 * alpha})`
+            : `rgba(250, 204, 21, ${0.78 * alpha})`;
+          tctx.lineWidth = 1.8 * uiScale;
+          tctx.stroke();
 
-        // Distinct smoke canister icon at center
-        drawNadeShape(ctx, ex, ey, 'smoke', isCt, 0.85 * uiScale, 0.85 * alpha);
+          // Subtle inner dashed swirl
+          tctx.beginPath();
+          tctx.arc(cx, cy, baseR * 0.62, 0, Math.PI * 2);
+          tctx.strokeStyle = isCt
+            ? `rgba(224, 242, 254, ${0.32 * alpha})`
+            : `rgba(254, 249, 195, ${0.32 * alpha})`;
+          tctx.lineWidth = 1.1 * uiScale;
+          tctx.setLineDash([4 * uiScale, 4 * uiScale]);
+          tctx.stroke();
+          tctx.restore();
+
+          drawNadeShape(tctx, cx, cy, 'smoke', isCt, 0.85 * uiScale, 0.85 * alpha);
+        };
+
+        if (!activeBreaks.length) {
+          drawSmokeBody(ctx, ex, ey);
+        } else {
+          // Punch a real transparent blast hole through the smoke cloud on a tiny local scratch canvas
+          const pad = Math.ceil(baseR + 14 * uiScale);
+          const dimCss = pad * 2;
+          const dimPx = Math.ceil(dimCss * dpr);
+          if (!_smokeScratch) _smokeScratch = document.createElement('canvas');
+          if (_smokeScratch.width < dimPx || _smokeScratch.height < dimPx) {
+            _smokeScratch.width = Math.max(dimPx, _smokeScratch.width);
+            _smokeScratch.height = Math.max(dimPx, _smokeScratch.height);
+          }
+          const sctx = _smokeScratch.getContext('2d');
+          sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          sctx.clearRect(0, 0, dimCss, dimCss);
+          sctx.globalCompositeOperation = 'source-over';
+          drawSmokeBody(sctx, pad, pad);
+
+          // Carve out clear sightline aperture at each active HE blast point
+          sctx.globalCompositeOperation = 'destination-out';
+          for (let ai = 0; ai < activeBreaks.length; ai++) {
+            const { br, cf } = activeBreaks[ai];
+            if (cf <= 0.02) continue;
+            const [hx, hy] = toXY(br.u, br.v);
+            const lx = pad + (hx - ex);
+            const ly = pad + (hy - ey);
+            const holeR = baseR * 1.16 * cf;
+            const hGrad = sctx.createRadialGradient(lx, ly, holeR * 0.25, lx, ly, holeR);
+            hGrad.addColorStop(0, 'rgba(0, 0, 0, 0.96)');
+            hGrad.addColorStop(0.72, 'rgba(0, 0, 0, 0.88)');
+            hGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+            sctx.fillStyle = hGrad;
+            sctx.beginPath();
+            sctx.arc(lx, ly, holeR, 0, Math.PI * 2);
+            sctx.fill();
+          }
+          sctx.globalCompositeOperation = 'source-over';
+
+          // Composite punched-out smoke back onto main radar (map & players shine through the gap!)
+          ctx.drawImage(_smokeScratch, 0, 0, dimPx, dimPx, ex - pad, ey - pad, dimCss, dimCss);
+
+          // Draw CS2 HE-breaks-Smoke visual cue: blast shockwave + cleared aperture ring + countdown tag
+          const latest = activeBreaks[activeBreaks.length - 1];
+          const [lhx, lhy] = toXY(latest.br.u, latest.br.v);
+          const lcf = latest.cf;
+          const lage = latest.age;
+
+          ctx.save();
+          // Initial explosive clearing wave (0 .. 0.75s)
+          if (lage <= 0.75) {
+            const wp = lage / 0.75;
+            const wAlpha = Math.max(0, 1 - wp);
+            const wR = (baseR * 0.35 + baseR * 1.05 * Math.pow(wp, 0.55));
+            ctx.strokeStyle = `rgba(251, 146, 60, ${0.95 * wAlpha})`;
+            ctx.lineWidth = (2.8 - wp * 1.6) * uiScale;
+            ctx.beginPath();
+            ctx.arc(lhx, lhy, wR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // Blown-smoke radial scatter wisps
+            ctx.strokeStyle = `rgba(255, 255, 255, ${0.78 * wAlpha})`;
+            ctx.lineWidth = 1.4 * uiScale;
+            for (let s = 0; s < 8; s++) {
+              const ang = (s * Math.PI) / 4 + wp * 0.25;
+              const r0 = wR * 0.68;
+              const r1 = wR * 1.12;
+              ctx.beginPath();
+              ctx.moveTo(lhx + Math.cos(ang) * r0, lhy + Math.sin(ang) * r0);
+              ctx.lineTo(lhx + Math.cos(ang) * r1, lhy + Math.sin(ang) * r1);
+              ctx.stroke();
+            }
+          }
+
+          // Dashed cleared-window aperture boundary while smoke is blown open
+          if (lcf > 0.14) {
+            const ringR = Math.min(baseR * 1.02, baseR * 0.92 * lcf);
+            const cxRing = ex + (lhx - ex) * 0.45;
+            const cyRing = ey + (lhy - ey) * 0.45;
+            ctx.setLineDash([4.5 * uiScale, 3.5 * uiScale]);
+            ctx.strokeStyle = `rgba(251, 146, 60, ${0.92 * lcf * alpha})`;
+            ctx.lineWidth = 1.8 * uiScale;
+            ctx.beginPath();
+            ctx.arc(cxRing, cyRing, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Micro badge: 炸烟 + remaining clear seconds
+            const remClr = Math.max(0, HE_SMOKE_CLEAR_DUR - lage).toFixed(1);
+            const tagTxt = `炸烟 ${remClr}s`;
+            ctx.font = `800 ${Math.round(8.8 * uiScale)}px "Microsoft YaHei", system-ui, sans-serif`;
+            const tw = ctx.measureText(tagTxt).width;
+            const bx = ex - tw / 2 - 4.5 * uiScale;
+            const by = ey - baseR - 14 * uiScale;
+            const bh = 13 * uiScale;
+            ctx.globalAlpha = Math.min(1, lcf * 1.15) * alpha;
+            ctx.fillStyle = 'rgba(15, 20, 28, 0.90)';
+            ctx.strokeStyle = 'rgba(251, 146, 60, 0.92)';
+            ctx.lineWidth = 1.1 * uiScale;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw + 9 * uiScale, bh, 2.5);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#fed7aa';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tagTxt, ex, by + bh / 2 + 0.3);
+          }
+          ctx.restore();
+        }
       } else if (nd.tp === 'molo') {
         const fadeIn = Math.min(1, elapsed / 0.35);
         const fadeOut = Math.min(1, remain / 0.8);
@@ -818,28 +1017,30 @@ function drawReplayCanvas(canvas, radarImg, replay, round, t, opts) {
   // 4. Permanent Side-Colored Death Crosses (T = 黄色, CT = 蓝色) + Kill Combat Lines
   const kills = round.kills || [];
   for (const k of kills) {
-    const [kt, ku, kv, klv, vu, vv, vlv, ki, vi] = k;
+    const [kt, ku, kv, klv, vu, vv, vlv, ki, vi, , kfl] = k;
     if (kt > simT) break;
     const [vx, vy] = toXY(vu, vv);
     const [kx, ky] = toXY(ku, kv);
     const age = simT - kt;
 
-    // Combat duel line
+    // Combat duel line (through-smoke kills render with a smoky dashed overlay!)
     if ((age <= 1.8 || opts.persistKillLines) && klv === vlv && ki >= 0 && ki !== vi) {
       const alpha = age <= 1.8 ? Math.max(0.28, 1 - age / 1.8) : 0.34;
       const kSide = prep.sideByPi[ki];
+      const isSmokeKill = (kfl & 4) !== 0;
       const lineCol = kSide === 1
         ? `rgba(56, 189, 248, ${alpha})`
         : `rgba(250, 204, 21, ${alpha})`;
       ctx.save();
+      if (isSmokeKill) ctx.setLineDash([5 * uiScale, 3.5 * uiScale]);
       ctx.strokeStyle = lineCol;
       ctx.lineWidth = (age <= 0.45 ? 3.0 : 1.9) * uiScale;
       ctx.beginPath();
       ctx.moveTo(kx, ky);
       ctx.lineTo(vx, vy);
       ctx.stroke();
-      if (age <= 0.35) {
-        ctx.strokeStyle = `rgba(255, 255, 255, ${1 - age / 0.35})`;
+      if (age <= 0.35 || isSmokeKill) {
+        ctx.strokeStyle = `rgba(255, 255, 255, ${isSmokeKill ? alpha * 0.85 : (1 - age / 0.35)})`;
         ctx.lineWidth = 1.2 * uiScale;
         ctx.stroke();
       }
@@ -1214,6 +1415,12 @@ export async function mountMatchReplayPlayer(
         <span class="txt-muted">（道具外形与特效：<b style="color:#facc15">黄=T</b> / <b style="color:#38bdf8">蓝=CT</b>）</span>
         <span><b style="color:#facc15">●</b> C4</span>
         <span><b style="color:#fbbf24">⏸</b> 暂停</span>
+        <span class="rp-leg-sep">|</span>
+        <span class="rp-leg-kf">${KF_ICO_SMOKE} 混烟</span>
+        <span class="rp-leg-kf">${KF_ICO_BLIND} 盲杀</span>
+        <span class="rp-leg-kf">${KF_ICO_VBLIND} 被闪白</span>
+        <span class="rp-leg-kf">${KF_ICO_HS} 爆头</span>
+        <span class="rp-leg-hesmoke">◎ 炸烟</span>
       </div>
     </div>
   `;
@@ -1269,6 +1476,7 @@ export async function mountMatchReplayPlayer(
     sliderEl.value = String(state.t);
     timeTotEl.textContent = fmtClock(r.dur || maxT);
 
+    const prep = ensureRoundPrepared(r, replay.players.length, replay.weapons, replay.map, replay.dt);
     const span = maxT + pDur;
     const toPct = v => Math.max(0, Math.min(100, ((v + pDur) / Math.max(0.1, span)) * 100)).toFixed(2);
     const marks = [];
@@ -1277,6 +1485,9 @@ export async function mountMatchReplayPlayer(
     }
     if (r.plant_t != null) {
       marks.push(`<span class="rp-mk is-plant" style="left:${toPct(r.plant_t)}%" title="下包 ${fmtClock(r.plant_t)}"></span>`);
+    }
+    for (const hs of (prep.heSmokeEvents || [])) {
+      marks.push(`<span class="rp-mk is-hesmoke" style="left:${toPct(hs.t)}%" title="手雷炸烟 ${fmtClock(hs.t)}"></span>`);
     }
     for (const k of (r.kills || [])) {
       marks.push(`<span class="rp-mk is-kill" style="left:${toPct(k[0])}%" title="击杀 ${fmtClock(k[0])}"></span>`);
@@ -1287,7 +1498,7 @@ export async function mountMatchReplayPlayer(
   };
 
   const updateHudAndRosters = (r, pPos) => {
-    const prep = ensureRoundPrepared(r, replay.players.length, replay.weapons);
+    const prep = ensureRoundPrepared(r, replay.players.length, replay.weapons, replay.map, replay.dt);
     const ctTeam = r.ct_team === 0 ? replay.team_a : replay.team_b;
     const tTeam = r.ct_team === 0 ? replay.team_b : replay.team_a;
     const isRoundEnded = state.t >= r.dur;
@@ -1425,18 +1636,21 @@ export async function mountMatchReplayPlayer(
     const curD = career.baseD[state.roundIdx].slice();
     const recentKills = [];
     const curSimT = Math.max(0, state.t);
-    for (const k of (r.kills || [])) {
+    const rKills = r.kills || [];
+    for (let kIdx = 0; kIdx < rKills.length; kIdx++) {
+      const k = rKills[kIdx];
       if (k[0] > curSimT) break;
       const ki = k[7];
       const vi = k[8];
       if (ki >= 0 && ki < curK.length && ki !== vi) curK[ki]++;
       if (vi >= 0 && vi < curD.length) curD[vi]++;
-      if (curSimT - k[0] <= 6.5) recentKills.push(k);
+      if (curSimT - k[0] <= 6.5) recentKills.push({ k, kIdx });
     }
 
-    // Live Killfeed (top-right inside radar — official CS2 weapon silhouettes)
+    // Official CS2 In-Game Deathnotice Killfeed (top-right inside radar)
+    // Layout: [BlindEye (if attacker blind)] Killer [Weapon] [NoScope][ThruSmoke][Wallbang][Headshot] Victim [FlashAssist (if victim flashed)]
     if (recentKills.length) {
-      kfEl.innerHTML = recentKills.slice(-4).map(k => {
+      kfEl.innerHTML = recentKills.slice(-4).map(({ k, kIdx }) => {
         const [, , , , , , , ki, vi, wIdx, kfl] = k;
         const kn = ki >= 0 ? replay.players[ki]?.name : '环境';
         const vn = replay.players[vi]?.name || '?';
@@ -1447,16 +1661,28 @@ export async function mountMatchReplayPlayer(
         const vSideCls = prep.sideByPi[vi] === 1 ? 'txt-ct' : 'txt-t';
         const wNm = replay.weapons[wIdx] || '击杀';
         const wSvg = renderCs2IconSvg(wNm, { cls: 'rp-kf-wpn-svg', title: wNm, isCt: kIsCt });
-        const extras = [];
-        if (kfl & 1) extras.push('HS');
-        if (kfl & 4) extras.push('烟');
-        if (kfl & 2) extras.push('穿');
-        if (kfl & 8) extras.push('盲');
+        const isHs = (kfl & 1) !== 0;
+        const isPen = (kfl & 2) !== 0;
+        const isSmoke = (kfl & 4) !== 0;
+        const isAttackerBlind = (kfl & 8) !== 0;
+        const isNoScope = (kfl & 16) !== 0;
+        const isVictimBlind = Boolean(prep.killVictimBlind?.[kIdx]);
+        const mods = [];
+        if (isNoScope) mods.push(`<span class="rp-kf-mod" title="盲狙击杀 (No-Scope)">${KF_ICO_NOSCOPE}</span>`);
+        if (isSmoke) mods.push(`<span class="rp-kf-mod" title="混烟击杀 (Through Smoke)">${KF_ICO_SMOKE}</span>`);
+        if (isPen) mods.push(`<span class="rp-kf-mod" title="穿墙击杀 (Wallbang)">${KF_ICO_PEN}</span>`);
+        if (isHs) mods.push(`<span class="rp-kf-mod" title="爆头击杀 (Headshot)">${KF_ICO_HS}</span>`);
+        const specCls = (isSmoke || isAttackerBlind || isVictimBlind) ? 'is-special' : '';
         return `
-          <div class="rp-kf-item">
-            <span class="${kSideCls}">${kSlot ? `<b>${kSlot}</b> ` : ''}${esc(kn)}</span>
-            <span class="rp-kf-wpn" title="${esc(wNm)}">${wSvg || esc(wNm)}${extras.length ? `<em>${extras.join('·')}</em>` : ''}</span>
-            <span class="${vSideCls}"><b>${vSlot}</b> ${esc(vn)}</span>
+          <div class="rp-kf-item ${specCls}">
+            ${isAttackerBlind ? `<span class="rp-kf-mod is-left" title="击杀者被闪白盲杀 (Attacker Blind)">${KF_ICO_BLIND}</span>` : ''}
+            <span class="rp-kf-name ${kSideCls}">${kSlot ? `<b>${kSlot}</b> ` : ''}${esc(kn)}</span>
+            <span class="rp-kf-mid">
+              <span class="rp-kf-wpn" title="${esc(wNm)}">${wSvg || esc(wNm)}</span>
+              ${mods.join('')}
+            </span>
+            <span class="rp-kf-name ${vSideCls}"><b>${vSlot}</b> ${esc(vn)}</span>
+            ${isVictimBlind ? `<span class="rp-kf-mod is-vblind-wrap" title="阵亡目标处于被闪白状态 (Victim Flashed)">${KF_ICO_VBLIND}</span>` : ''}
           </div>
         `;
       }).join('');

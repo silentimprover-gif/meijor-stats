@@ -14,7 +14,8 @@ import xml.etree.ElementTree as ET
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, "..", ".."))
 OUT_JS = os.path.join(PROJECT_ROOT, "web", "js", "components", "cs2WeaponIcons.js")
-BASE_RAW = "https://raw.githubusercontent.com/Juknum/counter-strike-icons/main/cs2/panorama/images/icons/equipment/"
+BASE_IMG = "https://raw.githubusercontent.com/Juknum/counter-strike-icons/main/cs2/panorama/images/"
+BASE_RAW = BASE_IMG + "icons/equipment/"
 
 ICON_KEYS = [
     # Rifles & Snipers
@@ -34,11 +35,22 @@ ICON_KEYS = [
     "hegrenade", "flashbang", "smokegrenade", "molotov", "incgrenade", "decoy", "inferno",
 ]
 
+# Official CS2 In-Game Deathnotice (Killfeed) modifier icons
+EXTRA_ICONS = {
+    "kf_headshot": "hud/deathnotice/icon_headshot.svg",
+    "kf_penetrate": "hud/deathnotice/penetrate.svg",
+    "kf_smoke": "hud/deathnotice/smoke_kill.svg",
+    "kf_blind": "hud/deathnotice/blind_kill.svg",
+    "kf_noscope": "hud/deathnotice/noscope.svg",
+    "kf_inair": "hud/deathnotice/inairkill.svg",
+    "kf_flash_assist": "icons/equipment/flashbang_assist.svg",
+}
+
 FLOAT_RE = re.compile(r"(?<![eE])(-?(?:\d+\.\d+|\.\d+)(?:[eE][+-]?\d+)?|-?\d+[eE][+-]?\d+)")
 
 
-def fetch_svg(key: str, retries: int = 4) -> tuple[str, str]:
-    url = f"{BASE_RAW}{key}.svg"
+def fetch_svg(key: str, url_override: str = "", retries: int = 4) -> tuple[str, str]:
+    url = url_override or f"{BASE_RAW}{key}.svg"
     last_err = None
     for i in range(retries):
         try:
@@ -80,7 +92,7 @@ def normalize_color(val: str) -> str:
 
 def sanitize_elem(el: ET.Element, id_map: dict, inherited_fill: str, audit: dict) -> str:
     tag = strip_ns(el.tag)
-    if tag in ("metadata", "title", "desc", "switch", "foreignObject"):
+    if tag in ("metadata", "title", "desc", "switch", "foreignObject", "linearGradient", "radialGradient", "stop"):
         return ""
 
     # Skip dummy transparent bounding boxes like <rect width="15" height="32" fill="none"/>
@@ -108,7 +120,13 @@ def sanitize_elem(el: ET.Element, id_map: dict, inherited_fill: str, audit: dict
                 attrs["id"] = id_map[v]
             continue
         if ak in ("fill", "stroke"):
-            attrs[ak] = normalize_color(v)
+            if v.strip().lower().startswith("url(#"):
+                # Replace white-fade gradient (e.g. smoke_kill bullet tail) with safe translucent currentColor (no ID collisions!)
+                attrs[ak] = "currentColor"
+                attrs["fill-opacity"] = "0.45"
+                audit["complex"] = True
+            else:
+                attrs[ak] = normalize_color(v)
         elif ak in ("clip-path", "mask"):
             m = re.match(r"url\(#([^)]+)\)", v.strip())
             if m and m.group(1) in id_map:
@@ -136,8 +154,9 @@ def sanitize_elem(el: ET.Element, id_map: dict, inherited_fill: str, audit: dict
             attrs["fill"] = "currentColor"
         elif attrs.get("fill"):
             audit["fills"].add(attrs["fill"])
-        if "transform" in attrs:
+        if "transform" in attrs or "opacity" in attrs or "fill-opacity" in attrs:
             audit["has_tf"] = True
+            audit["complex"] = True
         if tag == "path" and not audit["has_tf"] and attrs.get("fill") == "currentColor":
             audit["paths"].append([attrs["d"], 1 if attrs.get("fill-rule") == "evenodd" else 0])
         elif tag == "polygon" and not audit["has_tf"] and attrs.get("fill") == "currentColor":
@@ -158,8 +177,9 @@ def sanitize_elem(el: ET.Element, id_map: dict, inherited_fill: str, audit: dict
         if tag != "g":
             audit["tags"].add(tag)
             audit["complex"] = True
-        if "transform" in attrs:
+        if "transform" in attrs or "opacity" in attrs or "fill-opacity" in attrs:
             audit["has_tf"] = True
+            audit["complex"] = True
             audit["complex"] = True
 
     attr_str = "".join(f' {k}="{v}"' for k, v in attrs.items())
@@ -197,11 +217,14 @@ def convert_svg(key: str, raw: str) -> tuple[dict, dict]:
 
 
 def main():
-    print(f"[CS2 ICONS] Fetching & optimizing {len(ICON_KEYS)} official CS2 Panorama SVGs...")
+    all_specs = [(k, f"{BASE_RAW}{k}.svg") for k in ICON_KEYS] + [
+        (k, f"{BASE_IMG}{rel}") for k, rel in EXTRA_ICONS.items()
+    ]
+    print(f"[CS2 ICONS] Fetching & optimizing {len(all_specs)} official CS2 Panorama SVGs...")
     results = {}
     complex_keys = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-        futs = [ex.submit(fetch_svg, k) for k in ICON_KEYS]
+        futs = [ex.submit(fetch_svg, k, url) for k, url in all_specs]
         for f in concurrent.futures.as_completed(futs):
             k, raw = f.result()
             entry, audit = convert_svg(k, raw)
@@ -209,7 +232,8 @@ def main():
             if audit["complex"] or (audit["fills"] - {"currentColor"}):
                 complex_keys.append((k, sorted(audit["tags"]), sorted(audit["fills"]), audit["has_tf"]))
 
-    ordered = {k: results[k] for k in ICON_KEYS}
+    all_keys = ICON_KEYS + list(EXTRA_ICONS.keys())
+    ordered = {k: results[k] for k in all_keys}
     if complex_keys:
         print("[AUDIT] Complex icons:")
         for row in complex_keys:

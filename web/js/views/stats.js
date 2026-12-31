@@ -9,7 +9,7 @@ import {
 import { teamChip, teamMonogram, roleBadge, playerAvatar } from '../components/badges.js';
 import { renderRadarSvg, renderSparklineSvg } from '../components/radarChart.js';
 import { mountTournamentHeatmapHub } from '../components/mapHeatmap.js?v=hm6';
-import { mountTournamentReplayHub } from '../components/matchReplay2d.js?v=wpn1';
+import { mountTournamentReplayHub } from '../components/matchReplay2d.js?v=kf1';
 import { renderAbout } from './about.js';
 
 function renderStatsSubnav(active) {

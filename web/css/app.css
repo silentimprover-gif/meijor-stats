@@ -7383,41 +7383,92 @@ body.is-replay-theater .page-wrap {
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
-  background: rgba(9, 13, 21, 0.86);
+  background: rgba(9, 13, 21, 0.88);
   border: 1px solid rgba(148, 163, 184, 0.30);
   border-radius: 3px;
   font-size: 11.5px;
   font-weight: 700;
   color: #e2e8f0;
   backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42);
+}
+.rp-kf-item.is-special {
+  border-color: rgba(250, 204, 21, 0.48);
+  background: rgba(12, 16, 26, 0.92);
 }
 .rp-kf-item b {
   font-family: "JetBrains Mono", monospace;
   font-size: 10.5px;
   opacity: 0.85;
 }
-.rp-kf-wpn {
+.rp-kf-name {
+  white-space: nowrap;
+}
+.rp-kf-mid {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.07);
+}
+.rp-kf-wpn {
+  display: inline-flex;
+  align-items: center;
   color: #f8fafc;
   font-size: 10.5px;
   font-family: "JetBrains Mono", monospace;
 }
 .rp-kf-wpn-svg {
-  height: 13px;
+  height: 14px;
   width: auto;
-  max-width: 54px;
+  max-width: 56px;
   display: block;
   color: #f8fafc;
 }
-.rp-kf-wpn em {
-  font-style: normal;
-  color: #fb7185;
-  margin-left: 3px;
+.rp-kf-mod {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.rp-kf-mod-svg {
+  height: 14px;
+  width: auto;
+  max-width: 18px;
+  display: block;
+  color: #f8fafc;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
+}
+.rp-kf-mod-svg.is-blind {
+  color: #ffffff;
+  filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.75));
+}
+.rp-kf-mod-svg.is-smoke {
+  color: #e2e8f0;
+  filter: drop-shadow(0 0 3px rgba(186, 230, 253, 0.55));
+}
+.rp-kf-mod-svg.is-vblind {
+  color: #fef08a;
+  filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.65));
+}
+.rp-kf-mod-svg.is-hs {
+  color: #fca5a5;
+}
+.rp-kf-mod-svg.is-pen,
+.rp-kf-mod-svg.is-noscope {
+  color: #e2e8f0;
+}
+.rp-leg-kf {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.rp-leg-kf .rp-kf-mod-svg {
+  height: 13px;
+}
+.rp-leg-hesmoke {
+  color: #fb923c;
   font-weight: 800;
 }
 
@@ -7621,6 +7672,7 @@ body.is-replay-theater .page-wrap {
 }
 .rp-mk.is-pause { background: rgba(251, 191, 36, 0.48); }
 .rp-mk.is-kill  { width: 2.5px; background: #fb7185; transform: translateX(-1px); }
+.rp-mk.is-hesmoke { width: 3px; background: #fb923c; transform: translateX(-1.5px); z-index: 1; }
 .rp-mk.is-plant { width: 4px; background: #facc15; transform: translateX(-2px); z-index: 2; }
 .rp-slider {
   position: relative;
